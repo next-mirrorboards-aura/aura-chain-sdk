@@ -13,7 +13,7 @@ fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
 - `proto/`: proto aura chaina, pakiety `aura.<moduł>.v1` (FW-65); część jednego grafu buf.
 - `aura/`: kod Go z proto (gocosmos, `buf.gen.yaml`) i kod obok niego: codec, błędy, reguły.
 - `aura-chain-sdk/`: crate Rust z typami proto aura chaina i klientami connectrpc, generowanymi
-  z grafu buf (`build.rs`, FW-225), i z tymi samymi stałymi.
+  z grafu buf (`build.rs`, FW-225), z tymi samymi stałymi i z klientem węzła (`chain`).
 - `testdata/`: wektory, czytane przez testy obu języków.
 
 ## Katalog
@@ -51,6 +51,19 @@ jedną implementację. Zanim do katalogu dojdą obcy wydawcy, łańcuch musi go 
 Zapytania: `Latest` (najnowsza wersja typu), `Entry` (wskazana wersja), `Entries` (wszystkie
 wpisy rosnąco po typie i wersji, najwyżej 10 na stronę, `MaxEntriesPerPage`, bez liczenia
 wszystkich: `count_total` jest odrzucane) i `Params` (FW-74).
+
+Klient węzła w Rust: `chain::Chain` nad dowolnym transportem connectrpc, w kształcie `Chain`
+z `mirrorboards-chain-sdk`. `latest(type)` zwraca najnowszy wpis typu albo `None`, gdy typu nie
+ma (`NotFound` węzła). Testy: `tests/chain.rs` z atrapą usługi zapytań na serwerze Korei
+i `tests/localnet.rs` na świeżym localnecie (echo w katalogu z bajtami wpisu z kitu):
+
+```
+axmx localnet up
+cargo test -p aura-chain-sdk --test localnet -- --ignored
+axmx localnet down
+```
+
+Port: gRPC aury 9190 albo szósty port `AXMX_E2E_PORTS`.
 
 ## Generowanie
 
