@@ -28,21 +28,29 @@ Katalog trzyma typy usług aury. Wpis to jedna wersja typu:
   i komentarzami (`aura-kit`, `CATALOG_ENTRY`). Z niego `x` czyta typ i akcje.
 
 `MsgPublishRequest` publikuje wpis; nazwa Amino to `aura/MsgPublish` (FW-68). Publikować może
-tylko adres `publisher` z parametrów modułu (D6). Przy publikacji łańcuch sprawdza (`CheckEntry`
-w Go):
+tylko adres `publisher` z parametrów modułu (D6); wpis zapisuje go w postaci kanonicznej.
+Wydawcę zmienia `MsgUpdateParamsRequest` (Amino `aura/MsgUpdateParams`), który podpisuje zarząd
+łańcucha: konto modułu gov, jak w modułach Akasha. Przy publikacji łańcuch sprawdza
+(`CheckEntry` w Go):
 
-- typ według reguł wpisu usługi z `mirrorboards-chain-sdk` (`services.IsType`);
+- typ według reguł wpisu usługi z `mirrorboards-chain-sdk` (`services.IsType`, w Rust
+  `catalog::is_type`);
 - długość wpisu, najwyżej 256 KiB (`MaxDescriptorSetBytes`, Rust
   `catalog::MAX_DESCRIPTOR_SET_BYTES`, wektory `testdata/catalog/vectors.json`);
 - czy wpis jest `FileDescriptorSet`, którego pliki z importami tworzą spójny zbiór
   (`protodesc`);
 - czy zbiór ma usługę o nazwie typu.
 
+Przypadki wpisów, przyjętych i odrzuconych, z odpowiedzią łańcucha są w
+`testdata/catalog/vectors.json` (FW-71); zapisuje je test Go (`-update`), a Rust sprawdza na nich
+stałe i regułę typu.
+
 Pełny wspólny test wejścia do katalogu (FW-42) jest w kicie (`aura-kit`, `conformance`) i ma
 jedną implementację. Zanim do katalogu dojdą obcy wydawcy, łańcuch musi go uruchamiać.
 
 Zapytania: `Latest` (najnowsza wersja typu), `Entry` (wskazana wersja), `Entries` (wszystkie
-wpisy rosnąco po typie i wersji, ze stronami) i `Params` (FW-74).
+wpisy rosnąco po typie i wersji, najwyżej 10 na stronę, `MaxEntriesPerPage`, bez liczenia
+wszystkich: `count_total` jest odrzucane) i `Params` (FW-74).
 
 ## Generowanie
 

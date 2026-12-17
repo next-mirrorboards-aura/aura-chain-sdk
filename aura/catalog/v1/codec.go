@@ -12,6 +12,7 @@ import (
 func RegisterInterfaces(registry codectypes.InterfaceRegistry) {
 	registry.RegisterImplementations((*sdk.Msg)(nil),
 		&MsgPublishRequest{},
+		&MsgUpdateParamsRequest{},
 	)
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
 }
@@ -20,4 +21,5 @@ func RegisterInterfaces(registry codectypes.InterfaceRegistry) {
 // te same nazwy niesie opcja amino.name w tx.proto.
 func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	legacy.RegisterAminoMsg(cdc, &MsgPublishRequest{}, "aura/MsgPublish")
+	legacy.RegisterAminoMsg(cdc, &MsgUpdateParamsRequest{}, "aura/MsgUpdateParams")
 }

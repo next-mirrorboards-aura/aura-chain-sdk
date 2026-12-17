@@ -14,7 +14,8 @@ service Query {
   rpc Latest(QueryLatestRequest) returns (QueryLatestResponse);
   // Entry zwraca wskazaną wersję typu.
   rpc Entry(QueryEntryRequest) returns (QueryEntryResponse);
-  // Entries zwraca wpisy katalogu rosnąco po typie i wersji.
+  // Entries zwraca wpisy katalogu rosnąco po typie i wersji, najwyżej 10 na stronę (wpis ma do
+  // 256 KiB), bez liczenia wszystkich.
   rpc Entries(QueryEntriesRequest) returns (QueryEntriesResponse);
   // Params zwraca parametry modułu (FW-74).
   rpc Params(QueryParamsRequest) returns (QueryParamsResponse);
@@ -48,7 +49,8 @@ message QueryEntryResponse {
 
 // Prośba o stronę wpisów.
 message QueryEntriesRequest {
-  // Strona.
+  // Strona: klucz albo przesunięcie i limit. Limit 0 albo większy niż 10 daje 10 wpisów;
+  // `count_total` jest odrzucane.
   cosmos.base.query.v1beta1.PageRequest pagination = 1;
 }
 

@@ -14,6 +14,9 @@ import (
 // ma ok. 17 KB.
 const MaxDescriptorSetBytes = 256 * 1024
 
+// MaxEntriesPerPage to najwięcej wpisów na stronie zapytania Entries: wpis ma do 256 KiB.
+const MaxEntriesPerPage = 10
+
 // CheckEntry sprawdza to, co łańcuch sprawdza przy publikacji (AF-Q180, E4): typ jest pełną
 // nazwą usługi (FW-76, FW-77), wpis ma najwyżej MaxDescriptorSetBytes, jest
 // FileDescriptorSet, którego pliki z importami tworzą spójny zbiór, i ma usługę typ. Pełny

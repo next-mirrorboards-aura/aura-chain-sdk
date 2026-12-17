@@ -6,20 +6,49 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 struct Vectors {
     max_descriptor_set_bytes: usize,
+    max_entries_per_page: u64,
+    entries: Vec<EntryCase>,
 }
 
-#[test]
-fn the_limit_matches_the_vectors() {
+#[derive(Deserialize)]
+struct EntryCase {
+    name: String,
+    r#type: String,
+    error: String,
+}
+
+fn vectors() -> Vectors {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../testdata/catalog/vectors.json"
     );
-    let vectors: Vectors = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn the_limits_match_the_vectors() {
+    let vectors = vectors();
 
     assert_eq!(
         catalog::MAX_DESCRIPTOR_SET_BYTES,
         vectors.max_descriptor_set_bytes
     );
+    assert_eq!(catalog::MAX_ENTRIES_PER_PAGE, vectors.max_entries_per_page);
+}
+
+#[test]
+fn the_type_rule_matches_the_vectors() {
+    let entries = vectors().entries;
+    assert!(entries.iter().any(|case| case.error == "invalid_type"));
+
+    for case in entries {
+        assert_eq!(
+            catalog::is_type(&case.r#type),
+            case.error != "invalid_type",
+            "{}",
+            case.name
+        );
+    }
 }
 
 #[test]

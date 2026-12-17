@@ -225,7 +225,8 @@ func (m *QueryEntryResponse) GetEntry() *Entry {
 
 // Prośba o stronę wpisów.
 type QueryEntriesRequest struct {
-	// Strona.
+	// Strona: klucz albo przesunięcie i limit. Limit 0 albo większy niż 10 daje 10 wpisów;
+	// `count_total` jest odrzucane.
 	Pagination *query.PageRequest `protobuf:"bytes,1,opt,name=pagination,proto3" json:"pagination,omitempty"`
 }
 
@@ -470,7 +471,8 @@ type QueryClient interface {
 	Latest(ctx context.Context, in *QueryLatestRequest, opts ...grpc.CallOption) (*QueryLatestResponse, error)
 	// Entry zwraca wskazaną wersję typu.
 	Entry(ctx context.Context, in *QueryEntryRequest, opts ...grpc.CallOption) (*QueryEntryResponse, error)
-	// Entries zwraca wpisy katalogu rosnąco po typie i wersji.
+	// Entries zwraca wpisy katalogu rosnąco po typie i wersji, najwyżej 10 na stronę (wpis ma do
+	// 256 KiB), bez liczenia wszystkich.
 	Entries(ctx context.Context, in *QueryEntriesRequest, opts ...grpc.CallOption) (*QueryEntriesResponse, error)
 	// Params zwraca parametry modułu (FW-74).
 	Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error)
@@ -526,7 +528,8 @@ type QueryServer interface {
 	Latest(context.Context, *QueryLatestRequest) (*QueryLatestResponse, error)
 	// Entry zwraca wskazaną wersję typu.
 	Entry(context.Context, *QueryEntryRequest) (*QueryEntryResponse, error)
-	// Entries zwraca wpisy katalogu rosnąco po typie i wersji.
+	// Entries zwraca wpisy katalogu rosnąco po typie i wersji, najwyżej 10 na stronę (wpis ma do
+	// 256 KiB), bez liczenia wszystkich.
 	Entries(context.Context, *QueryEntriesRequest) (*QueryEntriesResponse, error)
 	// Params zwraca parametry modułu (FW-74).
 	Params(context.Context, *QueryParamsRequest) (*QueryParamsResponse, error)

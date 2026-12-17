@@ -1,4 +1,63 @@
 {
-  "description": "Limits of the aura catalog. A kit entry (an encoded google.protobuf.FileDescriptorSet) longer than max_descriptor_set_bytes is refused on publishing. Go and Rust both check their constants against this file.",
-  "max_descriptor_set_bytes": 262144
+  "description": "Limits and entry cases of the aura catalog. A kit entry (an encoded google.protobuf.FileDescriptorSet, base64) longer than max_descriptor_set_bytes is refused on publishing; a page of the Entries query has at most max_entries_per_page entries. Each case says what the chain answers: no error, invalid_type or invalid_descriptor_set, with a part of the message. Go writes the cases (go test -run TestTheVectorsAreTheCases -update) and checks all of them; Rust checks the constants and the type of each case.",
+  "max_descriptor_set_bytes": 262144,
+  "max_entries_per_page": 10,
+  "entries": [
+    {
+      "name": "an entry with its service",
+      "type": "xboards.sample.v1.Sample",
+      "descriptor_set": "CoYBCh54Ym9hcmRzL3NhbXBsZS92MS9zYW1wbGUucHJvdG8SEXhib2FyZHMuc2FtcGxlLnYxIgYKBE5vdGUyQQoGU2FtcGxlEjcKA1NheRIXLnhib2FyZHMuc2FtcGxlLnYxLk5vdGUaFy54Ym9hcmRzLnNhbXBsZS52MS5Ob3RlYgZwcm90bzM=",
+      "error": "",
+      "reason": ""
+    },
+    {
+      "name": "an entry with its service and its import",
+      "type": "xboards.sample.v1.Sample",
+      "descriptor_set": "CjAKGWF1cmEva2l0L3YxL29wdGlvbnMucHJvdG8SC2F1cmEua2l0LnYxYgZwcm90bzMKoQEKHnhib2FyZHMvc2FtcGxlL3YxL3NhbXBsZS5wcm90bxIReGJvYXJkcy5zYW1wbGUudjEaGWF1cmEva2l0L3YxL29wdGlvbnMucHJvdG8iBgoETm90ZTJBCgZTYW1wbGUSNwoDU2F5EhcueGJvYXJkcy5zYW1wbGUudjEuTm90ZRoXLnhib2FyZHMuc2FtcGxlLnYxLk5vdGViBnByb3RvMw==",
+      "error": "",
+      "reason": ""
+    },
+    {
+      "name": "a type that is not a full service name",
+      "type": "Sample",
+      "descriptor_set": "CoYBCh54Ym9hcmRzL3NhbXBsZS92MS9zYW1wbGUucHJvdG8SEXhib2FyZHMuc2FtcGxlLnYxIgYKBE5vdGUyQQoGU2FtcGxlEjcKA1NheRIXLnhib2FyZHMuc2FtcGxlLnYxLk5vdGUaFy54Ym9hcmRzLnNhbXBsZS52MS5Ob3RlYgZwcm90bzM=",
+      "error": "invalid_type",
+      "reason": "not a full service name"
+    },
+    {
+      "name": "a publisher other than xboards and aura",
+      "type": "acme.sample.v1.Sample",
+      "descriptor_set": "CoYBCh54Ym9hcmRzL3NhbXBsZS92MS9zYW1wbGUucHJvdG8SEXhib2FyZHMuc2FtcGxlLnYxIgYKBE5vdGUyQQoGU2FtcGxlEjcKA1NheRIXLnhib2FyZHMuc2FtcGxlLnYxLk5vdGUaFy54Ym9hcmRzLnNhbXBsZS52MS5Ob3RlYgZwcm90bzM=",
+      "error": "invalid_type",
+      "reason": "not a full service name"
+    },
+    {
+      "name": "bytes that are not a FileDescriptorSet",
+      "type": "xboards.sample.v1.Sample",
+      "descriptor_set": "//8=",
+      "error": "invalid_descriptor_set",
+      "reason": "not a FileDescriptorSet"
+    },
+    {
+      "name": "an import missing from the set",
+      "type": "xboards.sample.v1.Sample",
+      "descriptor_set": "CqEBCh54Ym9hcmRzL3NhbXBsZS92MS9zYW1wbGUucHJvdG8SEXhib2FyZHMuc2FtcGxlLnYxGhlhdXJhL2tpdC92MS9vcHRpb25zLnByb3RvIgYKBE5vdGUyQQoGU2FtcGxlEjcKA1NheRIXLnhib2FyZHMuc2FtcGxlLnYxLk5vdGUaFy54Ym9hcmRzLnNhbXBsZS52MS5Ob3RlYgZwcm90bzM=",
+      "error": "invalid_descriptor_set",
+      "reason": "do not resolve"
+    },
+    {
+      "name": "no service of the type",
+      "type": "xboards.sample.v1.Other",
+      "descriptor_set": "CoYBCh54Ym9hcmRzL3NhbXBsZS92MS9zYW1wbGUucHJvdG8SEXhib2FyZHMuc2FtcGxlLnYxIgYKBE5vdGUyQQoGU2FtcGxlEjcKA1NheRIXLnhib2FyZHMuc2FtcGxlLnYxLk5vdGUaFy54Ym9hcmRzLnNhbXBsZS52MS5Ob3RlYgZwcm90bzM=",
+      "error": "invalid_descriptor_set",
+      "reason": "no service"
+    },
+    {
+      "name": "a message, not a service",
+      "type": "xboards.sample.v1.Note",
+      "descriptor_set": "CoYBCh54Ym9hcmRzL3NhbXBsZS92MS9zYW1wbGUucHJvdG8SEXhib2FyZHMuc2FtcGxlLnYxIgYKBE5vdGUyQQoGU2FtcGxlEjcKA1NheRIXLnhib2FyZHMuc2FtcGxlLnYxLk5vdGUaFy54Ym9hcmRzLnNhbXBsZS52MS5Ob3RlYgZwcm90bzM=",
+      "error": "invalid_descriptor_set",
+      "reason": "not a service"
+    }
+  ]
 }
