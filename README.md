@@ -27,9 +27,9 @@ Katalog trzyma typy usług aury. Wpis to jedna wersja typu:
 - `descriptor_set` to wpis z kitu: zakodowany `FileDescriptorSet` produktu z importami
   i komentarzami (`aura-kit`, `CATALOG_ENTRY`). Z niego `x` czyta typ i akcje.
 
-`MsgPublishRequest` publikuje wpis; nazwa Amino to `aura/MsgPublish` (FW-68). Publikować może
+`MsgPublishRequest` publikuje wpis; nazwa Amino to `aura/catalog/MsgPublish` (FW-68). Publikować może
 tylko adres `publisher` z parametrów modułu (D6); wpis zapisuje go w postaci kanonicznej.
-Wydawcę zmienia `MsgUpdateParamsRequest` (Amino `aura/MsgUpdateParams`), który podpisuje zarząd
+Wydawcę zmienia `MsgUpdateParamsRequest` (Amino `aura/catalog/MsgUpdateParams`), który podpisuje zarząd
 łańcucha: konto modułu gov, jak w modułach Akasha. Przy publikacji łańcuch sprawdza
 (`CheckEntry` w Go):
 

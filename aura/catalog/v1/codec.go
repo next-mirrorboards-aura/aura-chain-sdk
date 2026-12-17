@@ -17,9 +17,9 @@ func RegisterInterfaces(registry codectypes.InterfaceRegistry) {
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
 }
 
-// RegisterLegacyAminoCodec rejestruje nazwy Amino wiadomości z przedrostkiem aura/ (FW-68);
+// RegisterLegacyAminoCodec rejestruje nazwy Amino wiadomości z przedrostkiem aura/catalog/ (FW-68);
 // te same nazwy niesie opcja amino.name w tx.proto.
 func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
-	legacy.RegisterAminoMsg(cdc, &MsgPublishRequest{}, "aura/MsgPublish")
-	legacy.RegisterAminoMsg(cdc, &MsgUpdateParamsRequest{}, "aura/MsgUpdateParams")
+	legacy.RegisterAminoMsg(cdc, &MsgPublishRequest{}, "aura/catalog/MsgPublish")
+	legacy.RegisterAminoMsg(cdc, &MsgUpdateParamsRequest{}, "aura/catalog/MsgUpdateParams")
 }

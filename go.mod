@@ -19,6 +19,7 @@ replace (
 )
 
 require (
+	cosmossdk.io/api v0.9.2
 	cosmossdk.io/errors v1.0.2
 	github.com/cosmos/cosmos-proto v1.0.0-beta.5
 	github.com/cosmos/cosmos-sdk v0.53.9
@@ -28,7 +29,6 @@ require (
 )
 
 require (
-	cosmossdk.io/api v0.9.2 // indirect
 	cosmossdk.io/collections v1.3.1 // indirect
 	cosmossdk.io/core v0.11.3 // indirect
 	cosmossdk.io/log v1.6.1 // indirect
