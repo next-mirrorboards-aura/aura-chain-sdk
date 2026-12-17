@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+// Stan genesis modułu katalogu.
+package aura.catalog.v1;
+
+import "aura/catalog/v1/catalog.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
+
+// Stan modułu w genesis i w eksporcie.
+message GenesisState {
+  // Parametry.
+  Params params = 1;
+  // Wpisy rosnąco po typie i wersji; wersje każdego typu idą od 1 bez przerw.
+  repeated Entry entries = 2;
+}

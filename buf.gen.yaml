@@ -1,0 +1,14 @@
+# Kod Go z proto aura chaina (gocosmos). Uruchamiany z korzenia workspace'u:
+#
+#   toolkit/toolkit-proto/proto-toolchain/tool buf generate \
+#     --template core/aura/aura-chain/aura-chain-sdk/buf.gen.yaml \
+#     --path core/aura/aura-chain/aura-chain-sdk/proto/aura
+version: v2
+plugins:
+  - local: [toolkit/toolkit-proto/proto-toolchain/tool, protoc-gen-gocosmos]
+    out: core/aura/aura-chain/aura-chain-sdk
+    opt:
+      - plugins=grpc
+      - Mgoogle/protobuf/any.proto=github.com/cosmos/gogoproto/types/any
+      - Mgoogle/protobuf/timestamp.proto=github.com/cosmos/gogoproto/types
+      - paths=source_relative

@@ -1,0 +1,4 @@
+{
+  "description": "Limits of the aura catalog. A kit entry (an encoded google.protobuf.FileDescriptorSet) longer than max_descriptor_set_bytes is refused on publishing. Go and Rust both check their constants against this file.",
+  "max_descriptor_set_bytes": 262144
+}

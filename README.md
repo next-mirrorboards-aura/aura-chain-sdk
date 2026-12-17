@@ -1,1 +1,71 @@
 # aura-chain-sdk
+
+Reguły aura chaina w jednym miejscu, dla Go i Rust, z jednym zestawem wektorów (FW-71). Usługi
+i moduły importują te reguły i czytają wektory stąd; nie kopiują ich.
+
+W przekroju 1 SDK ma tylko nasze pakiety `aura.*.v1`, na razie katalog. Węzeł (`aura-node`,
+fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
+
+## Układ
+
+- `go.mod`: moduł Go `github.com/next-mirrorboards-aura/aura-chain-sdk`, z tymi samymi
+  zamianami forka Cosmos SDK Akasha co węzeł (D1).
+- `proto/`: proto aura chaina, pakiety `aura.<moduł>.v1` (FW-65); część jednego grafu buf.
+- `aura/`: kod Go z proto (gocosmos, `buf.gen.yaml`) i kod obok niego: codec, błędy, reguły.
+- `aura-chain-sdk/`: crate Rust z typami proto aura chaina i klientami connectrpc, generowanymi
+  z grafu buf (`build.rs`, FW-225), i z tymi samymi stałymi.
+- `testdata/`: wektory, czytane przez testy obu języków.
+
+## Katalog
+
+Katalog trzyma typy usług aury. Wpis to jedna wersja typu:
+`Entry{type, version, publisher, descriptor_set}`.
+
+- `type` to pełna nazwa usługi produktu, np. `xboards.echo.v1.Echo` (FW-76, FW-77).
+- `version` idzie od 1 dla każdego typu. Nowa publikacja dodaje następną wersję, a starsze
+  zostają.
+- `descriptor_set` to wpis z kitu: zakodowany `FileDescriptorSet` produktu z importami
+  i komentarzami (`aura-kit`, `CATALOG_ENTRY`). Z niego `x` czyta typ i akcje.
+
+`MsgPublishRequest` publikuje wpis; nazwa Amino to `aura/MsgPublish` (FW-68). Publikować może
+tylko adres `publisher` z parametrów modułu (D6). Przy publikacji łańcuch sprawdza (`CheckEntry`
+w Go):
+
+- typ według reguł wpisu usługi z `mirrorboards-chain-sdk` (`services.IsType`);
+- długość wpisu, najwyżej 256 KiB (`MaxDescriptorSetBytes`, Rust
+  `catalog::MAX_DESCRIPTOR_SET_BYTES`, wektory `testdata/catalog/vectors.json`);
+- czy wpis jest `FileDescriptorSet`, którego pliki z importami tworzą spójny zbiór
+  (`protodesc`);
+- czy zbiór ma usługę o nazwie typu.
+
+Pełny wspólny test wejścia do katalogu (FW-42) jest w kicie (`aura-kit`, `conformance`) i ma
+jedną implementację. Zanim do katalogu dojdą obcy wydawcy, łańcuch musi go uruchamiać.
+
+Zapytania: `Latest` (najnowsza wersja typu), `Entry` (wskazana wersja), `Entries` (wszystkie
+wpisy rosnąco po typie i wersji, ze stronami) i `Params` (FW-74).
+
+## Generowanie
+
+Kod Go z proto, z korzenia workspace'u:
+
+```
+toolkit/toolkit-proto/proto-toolchain/tool buf generate \
+  --template core/aura/aura-chain/aura-chain-sdk/buf.gen.yaml \
+  --path core/aura/aura-chain/aura-chain-sdk/proto/aura
+```
+
+Typy Rust generuje `build.rs` przy budowie.
+
+## Zależności Go
+
+`go.mod` nie wymienia modułów-sąsiadów z workspace'u (`mirrorboards-chain-sdk`): rozwiązuje je
+`go.work` w korzeniu. Dlatego `go mod tidy` tu nie działa.
+
+## Testy
+
+Z korzenia workspace'u:
+
+```
+go test github.com/next-mirrorboards-aura/aura-chain-sdk/...
+cargo test -p aura-chain-sdk
+```

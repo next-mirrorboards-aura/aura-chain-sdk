@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+// Transakcje modułu katalogu.
+package aura.catalog.v1;
+
+import "amino/amino.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
+
+// Msg zmienia katalog.
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // Publish dodaje do katalogu następną wersję typu.
+  rpc Publish(MsgPublishRequest) returns (MsgPublishResponse);
+}
+
+// Publikacja wersji typu.
+message MsgPublishRequest {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "aura/MsgPublish";
+
+  // Adres podpisującego; musi być wydawcą z parametrów modułu.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // Typ, np. `xboards.echo.v1.Echo`.
+  string type = 2;
+  // Wpis z kitu: zakodowany `google.protobuf.FileDescriptorSet` z usługą `type`.
+  bytes descriptor_set = 3;
+}
+
+// Opublikowana wersja typu.
+message MsgPublishResponse {
+  // Wersja nowego wpisu.
+  uint64 version = 1;
+}

@@ -1,0 +1,9 @@
+fn main() {
+    korea_build::compile(&[
+        "aura/catalog/v1/catalog.proto",
+        "aura/catalog/v1/genesis.proto",
+        "aura/catalog/v1/query.proto",
+        "aura/catalog/v1/tx.proto",
+        "cosmos/base/query/v1beta1/pagination.proto",
+    ]);
+}

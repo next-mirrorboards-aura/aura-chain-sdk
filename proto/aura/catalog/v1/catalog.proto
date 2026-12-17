@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+// Katalog typów usług aury: wpisy z kitu, wersje typu i parametry modułu (AF-Q159, AF-Q180).
+package aura.catalog.v1;
+
+import "cosmos_proto/cosmos.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
+
+// Jedna wersja typu w katalogu. Starsze wersje zostają, gdy przychodzi nowa.
+message Entry {
+  // Typ: pełna nazwa usługi produktu, np. `xboards.echo.v1.Echo` (FW-76, FW-77).
+  string type = 1;
+  // Wersja: 1 dla pierwszego wpisu typu, potem kolejne liczby.
+  uint64 version = 2;
+  // Adres, który opublikował wpis.
+  string publisher = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // Wpis z kitu: zakodowany `google.protobuf.FileDescriptorSet` produktu z importami
+  // i komentarzami, z którego `x` czyta typ i akcje.
+  bytes descriptor_set = 4;
+}
+
+// Parametry modułu katalogu.
+message Params {
+  // Adres, który jako jedyny publikuje wpisy (D6).
+  string publisher = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}

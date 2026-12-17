@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+// Zapytania modułu katalogu.
+package aura.catalog.v1;
+
+import "aura/catalog/v1/catalog.proto";
+import "cosmos/base/query/v1beta1/pagination.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
+
+// Query czyta katalog.
+service Query {
+  // Latest zwraca najnowszą wersję typu.
+  rpc Latest(QueryLatestRequest) returns (QueryLatestResponse);
+  // Entry zwraca wskazaną wersję typu.
+  rpc Entry(QueryEntryRequest) returns (QueryEntryResponse);
+  // Entries zwraca wpisy katalogu rosnąco po typie i wersji.
+  rpc Entries(QueryEntriesRequest) returns (QueryEntriesResponse);
+  // Params zwraca parametry modułu (FW-74).
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse);
+}
+
+// Prośba o najnowszą wersję typu.
+message QueryLatestRequest {
+  // Typ, np. `xboards.echo.v1.Echo`.
+  string type = 1;
+}
+
+// Najnowsza wersja typu.
+message QueryLatestResponse {
+  // Wpis.
+  Entry entry = 1;
+}
+
+// Prośba o wersję typu.
+message QueryEntryRequest {
+  // Typ, np. `xboards.echo.v1.Echo`.
+  string type = 1;
+  // Wersja, od 1.
+  uint64 version = 2;
+}
+
+// Wersja typu.
+message QueryEntryResponse {
+  // Wpis.
+  Entry entry = 1;
+}
+
+// Prośba o stronę wpisów.
+message QueryEntriesRequest {
+  // Strona.
+  cosmos.base.query.v1beta1.PageRequest pagination = 1;
+}
+
+// Strona wpisów.
+message QueryEntriesResponse {
+  // Wpisy rosnąco po typie i wersji.
+  repeated Entry entries = 1;
+  // Następna strona.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// Prośba o parametry modułu.
+message QueryParamsRequest {}
+
+// Parametry modułu.
+message QueryParamsResponse {
+  // Parametry.
+  Params params = 1;
+}

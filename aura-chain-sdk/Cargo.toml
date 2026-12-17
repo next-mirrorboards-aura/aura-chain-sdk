@@ -1,0 +1,21 @@
+[package]
+name = "aura-chain-sdk"
+description = "Reguły aura chaina dla Rust: typy katalogu aura.catalog.v1 z klientami i limity katalogu (FW-71)."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+buffa = { workspace = true }
+buffa-types = { workspace = true, features = ["json"] }
+connectrpc = { workspace = true }
+http-body = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[build-dependencies]
+korea-build = { workspace = true }
+
+[lints]
+workspace = true
