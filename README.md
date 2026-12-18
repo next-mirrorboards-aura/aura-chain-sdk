@@ -54,7 +54,8 @@ wszystkich: `count_total` jest odrzucane) i `Params` (FW-74).
 
 Klient węzła w Rust: `chain::Chain` nad dowolnym transportem connectrpc, w kształcie `Chain`
 z `mirrorboards-chain-sdk`. `latest(type)` zwraca najnowszy wpis typu albo `None`, gdy typu nie
-ma (`NotFound` węzła). Testy: `tests/chain.rs` z atrapą usługi zapytań na serwerze Korei
+ma (`NotFound` węzła). `mirrorboards_root()` i `mirrorlink_params()` czytają kopię nagłówków
+Mirrorboards: korzeń najnowszego nagłówka przypiętego klienta i parametry przypięcia. Testy: `tests/chain.rs` z atrapą usługi zapytań na serwerze Korei
 i `tests/localnet.rs` na świeżym localnecie (echo w katalogu z bajtami wpisu z kitu):
 
 ```
