@@ -1,6 +1,6 @@
 module github.com/next-mirrorboards-aura/aura-chain-sdk
 
-go 1.27.4
+go 1.27.5
 
 // Fork Cosmos SDK od Akasha (D1), te same zamiany co akash-network/node v2.4.1.
 replace (
