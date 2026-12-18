@@ -121,3 +121,102 @@ async fn latest_reads_the_newest_entry_of_a_type() {
     drop(stop);
     served.await.unwrap().unwrap();
 }
+
+/// Atrapa `aura.mirrorlink.v1.Query`: najnowszy korzeń z przypięciem albo, gdy `pin` jest
+/// fałszem, bez niego.
+struct FakeMirrorlink {
+    pin: bool,
+}
+
+#[allow(refining_impl_trait)]
+impl aura_chain_sdk::proto::aura::mirrorlink::v1::Query for FakeMirrorlink {
+    async fn latest(
+        &self,
+        _: RequestContext,
+        _: ServiceRequest<'_, aura_chain_sdk::proto::aura::mirrorlink::v1::QueryLatestRequest>,
+    ) -> ServiceResult<aura_chain_sdk::proto::aura::mirrorlink::v1::QueryLatestResponse> {
+        use aura_chain_sdk::proto::aura::mirrorlink::v1::{Params, QueryLatestResponse, Root};
+        Ok(QueryLatestResponse {
+            root: Root {
+                revision_height: 11,
+                root: vec![3; 32],
+                ..Default::default()
+            }
+            .into(),
+            params: if self.pin {
+                Params {
+                    client_id: "07-tendermint-0".to_owned(),
+                    chain_id: "mirrorboards-localnet".to_owned(),
+                    max_age_seconds: 60,
+                    ..Default::default()
+                }
+                .into()
+            } else {
+                Default::default()
+            },
+            ..Default::default()
+        }
+        .into())
+    }
+
+    async fn root(
+        &self,
+        _: RequestContext,
+        _: ServiceRequest<'_, aura_chain_sdk::proto::aura::mirrorlink::v1::QueryRootRequest>,
+    ) -> ServiceResult<aura_chain_sdk::proto::aura::mirrorlink::v1::QueryRootResponse> {
+        Err(ConnectError::unimplemented("not in the fake"))
+    }
+
+    async fn params(
+        &self,
+        _: RequestContext,
+        _: ServiceRequest<'_, aura_chain_sdk::proto::aura::mirrorlink::v1::QueryParamsRequest>,
+    ) -> ServiceResult<aura_chain_sdk::proto::aura::mirrorlink::v1::QueryParamsResponse> {
+        Err(ConnectError::unimplemented("not in the fake"))
+    }
+}
+
+/// Korzeń przychodzi razem z przypięciem z jednej odpowiedzi; odpowiedź bez przypięcia to błąd.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_root_comes_with_the_pin_it_belongs_to() {
+    use aura_chain_sdk::proto::aura::mirrorlink::v1::QueryExt as _;
+
+    for pin in [true, false] {
+        let envelope = ServerEnvelope::read(&Variables::from_pairs([
+            ("KOREA_SERVER_LISTEN", "127.0.0.1:0"),
+            ("KOREA_SERVER_SHUTDOWN_NOTICE", "50ms"),
+        ]))
+        .unwrap();
+        let server = Server::bind(&envelope).await.unwrap();
+        let uri: http::Uri = format!("http://{}", server.local_addr()).parse().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let router = Arc::new(FakeMirrorlink { pin }).register(connectrpc::Router::new());
+        let served = tokio::spawn(server.serve(router, &[], async move {
+            let _ = stopped.await;
+        }));
+        let connection = Http2Connection::connect_plaintext(uri.clone())
+            .await
+            .unwrap()
+            .shared(4);
+        let chain = Chain::new(
+            connection,
+            ClientConfig::new(uri).with_protocol(Protocol::Grpc),
+        );
+
+        let answer = chain.mirrorboards_root().await;
+        if pin {
+            let pinned = answer.unwrap();
+            assert_eq!(pinned.root.revision_height, 11);
+            assert_eq!(pinned.params.client_id, "07-tendermint-0");
+            assert_eq!(pinned.params.max_age_seconds, 60);
+        } else {
+            assert!(
+                matches!(answer, Err(ChainError::Unreadable(_))),
+                "{answer:?}"
+            );
+        }
+
+        stop.send(()).unwrap();
+        served.await.unwrap().unwrap();
+    }
+}

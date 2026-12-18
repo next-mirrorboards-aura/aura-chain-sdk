@@ -7,8 +7,7 @@ use connectrpc::{ConnectError, ErrorCode};
 
 use crate::proto::aura::catalog::v1::{Entry, QueryClient as CatalogClient, QueryLatestRequest};
 use crate::proto::aura::mirrorlink::v1::{
-    Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest,
-    QueryParamsRequest, Root,
+    Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
 };
 
 /// Klient węzła aura chaina.
@@ -21,6 +20,16 @@ impl<T> std::fmt::Debug for Chain<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Chain").finish_non_exhaustive()
     }
+}
+
+/// Korzeń najnowszego nagłówka Mirrorboards z przypięciem, z którego pochodzi: oba z jednej
+/// odpowiedzi, czyli z tego samego stanu aury.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PinnedRoot {
+    /// Korzeń.
+    pub root: Root,
+    /// Przypięcie: klient, chain-id Mirrorboards i limit wieku.
+    pub params: Params,
 }
 
 /// Błąd rozmowy z węzłem.
@@ -65,31 +74,23 @@ where
             .ok_or(ChainError::Unreadable("a latest answer without an entry"))
     }
 
-    /// Korzeń najnowszego nagłówka Mirrorboards z przypiętego klienta. Węzeł odmawia, gdy
-    /// przypięcia nie ma, klient nie jest przypiętym klientem Mirrorboards albo nagłówek jest
-    /// starszy niż limit wieku względem czasu bloku aury.
-    pub async fn mirrorboards_root(&self) -> Result<Root, ChainError> {
+    /// Korzeń najnowszego nagłówka Mirrorboards z przypiętego klienta, z przypięciem. Węzeł
+    /// odmawia, gdy przypięcia nie ma, klient nie jest przypiętym klientem Mirrorboards albo
+    /// nagłówek jest starszy niż limit wieku względem czasu bloku aury.
+    pub async fn mirrorboards_root(&self) -> Result<PinnedRoot, ChainError> {
         let response = self
             .mirrorlink
             .latest(QueryLatestRootRequest::default())
             .await?
             .into_owned();
-        response
+        let root = response
             .root
             .into_option()
-            .ok_or(ChainError::Unreadable("a latest answer without a root"))
-    }
-
-    /// Parametry `mirrorlink`: przypięty klient, chain-id Mirrorboards i limit wieku.
-    pub async fn mirrorlink_params(&self) -> Result<Params, ChainError> {
-        let response = self
-            .mirrorlink
-            .params(QueryParamsRequest::default())
-            .await?
-            .into_owned();
-        response
+            .ok_or(ChainError::Unreadable("a latest answer without a root"))?;
+        let params = response
             .params
             .into_option()
-            .ok_or(ChainError::Unreadable("a params answer without params"))
+            .ok_or(ChainError::Unreadable("a latest answer without the pin"))?;
+        Ok(PinnedRoot { root, params })
     }
 }

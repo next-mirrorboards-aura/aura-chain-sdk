@@ -20,10 +20,13 @@ service Query {
 // Prośba o najnowszy korzeń.
 message QueryLatestRequest {}
 
-// Najnowszy korzeń.
+// Najnowszy korzeń z przypięciem, z którego pochodzi: oba z tego samego stanu aury, więc
+// czytelnik nie składa korzenia jednego klienta z parametrami innego.
 message QueryLatestResponse {
   // Korzeń.
   Root root = 1;
+  // Przypięcie: klient, chain-id Mirrorboards i limit wieku.
+  Params params = 2;
 }
 
 // Prośba o korzeń na wysokości.
@@ -34,10 +37,12 @@ message QueryRootRequest {
   uint64 revision_height = 2;
 }
 
-// Korzeń na wysokości.
+// Korzeń na wysokości z przypięciem, z którego pochodzi (jak w QueryLatestResponse).
 message QueryRootResponse {
   // Korzeń.
   Root root = 1;
+  // Przypięcie: klient, chain-id Mirrorboards i limit wieku.
+  Params params = 2;
 }
 
 // Prośba o parametry modułu.
