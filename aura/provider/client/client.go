@@ -206,8 +206,8 @@ func (c *client) verifyPeerCertificate(certificates [][]byte, _ [][]*x509.Certif
 		CurrentTime:               time.Now(),
 		KeyUsages:                 []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		MaxConstraintComparisions: 0,
-		// Enable strict hostname validation.
-		// mTLS usecase will drop this requirement if the server provides a self-signed certificate
+		// Enable strict hostname validation. The on-chain path below drops it, since the
+		// provider's self-signed certificate is bound to its address instead.
 		DNSName: c.tlsCfg.ServerName,
 	}
 
@@ -217,28 +217,35 @@ func (c *client) verifyPeerCertificate(certificates [][]byte, _ [][]*x509.Certif
 		return nil
 	}
 
-	// Only attempt an on-chain/self-signed path when mTLS client certs are in use and a single cert was presented.
+	// The on-chain path: the server presents exactly one self-signed certificate of the provider.
 	if len(peerCerts) == 1 {
-		// validation
-		var owner sdk.Address
-		var err error
+		// a common name that is not an account address skips the on-chain path, so the Verify below fails
+		if _, err := sdk.AccAddressFromBech32(leaf.Subject.CommonName); err == nil {
+			// 1. the common name must be the address of the provider the client calls: a valid
+			// on-chain certificate of another provider must not pass, or that provider could stand
+			// in for this one and receive the token of the client
+			if c.addr == nil || leaf.Subject.CommonName != c.addr.String() {
+				return atls.CertificateInvalidError{Cert: leaf, Reason: atls.InvalidCN}
+			}
 
-		// if the common name is not akash address, do not proceed with mTLS validation and keep the normal handshake flow
-		if owner, err = sdk.AccAddressFromBech32(leaf.Subject.CommonName); err == nil {
-			// 1. CommonName in issuer and Subject must match and be as Bech32 format
+			// 2. CommonName in issuer and Subject must match
 			if leaf.Subject.CommonName != leaf.Issuer.CommonName {
 				return atls.CertificateInvalidError{Cert: leaf, Reason: atls.InvalidCN}
 			}
 
-			// 2. serial number must be in
+			// 3. serial number must be in
 			if leaf.SerialNumber == nil {
 				return atls.CertificateInvalidError{Cert: leaf, Reason: atls.InvalidSN}
 			}
 
-			// 3. look up the certificate on the chain
-			onChainCert, _, err := c.opts.certQuerier.GetAccountCertificate(c.ctx, owner, leaf.SerialNumber)
+			// 4. look up the certificate of the called provider on the chain
+			onChainCert, _, err := c.opts.certQuerier.GetAccountCertificate(c.ctx, c.addr, leaf.SerialNumber)
 			if err != nil {
 				return fmt.Errorf("%w: (%w)", atls.CertificateInvalidError{Cert: leaf, Reason: atls.Expired}, err)
+			}
+
+			if onChainCert == nil {
+				return atls.CertificateInvalidError{Cert: leaf, Reason: atls.Expired}
 			}
 
 			roots := x509.NewCertPool()
@@ -891,4 +898,3 @@ func parseCloseMessage(msg string) string {
 
 	return ""
 }
-

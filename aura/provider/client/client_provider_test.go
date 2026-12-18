@@ -1,0 +1,121 @@
+package rest
+
+import (
+	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"errors"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	mtypes "pkg.akt.dev/go/node/market/v1"
+)
+
+// onChain is a certificate querier with the on-chain certificates of owners by serial.
+type onChain map[string]*x509.Certificate
+
+func (c onChain) GetAccountCertificate(_ context.Context, owner sdk.Address, serial *big.Int) (*x509.Certificate, crypto.PublicKey, error) {
+	cert, ok := c[owner.String()+"/"+serial.String()]
+	if !ok {
+		return nil, nil, errors.New("certificate not found")
+	}
+
+	return cert, cert.PublicKey, nil
+}
+
+// selfIssued is a provider's self-signed server certificate with common name cn and serial.
+func selfIssued(t *testing.T, cn string, serial int64) tls.Certificate {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	template := &x509.Certificate{
+		SerialNumber:          big.NewInt(serial),
+		Subject:               pkix.Name{CommonName: cn},
+		Issuer:                pkix.Name{CommonName: cn},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+	}
+
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}
+}
+
+func account(b byte) sdk.AccAddress {
+	return sdk.AccAddress(append(make([]byte, 19), b))
+}
+
+// The client talks only to the provider it was made for. The attack: a server on the path with
+// the valid on-chain certificate of another provider. It must fail the handshake, so the client's
+// token never leaves (AF-Q207; aura-chain-sdk 41a4fce7 of the old workspace).
+func TestTheClientSendsItsTokenOnlyToTheProviderItCalls(t *testing.T) {
+	provider, other := account(1), account(2)
+	own := selfIssued(t, provider.String(), 7)
+	others := selfIssued(t, other.String(), 7)
+	forged := selfIssued(t, provider.String(), 7)
+	chain := onChain{provider.String() + "/7": own.Leaf, other.String() + "/7": others.Leaf}
+
+	cases := []struct {
+		name string
+		cert tls.Certificate
+		ok   bool
+	}{
+		{"its own on-chain certificate", own, true},
+		{"the valid on-chain certificate of another provider", others, false},
+		{"its common name and serial with another key", forged, false},
+	}
+
+	for _, c := range cases {
+		var tokens atomic.Int32
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "" {
+				tokens.Add(1)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{}`))
+		}))
+		server.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{c.cert}}
+		server.StartTLS()
+
+		client, err := NewClient(context.Background(), provider, WithProviderURL(server.URL), WithCertQuerier(chain), WithAuthToken("token of the tenant"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = client.LeaseStatus(context.Background(), mtypes.LeaseID{Owner: account(3).String(), DSeq: 1, GSeq: 1, OSeq: 1, Provider: provider.String()})
+		server.Close()
+
+		if c.ok && (err != nil || tokens.Load() != 1) {
+			t.Errorf("%s: err = %v, tokens %d, want the request with the token", c.name, err, tokens.Load())
+		}
+
+		if !c.ok && (err == nil || tokens.Load() != 0) {
+			t.Errorf("%s: err = %v, tokens %d, want a failed handshake and no token", c.name, err, tokens.Load())
+		}
+	}
+}
