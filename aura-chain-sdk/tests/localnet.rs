@@ -8,7 +8,7 @@
 //! axmx localnet down
 //! ```
 //!
-//! Port: gRPC aury z `axmx localnet up` (9190) albo szósty port zakresu `AXMX_E2E_PORTS`.
+//! Port: gRPC aury z `axmx localnet up` (9190) albo szósty port jednego zakresu `AXMX_E2E_PORTS` (szesnaście portów).
 
 use aura_chain_sdk::chain::Chain;
 use connectrpc::Protocol;
@@ -22,7 +22,7 @@ fn aura_grpc() -> http::Uri {
                 .expect("AXMX_E2E_PORTS is a range first-last");
             let first: u16 = first.parse().expect("AXMX_E2E_PORTS starts with a port");
             let last: u16 = last.parse().expect("AXMX_E2E_PORTS ends with a port");
-            assert_eq!(last - first + 1, 10, "AXMX_E2E_PORTS has exactly 10 ports");
+            assert_eq!(last - first + 1, 16, "AXMX_E2E_PORTS has exactly 16 ports");
             first + 5
         }
         Err(_) => 9190,

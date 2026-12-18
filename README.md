@@ -65,7 +65,7 @@ cargo test -p aura-chain-sdk --test localnet -- --ignored
 axmx localnet down
 ```
 
-Port: gRPC aury 9190 albo szósty port `AXMX_E2E_PORTS`.
+Port: gRPC aury 9190 albo szósty port jednego zakresu `AXMX_E2E_PORTS` (szesnaście portów).
 
 ## Mirrorlink
 
