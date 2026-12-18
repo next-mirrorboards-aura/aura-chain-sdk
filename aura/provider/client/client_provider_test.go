@@ -86,42 +86,59 @@ func TestTheClientSendsItsTokenOnlyToTheProviderItCalls(t *testing.T) {
 	forged := selfIssued(t, provider.String(), 7)
 	chain := onChain{provider.String() + "/7": own.Leaf, other.String() + "/7": others.Leaf}
 
+	// A querier that answers for the called provider with another provider's certificate (stale,
+	// or wrong): only the check of the common name refuses that certificate then.
+	confused := onChain{provider.String() + "/7": others.Leaf}
+
 	cases := []struct {
-		name string
-		cert tls.Certificate
-		ok   bool
+		name  string
+		cert  tls.Certificate
+		chain onChain
+		ok    bool
 	}{
-		{"its own on-chain certificate", own, true},
-		{"the valid on-chain certificate of another provider", others, false},
-		{"its common name and serial with another key", forged, false},
+		{"its own on-chain certificate", own, chain, true},
+		{"the valid on-chain certificate of another provider", others, chain, false},
+		{"its common name and serial with another key", forged, chain, false},
+		{"another provider's certificate that the querier gives for it", others, confused, false},
 	}
 
 	for _, c := range cases {
-		var tokens atomic.Int32
-		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("Authorization") != "" {
-				tokens.Add(1)
+		// The token, or in mTLS the tenant's certificate, goes only to the provider; the server
+		// counts the requests that reach it with either.
+		tenant := selfIssued(t, account(3).String(), 9)
+		for _, auth := range []struct {
+			name   string
+			option ClientOption
+		}{
+			{"token", WithAuthToken("token of the tenant")},
+			{"certificate", WithAuthCerts([]tls.Certificate{tenant})},
+		} {
+			var reached atomic.Int32
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "" || (r.TLS != nil && len(r.TLS.PeerCertificates) == 1) {
+					reached.Add(1)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			server.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{c.cert}, ClientAuth: tls.RequestClientCert}
+			server.StartTLS()
+
+			client, err := NewClient(context.Background(), provider, WithProviderURL(server.URL), WithCertQuerier(c.chain), auth.option)
+			if err != nil {
+				t.Fatal(err)
 			}
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{}`))
-		}))
-		server.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{c.cert}}
-		server.StartTLS()
 
-		client, err := NewClient(context.Background(), provider, WithProviderURL(server.URL), WithCertQuerier(chain), WithAuthToken("token of the tenant"))
-		if err != nil {
-			t.Fatal(err)
-		}
+			_, err = client.LeaseStatus(context.Background(), mtypes.LeaseID{Owner: account(3).String(), DSeq: 1, GSeq: 1, OSeq: 1, Provider: provider.String()})
+			server.Close()
 
-		_, err = client.LeaseStatus(context.Background(), mtypes.LeaseID{Owner: account(3).String(), DSeq: 1, GSeq: 1, OSeq: 1, Provider: provider.String()})
-		server.Close()
+			if c.ok && (err != nil || reached.Load() != 1) {
+				t.Errorf("%s, %s: err = %v, reached %d, want the request with it", c.name, auth.name, err, reached.Load())
+			}
 
-		if c.ok && (err != nil || tokens.Load() != 1) {
-			t.Errorf("%s: err = %v, tokens %d, want the request with the token", c.name, err, tokens.Load())
-		}
-
-		if !c.ok && (err == nil || tokens.Load() != 0) {
-			t.Errorf("%s: err = %v, tokens %d, want a failed handshake and no token", c.name, err, tokens.Load())
+			if !c.ok && (err == nil || reached.Load() != 0) {
+				t.Errorf("%s, %s: err = %v, reached %d, want a failed handshake and no request", c.name, auth.name, err, reached.Load())
+			}
 		}
 	}
 }
