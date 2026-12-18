@@ -156,6 +156,12 @@ func NewClient(ctx context.Context, addr sdk.Address, opts ...ClientOption) (Cli
 		return nil, err
 	}
 
+	// Only TLS proves the provider and keeps the token secret: a plain http URL would send both
+	// to whoever answers.
+	if uri.Scheme != "https" || uri.Hostname() == "" {
+		return nil, fmt.Errorf("provider URL %q: want https://<host>", cl.opts.providerURL)
+	}
+
 	cl.host = uri
 
 	cl.tlsCfg = &tls.Config{

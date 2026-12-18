@@ -192,3 +192,17 @@ func tenantKey(t *testing.T) (keyring.Keyring, sdk.AccAddress) {
 
 	return kr, tenant
 }
+
+// The client talks to a provider only over TLS: a URL that is not https is refused before any
+// request, so neither the token nor a request leaves in clear text.
+func TestTheClientTakesOnlyAnHTTPSProviderURL(t *testing.T) {
+	for _, u := range []string{"http://provider.example:8443", "ws://provider.example", "provider.example:8443", "https://", "https://:8443"} {
+		if _, err := NewClient(context.Background(), account(1), WithProviderURL(u), WithAuthToken("token")); err == nil {
+			t.Errorf("%q: no error", u)
+		}
+	}
+
+	if _, err := NewClient(context.Background(), account(1), WithProviderURL("https://provider.example:8443")); err != nil {
+		t.Fatal(err)
+	}
+}
