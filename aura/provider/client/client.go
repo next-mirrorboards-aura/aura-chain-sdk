@@ -30,6 +30,8 @@ import (
 	providerv1 "pkg.akt.dev/go/provider/v1"
 	ajwt "pkg.akt.dev/go/util/jwt"
 	atls "pkg.akt.dev/go/util/tls"
+
+	_ "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/k8sproto" // the client's types import k8s proto files
 )
 
 const (

@@ -18,14 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cosmos/cosmos-sdk/codec"
-	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
-	cryptocodec "github.com/cosmos/cosmos-sdk/crypto/codec"
 	"github.com/cosmos/cosmos-sdk/crypto/hd"
 	"github.com/cosmos/cosmos-sdk/crypto/keyring"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/golang-jwt/jwt/v5"
 	mtypes "pkg.akt.dev/go/node/market/v1"
+	"pkg.akt.dev/go/sdkutil"
 	ajwt "pkg.akt.dev/go/util/jwt"
 )
 
@@ -176,14 +174,11 @@ func TestTheClientSignsNoTokenWithoutAProvider(t *testing.T) {
 	}
 }
 
-// tenantKey is a tenant's key in a keyring in memory. Its codec knows only the key types:
-// sdkutil.MakeEncodingConfig panics in a binary with this package (AF-Q208 report).
+// tenantKey is a tenant's key in a keyring in memory.
 func tenantKey(t *testing.T) (keyring.Keyring, sdk.AccAddress) {
 	t.Helper()
 
-	registry := codectypes.NewInterfaceRegistry()
-	cryptocodec.RegisterInterfaces(registry)
-	kr := keyring.NewInMemory(codec.NewProtoCodec(registry))
+	kr := keyring.NewInMemory(sdkutil.MakeEncodingConfig().Codec)
 
 	record, _, err := kr.NewMnemonic("tenant", keyring.English, sdk.FullFundraiserPath, keyring.DefaultBIP39Passphrase, hd.Secp256k1)
 	if err != nil {
