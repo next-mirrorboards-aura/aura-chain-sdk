@@ -83,6 +83,9 @@ których strażnik sprawdza dowody wpisów tożsamości (`mirrorboards-chain-sdk
   07-tendermint, zaufanie 1/3, okres zaufania 14 d, odblokowanie 21 d, dryf zegara 20 s,
   domyślny limit wieku 60 s. Moduł zakłada z przypięcia klienta z tymi parametrami i tylko
   takiego czyta.
+- Gaz transakcji `aura-mirrorlink` jest w `aura/mirrorlink/v1/gas.go`: zapas symulacji 1,5,
+  domyślny limit jednej transakcji 4 mln, domyślny odstęp updatera 5 s i budżet aktualizacji
+  1 mld gazu na godzinę; wartości sprawdza test gazu w `aura-node`.
 
 ## Generowanie
 
