@@ -17,4 +17,5 @@ var (
 	ErrInvalidClient  = errorsmod.RegisterWithGRPCCode(Codespace, 5, codes.FailedPrecondition, "the pinned client is not the Mirrorboards client")
 	ErrNotFound       = errorsmod.RegisterWithGRPCCode(Codespace, 6, codes.NotFound, "no Mirrorboards header at this height")
 	ErrStale          = errorsmod.RegisterWithGRPCCode(Codespace, 7, codes.FailedPrecondition, "the Mirrorboards header is older than the age limit")
+	ErrInactive       = errorsmod.RegisterWithGRPCCode(Codespace, 8, codes.FailedPrecondition, "the pinned client is frozen or expired")
 )

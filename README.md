@@ -81,8 +81,8 @@ których strażnik sprawdza dowody wpisów tożsamości (`mirrorboards-chain-sdk
   korzeń starszy niż limit wieku względem czasu bloku aury jest odrzucany (`ErrStale`).
 - Parametry klienta Mirrorboards (E5) są stałymi w `aura/mirrorlink/v1/client.go`: typ
   07-tendermint, zaufanie 1/3, okres zaufania 14 d, odblokowanie 21 d, dryf zegara 20 s,
-  domyślny limit wieku 60 s. Moduł przypina tylko klienta z tymi parametrami, a updater zakłada
-  klienta z nimi.
+  domyślny limit wieku 60 s. Moduł zakłada z przypięcia klienta z tymi parametrami i tylko
+  takiego czyta.
 
 ## Generowanie
 

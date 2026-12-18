@@ -6,17 +6,18 @@ package aura.mirrorlink.v1;
 
 option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/mirrorlink/v1;mirrorlinkv1";
 
-// Parametry modułu: przypięty klient Mirrorboards i limit wieku korzenia. Pusty `client_id`
-// znaczy, że nic nie jest przypięte; wtedy pola przypięcia są puste.
+// Parametry modułu: przypięcie Mirrorboards (chain-id z zaufanym stanem), klient, którego moduł
+// z niego założył, i limit wieku korzenia. Puste przypięcie znaczy, że nic nie jest przypięte.
 message Params {
-  // Identyfikator przypiętego klienta IBC, np. `07-tendermint-0`.
+  // Identyfikator klienta IBC, którego moduł założył z przypięcia, np. `07-tendermint-0`. Nowe
+  // przypięcie go nie podaje; podany z obecnym przypięciem zmienia tylko limit wieku.
   string client_id = 1;
-  // Chain-id Mirrorboards; stan klienta musi go mieć przy przypięciu i przy każdym odczycie.
+  // Chain-id Mirrorboards; stan klienta musi go mieć przy każdym odczycie.
   string chain_id = 2;
-  // Zaufany stan zgody Mirrorboards, od którego klient idzie; przy przypięciu musi być równy
-  // stanowi zgody klienta na tej wysokości.
+  // Zaufany stan zgody Mirrorboards, z którego moduł zakłada klienta.
   TrustedState trusted = 3;
-  // Najstarszy korzeń, jaki moduł oddaje, w sekundach względem czasu bloku aury.
+  // Najstarszy korzeń, jaki moduł oddaje, w sekundach względem czasu bloku aury; najwyżej okres
+  // zaufania klienta.
   uint64 max_age_seconds = 4;
 }
 

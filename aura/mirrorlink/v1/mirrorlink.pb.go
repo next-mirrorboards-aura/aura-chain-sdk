@@ -25,17 +25,18 @@ var _ = math.Inf
 // proto package needs to be updated.
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
-// Parametry modułu: przypięty klient Mirrorboards i limit wieku korzenia. Pusty `client_id`
-// znaczy, że nic nie jest przypięte; wtedy pola przypięcia są puste.
+// Parametry modułu: przypięcie Mirrorboards (chain-id z zaufanym stanem), klient, którego moduł
+// z niego założył, i limit wieku korzenia. Puste przypięcie znaczy, że nic nie jest przypięte.
 type Params struct {
-	// Identyfikator przypiętego klienta IBC, np. `07-tendermint-0`.
+	// Identyfikator klienta IBC, którego moduł założył z przypięcia, np. `07-tendermint-0`. Nowe
+	// przypięcie go nie podaje; podany z obecnym przypięciem zmienia tylko limit wieku.
 	ClientId string `protobuf:"bytes,1,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
-	// Chain-id Mirrorboards; stan klienta musi go mieć przy przypięciu i przy każdym odczycie.
+	// Chain-id Mirrorboards; stan klienta musi go mieć przy każdym odczycie.
 	ChainId string `protobuf:"bytes,2,opt,name=chain_id,json=chainId,proto3" json:"chain_id,omitempty"`
-	// Zaufany stan zgody Mirrorboards, od którego klient idzie; przy przypięciu musi być równy
-	// stanowi zgody klienta na tej wysokości.
+	// Zaufany stan zgody Mirrorboards, z którego moduł zakłada klienta.
 	Trusted *TrustedState `protobuf:"bytes,3,opt,name=trusted,proto3" json:"trusted,omitempty"`
-	// Najstarszy korzeń, jaki moduł oddaje, w sekundach względem czasu bloku aury.
+	// Najstarszy korzeń, jaki moduł oddaje, w sekundach względem czasu bloku aury; najwyżej okres
+	// zaufania klienta.
 	MaxAgeSeconds uint64 `protobuf:"varint,4,opt,name=max_age_seconds,json=maxAgeSeconds,proto3" json:"max_age_seconds,omitempty"`
 }
 
