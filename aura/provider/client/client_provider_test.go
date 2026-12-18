@@ -13,12 +13,20 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/cosmos/cosmos-sdk/codec"
+	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
+	cryptocodec "github.com/cosmos/cosmos-sdk/crypto/codec"
+	"github.com/cosmos/cosmos-sdk/crypto/hd"
+	"github.com/cosmos/cosmos-sdk/crypto/keyring"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/golang-jwt/jwt/v5"
 	mtypes "pkg.akt.dev/go/node/market/v1"
+	ajwt "pkg.akt.dev/go/util/jwt"
 )
 
 // onChain is a certificate querier with the on-chain certificates of owners by serial.
@@ -118,4 +126,74 @@ func TestTheClientSendsItsTokenOnlyToTheProviderItCalls(t *testing.T) {
 			t.Errorf("%s: err = %v, tokens %d, want a failed handshake and no token", c.name, err, tokens.Load())
 		}
 	}
+}
+
+// The token the client signs names the provider it calls as its audience, so the provider that
+// receives it cannot use it at another provider of the tenant (AF-Q208).
+func TestTheClientsTokenNamesTheProviderItCalls(t *testing.T) {
+	kr, tenant := tenantKey(t)
+
+	provider := account(1)
+	own := selfIssued(t, provider.String(), 7)
+	chain := onChain{provider.String() + "/7": own.Leaf}
+
+	tokens := make(chan string, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tokens <- r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	server.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{own}}
+	server.StartTLS()
+	defer server.Close()
+
+	client, err := NewClient(context.Background(), provider, WithProviderURL(server.URL), WithCertQuerier(chain), WithAuthJWTSigner(ajwt.NewSigner(kr, tenant)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := client.LeaseStatus(context.Background(), mtypes.LeaseID{Owner: tenant.String(), DSeq: 1, GSeq: 1, OSeq: 1, Provider: provider.String()}); err != nil {
+		t.Fatal(err)
+	}
+
+	var claims ajwt.Claims
+	if _, _, err := jwt.NewParser().ParseUnverified(strings.TrimPrefix(<-tokens, "Bearer "), &claims); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(claims.Audience) != 1 || claims.Audience[0] != provider.String() || claims.Issuer != tenant.String() {
+		t.Fatalf("audience %v, issuer %s; want [%s], %s", claims.Audience, claims.Issuer, provider, tenant)
+	}
+}
+
+// Without a provider address the client signs no token at all.
+func TestTheClientSignsNoTokenWithoutAProvider(t *testing.T) {
+	kr, tenant := tenantKey(t)
+
+	c := &client{opts: clientOptions{signer: ajwt.NewSigner(kr, tenant)}}
+	if _, err := c.newJWT(); err == nil {
+		t.Fatal("a token without an audience")
+	}
+}
+
+// tenantKey is a tenant's key in a keyring in memory. Its codec knows only the key types:
+// sdkutil.MakeEncodingConfig panics in a binary with this package (AF-Q208 report).
+func tenantKey(t *testing.T) (keyring.Keyring, sdk.AccAddress) {
+	t.Helper()
+
+	registry := codectypes.NewInterfaceRegistry()
+	cryptocodec.RegisterInterfaces(registry)
+	kr := keyring.NewInMemory(codec.NewProtoCodec(registry))
+
+	record, _, err := kr.NewMnemonic("tenant", keyring.English, sdk.FullFundraiserPath, keyring.DefaultBIP39Passphrase, hd.Secp256k1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tenant, err := record.GetAddress()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return kr, tenant
 }

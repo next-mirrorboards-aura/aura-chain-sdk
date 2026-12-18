@@ -271,12 +271,19 @@ func (c *reqClient) DialContext(ctx context.Context, urlStr string, requestHeade
 	return c.wsclient.DialContext(ctx, urlStr, requestHeader)
 }
 
+// newJWT makes the token for the provider the client calls: its audience is that provider, which
+// refuses a token for any other, so a provider that receives the token cannot use it elsewhere.
 func (c *client) newJWT() (string, error) {
+	if c.addr == nil {
+		return "", errors.New("the client has no provider address for the token's audience")
+	}
+
 	now := time.Now()
 
 	claims := ajwt.Claims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    c.opts.signer.GetAddress().String(),
+			Audience:  jwt.ClaimStrings{c.addr.String()},
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(15 * time.Minute)),
