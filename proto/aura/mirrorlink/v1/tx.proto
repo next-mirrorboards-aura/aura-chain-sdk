@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+// Transakcje modułu mirrorlink.
+package aura.mirrorlink.v1;
+
+import "amino/amino.proto";
+import "aura/mirrorlink/v1/mirrorlink.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/mirrorlink/v1;mirrorlinkv1";
+
+// Msg zmienia moduł mirrorlink.
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // UpdateParams przypina klienta Mirrorboards albo zmienia limit wieku; tylko przez zarząd
+  // łańcucha.
+  rpc UpdateParams(MsgUpdateParamsRequest) returns (MsgUpdateParamsResponse);
+}
+
+// Zmiana parametrów modułu.
+message MsgUpdateParamsRequest {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "aura/mirrorlink/MsgUpdateParams";
+  // Adres zarządu łańcucha: konto modułu gov.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // Nowe parametry, wszystkie naraz.
+  Params params = 2 [(amino.dont_omitempty) = true];
+}
+
+// Parametry zmienione.
+message MsgUpdateParamsResponse {}

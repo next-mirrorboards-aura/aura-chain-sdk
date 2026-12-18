@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+// Zapytania modułu mirrorlink.
+package aura.mirrorlink.v1;
+
+import "aura/mirrorlink/v1/mirrorlink.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/mirrorlink/v1;mirrorlinkv1";
+
+// Query czyta korzenie Mirrorboards z przypiętego klienta.
+service Query {
+  // Latest zwraca korzeń z najnowszego nagłówka klienta, gdy nie jest starszy niż limit wieku.
+  rpc Latest(QueryLatestRequest) returns (QueryLatestResponse);
+  // Root zwraca korzeń z nagłówka na wysokości, gdy nie jest starszy niż limit wieku.
+  rpc Root(QueryRootRequest) returns (QueryRootResponse);
+  // Params zwraca parametry modułu (FW-74).
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse);
+}
+
+// Prośba o najnowszy korzeń.
+message QueryLatestRequest {}
+
+// Najnowszy korzeń.
+message QueryLatestResponse {
+  // Korzeń.
+  Root root = 1;
+}
+
+// Prośba o korzeń na wysokości.
+message QueryRootRequest {
+  // Numer rewizji chain-id.
+  uint64 revision_number = 1;
+  // Wysokość nagłówka.
+  uint64 revision_height = 2;
+}
+
+// Korzeń na wysokości.
+message QueryRootResponse {
+  // Korzeń.
+  Root root = 1;
+}
+
+// Prośba o parametry modułu.
+message QueryParamsRequest {}
+
+// Parametry modułu.
+message QueryParamsResponse {
+  // Parametry.
+  Params params = 1;
+}

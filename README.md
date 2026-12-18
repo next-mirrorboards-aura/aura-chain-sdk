@@ -3,7 +3,7 @@
 Reguły aura chaina w jednym miejscu, dla Go i Rust, z jednym zestawem wektorów (FW-71). Usługi
 i moduły importują te reguły i czytają wektory stąd; nie kopiują ich.
 
-W przekroju 1 SDK ma tylko nasze pakiety `aura.*.v1`, na razie katalog. Węzeł (`aura-node`,
+SDK ma tylko nasze pakiety `aura.*.v1`: katalog i mirrorlink. Węzeł (`aura-node`,
 fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
 
 ## Układ
@@ -64,6 +64,24 @@ axmx localnet down
 ```
 
 Port: gRPC aury 9190 albo szósty port `AXMX_E2E_PORTS`.
+
+## Mirrorlink
+
+Kopia nagłówków Mirrorboards w aurze (FW-11): moduł `mirrorlink` w `aura-node-modules` przypina
+klienta IBC 07-tendermint Mirrorboards i oddaje korzenie stanu z jego nagłówków, względem
+których strażnik sprawdza dowody wpisów tożsamości (`mirrorboards-chain-sdk`, `proof`).
+
+- `Params`: `client_id`, `chain_id`, `trusted` (zaufany stan zgody na wysokości: czas
+  w nanosekundach, AppHash, skrót walidatorów następnego bloku) i `max_age_seconds`. Zmienia je
+  `MsgUpdateParamsRequest` (Amino `aura/mirrorlink/MsgUpdateParams`) od zarządu łańcucha.
+- `Root`: wysokość nagłówka, jego czas i AppHash. Dowód z zapytania na wysokości H sprawdza się
+  korzeniem nagłówka H+1.
+- Zapytania: `Latest` (najnowszy nagłówek klienta), `Root` (nagłówek na wysokości) i `Params`;
+  korzeń starszy niż limit wieku względem czasu bloku aury jest odrzucany (`ErrStale`).
+- Parametry klienta Mirrorboards (E5) są stałymi w `aura/mirrorlink/v1/client.go`: typ
+  07-tendermint, zaufanie 1/3, okres zaufania 14 d, odblokowanie 21 d, dryf zegara 20 s,
+  domyślny limit wieku 60 s. Moduł przypina tylko klienta z tymi parametrami, a updater zakłada
+  klienta z nimi.
 
 ## Generowanie
 

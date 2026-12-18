@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+// Stan genesis modułu mirrorlink.
+package aura.mirrorlink.v1;
+
+import "aura/mirrorlink/v1/mirrorlink.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/mirrorlink/v1;mirrorlinkv1";
+
+// Stan modułu w genesis i w eksporcie.
+message GenesisState {
+  // Parametry; przypięcie w genesis sprawdza się względem genesis IBC.
+  Params params = 1;
+}

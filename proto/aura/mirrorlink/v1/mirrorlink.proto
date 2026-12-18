@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+// Kopia nagłówków Mirrorboards w aurze (FW-11): przypięty klient 07-tendermint i korzenie stanu
+// Mirrorboards, względem których strażnik sprawdza wpisy tożsamości.
+package aura.mirrorlink.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/mirrorlink/v1;mirrorlinkv1";
+
+// Parametry modułu: przypięty klient Mirrorboards i limit wieku korzenia. Pusty `client_id`
+// znaczy, że nic nie jest przypięte; wtedy pola przypięcia są puste.
+message Params {
+  // Identyfikator przypiętego klienta IBC, np. `07-tendermint-0`.
+  string client_id = 1;
+  // Chain-id Mirrorboards; stan klienta musi go mieć przy przypięciu i przy każdym odczycie.
+  string chain_id = 2;
+  // Zaufany stan zgody Mirrorboards, od którego klient idzie; przy przypięciu musi być równy
+  // stanowi zgody klienta na tej wysokości.
+  TrustedState trusted = 3;
+  // Najstarszy korzeń, jaki moduł oddaje, w sekundach względem czasu bloku aury.
+  uint64 max_age_seconds = 4;
+}
+
+// Zaufany stan zgody Mirrorboards na jednej wysokości: to, co nagłówek tej wysokości wnosi do
+// klienta 07-tendermint.
+message TrustedState {
+  // Numer rewizji chain-id (0, gdy chain-id nie kończy się `-<liczba>`).
+  uint64 revision_number = 1;
+  // Wysokość bloku Mirrorboards.
+  uint64 revision_height = 2;
+  // Czas nagłówka w nanosekundach od epoki Unix.
+  uint64 timestamp = 3;
+  // AppHash nagłówka: korzeń stanu po bloku `revision_height - 1`.
+  bytes root = 4;
+  // Skrót zbioru walidatorów następnego bloku.
+  bytes next_validators_hash = 5;
+}
+
+// Korzeń stanu Mirrorboards z nagłówka sprawdzonego przez klienta.
+message Root {
+  // Numer rewizji chain-id.
+  uint64 revision_number = 1;
+  // Wysokość nagłówka; dowód z zapytania na wysokości `revision_height - 1` sprawdza się tym
+  // korzeniem.
+  uint64 revision_height = 2;
+  // Czas nagłówka w nanosekundach od epoki Unix.
+  uint64 timestamp = 3;
+  // AppHash nagłówka.
+  bytes root = 4;
+}
