@@ -1,6 +1,9 @@
 // Package attestation verifies the attestation quotes of TEE leases: the one place where a client
 // of aura (provider-services of the tenant, later the guard and x) takes a quote as proof.
 //
+// The report_data of a quote is always tagged by its kind (FW-279, NonceData and TLSData), and the
+// verifier computes it itself from what it checks.
+//
 // It takes the "dev" quotes of the localnet only on its chain (LocalnetChainID), and refuses the
 // SNP and TDX ones as unsupported until it verifies their certificate chains (AMD, Intel): a quote
 // it cannot verify is refused, never taken.
@@ -37,7 +40,7 @@ var (
 	ErrDevOffLocalnet = errors.New("attestation: a dev quote is taken only on the localnet chain")
 	// ErrMalformed is a quote that is not what its platform makes.
 	ErrMalformed = errors.New("attestation: malformed quote")
-	// ErrNonce is a quote whose report_data is not the nonce the caller sent.
+	// ErrNonce is a quote whose report_data is not NonceData of the nonce the caller sent.
 	ErrNonce = errors.New("attestation: the report is not for the nonce sent")
 )
 
@@ -61,7 +64,8 @@ func Verify(quote *leasev1.AttestationQuoteResponse, chainID string, nonce [64]b
 	}
 }
 
-// verifyDev takes a dev quote on the localnet chain: the dev magic and the nonce as report_data,
+// verifyDev takes a dev quote on the localnet chain: the dev magic and NonceData of the nonce as
+// report_data,
 // with nothing of a hardware quote (no certificate chain, aux blob, GPU report or TLS binding).
 func verifyDev(quote *leasev1.AttestationQuoteResponse, chainID string, nonce [64]byte) error {
 	if chainID != LocalnetChainID {
@@ -81,7 +85,8 @@ func verifyDev(quote *leasev1.AttestationQuoteResponse, chainID string, nonce [6
 		return fmt.Errorf("%w: not a dev report (%d bytes)", ErrMalformed, len(report))
 	}
 
-	if subtle.ConstantTimeCompare(report[len(devMagic):], nonce[:]) != 1 {
+	want := NonceData(nonce)
+	if subtle.ConstantTimeCompare(report[len(devMagic):], want[:]) != 1 {
 		return ErrNonce
 	}
 

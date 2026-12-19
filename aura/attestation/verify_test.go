@@ -1,6 +1,7 @@
 package attestation
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"testing"
@@ -17,7 +18,8 @@ func nonceOf(b byte) [64]byte {
 	return nonce
 }
 
-// devQuote is the quote aura-cell gives on the localnet (AURA_CELL_DEV) for report_data.
+// devQuote is the quote aura-cell gives on the localnet (AURA_CELL_DEV) for report_data; for a
+// nonce that is NonceData(nonce).
 func devQuote(reportData [64]byte) *leasev1.AttestationQuoteResponse {
 	return &leasev1.AttestationQuoteResponse{
 		Report:      base64.StdEncoding.EncodeToString(append([]byte("DEV\x00"), reportData[:]...)),
@@ -28,7 +30,7 @@ func devQuote(reportData [64]byte) *leasev1.AttestationQuoteResponse {
 // A dev quote for the nonce sent is taken on the localnet chain.
 func TestADevQuoteIsTakenOnTheLocalnet(t *testing.T) {
 	nonce := nonceOf(1)
-	if err := Verify(devQuote(nonce), LocalnetChainID, nonce); err != nil {
+	if err := Verify(devQuote(NonceData(nonce)), LocalnetChainID, nonce); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -39,24 +41,26 @@ func TestADevQuoteIsTakenOnTheLocalnet(t *testing.T) {
 // no one knows as unknown.
 func TestEveryOtherQuoteIsRefused(t *testing.T) {
 	nonce := nonceOf(1)
+	good := NonceData(nonce)
+	spki := bytes.Repeat([]byte{7}, 120)
 
 	mock := make([]byte, 144)
 	copy(mock, "MOCK")
 	copy(mock[80:], nonce[:])
 
-	withChain := devQuote(nonce)
+	withChain := devQuote(good)
 	withChain.CertChain = "AAAA"
-	withAux := devQuote(nonce)
+	withAux := devQuote(good)
 	withAux.Auxblob = "AAAA"
-	withGPU := devQuote(nonce)
+	withGPU := devQuote(good)
 	withGPU.GpuReports = []leasev1.AttestationGPUReport{{}}
-	bound := devQuote(nonce)
+	bound := devQuote(good)
 	bound.TlsBound = true
-	short := devQuote(nonce)
+	short := devQuote(good)
 	short.Report = base64.StdEncoding.EncodeToString([]byte("DEV\x00"))
-	magic := devQuote(nonce)
+	magic := devQuote(good)
 	magic.Report = base64.StdEncoding.EncodeToString(append([]byte("MOCK"), nonce[:]...))
-	garbled := devQuote(nonce)
+	garbled := devQuote(good)
 	garbled.Report = "not base64!"
 
 	for _, c := range []struct {
@@ -65,9 +69,15 @@ func TestEveryOtherQuoteIsRefused(t *testing.T) {
 		chainID string
 		want    error
 	}{
-		{"another chain", devQuote(nonce), "aura-1", ErrDevOffLocalnet},
-		{"no chain", devQuote(nonce), "", ErrDevOffLocalnet},
-		{"another nonce", devQuote(nonceOf(2)), LocalnetChainID, ErrNonce},
+		{"another chain", devQuote(good), "aura-1", ErrDevOffLocalnet},
+		{"no chain", devQuote(good), "", ErrDevOffLocalnet},
+		{"another nonce", devQuote(NonceData(nonceOf(2))), LocalnetChainID, ErrNonce},
+		// The nonce without its tag, as the Go sidecar gave it (protocol 4).
+		{"the bare nonce", devQuote(nonce), LocalnetChainID, ErrNonce},
+		{"the TLS data of the nonce", devQuote(TLSData(spki, nonce)), LocalnetChainID, ErrNonce},
+		// H1 (FW-279): a caller passes the binding of its key to the nonce as its own nonce; the
+		// report carries it under the nonce tag and is not the binding.
+		{"a binding passed as a nonce", devQuote(NonceData(TLSData(spki, nonce))), LocalnetChainID, ErrNonce},
 		{"a certificate chain", withChain, LocalnetChainID, ErrMalformed},
 		{"an aux blob", withAux, LocalnetChainID, ErrMalformed},
 		{"a GPU report", withGPU, LocalnetChainID, ErrMalformed},
@@ -81,8 +91,8 @@ func TestEveryOtherQuoteIsRefused(t *testing.T) {
 		// Confidential cells with GPUs are refused (FW-271): their platforms are no platforms.
 		{"SNP GPU", &leasev1.AttestationQuoteResponse{TeePlatform: "snp-gpu"}, LocalnetChainID, ErrUnknownPlatform},
 		{"TDX GPU", &leasev1.AttestationQuoteResponse{TeePlatform: "tdx-gpu"}, LocalnetChainID, ErrUnknownPlatform},
-		{"no platform", &leasev1.AttestationQuoteResponse{Report: devQuote(nonce).Report}, LocalnetChainID, ErrUnknownPlatform},
-		{"DEV", &leasev1.AttestationQuoteResponse{TeePlatform: "DEV", Report: devQuote(nonce).Report}, LocalnetChainID, ErrUnknownPlatform},
+		{"no platform", &leasev1.AttestationQuoteResponse{Report: devQuote(good).Report}, LocalnetChainID, ErrUnknownPlatform},
+		{"DEV", &leasev1.AttestationQuoteResponse{TeePlatform: "DEV", Report: devQuote(good).Report}, LocalnetChainID, ErrUnknownPlatform},
 	} {
 		if err := Verify(c.quote, c.chainID, nonce); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, err, c.want)
