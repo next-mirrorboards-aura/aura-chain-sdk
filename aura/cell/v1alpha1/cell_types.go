@@ -5,13 +5,13 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// Sidecar atestacji, który operator dokłada podowi komórki poufnej, ponad jej klasą (AF-Q219):
-// provider znajduje go po nazwie i pyta o raport na porcie.
+// Kontener aura-cell, który operator dokłada podowi komórki poufnej, ponad jej klasą (AF-Q219,
+// AF-Q225): provider znajduje go po nazwie i pyta o raport atestacji na porcie.
 const (
-	// AttestationSidecarName to nazwa kontenera sidecara; kontener najemcy jej nie nosi.
-	AttestationSidecarName = "akash-attestation-sidecar"
-	// AttestationSidecarPort to port, na którym sidecar podaje raporty.
-	AttestationSidecarPort int32 = 8790
+	// CellName to nazwa kontenera aura-cell; kontener najemcy jej nie nosi.
+	CellName = "aura-cell"
+	// CellPort to port, na którym aura-cell podaje raporty (stała PORT kratki aura-cell).
+	CellPort int32 = 8790
 )
 
 // CellSpec to komórka, którą provider zakłada dla usługi najmu. Poufność komórki jest stała: wynika
