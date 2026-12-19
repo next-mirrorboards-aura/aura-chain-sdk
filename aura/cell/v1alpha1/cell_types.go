@@ -3,8 +3,6 @@ package v1alpha1
 import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
-	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/class"
 )
 
 // CellSpec to komórka, którą provider zakłada dla usługi najmu.
@@ -13,16 +11,12 @@ type CellSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	Class string `json:"class"`
 
-	// Pool to pula, na której węzłach stoi komórka: pula klasy (class.Class.Pool, FW-239).
-	// +kubebuilder:validation:Enum=agents;jobs
-	Pool class.Pool `json:"pool"`
-
 	// Confidential mówi, czy komórka jest poufna (TEE, FW-241).
 	// +optional
 	Confidential bool `json:"confidential,omitempty"`
 
-	// Template to pod usługi zbudowany przez providera. Zasoby kontenerów, selektor i tolerancje
-	// puli ustawia operator z klasy i puli.
+	// Template to pod usługi zbudowany przez providera. Rozmieszczenie (pulę klasy, model GPU,
+	// sprzęt TEE) ustawia operator z klasy i poufności.
 	Template corev1.PodTemplateSpec `json:"template"`
 }
 
@@ -56,13 +50,13 @@ type CellStatus struct {
 	Address string `json:"address,omitempty"`
 }
 
-// Cell to komórka najmu: jeden pod jednej usługi najmu w klasie i puli (FW-232).
+// Cell to komórka najmu: jeden pod jednej usługi najmu w klasie, na węzłach puli klasy (FW-232,
+// FW-239).
 //
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:path=cells,singular=cell,scope=Namespaced
 // +kubebuilder:printcolumn:name="Class",type=string,JSONPath=`.spec.class`
-// +kubebuilder:printcolumn:name="Pool",type=string,JSONPath=`.spec.pool`
 // +kubebuilder:printcolumn:name="Admitted",type=string,JSONPath=`.status.conditions[?(@.type=="Admitted")].status`
 // +kubebuilder:printcolumn:name="PodReady",type=string,JSONPath=`.status.conditions[?(@.type=="PodReady")].status`
 // +kubebuilder:printcolumn:name="Address",type=string,JSONPath=`.status.address`

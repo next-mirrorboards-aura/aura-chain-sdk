@@ -108,8 +108,8 @@ pamięć, dysk tymczasowy, model i liczba kart GPU); żadne dwie klasy nie mają
 zasobów, a zasoby spoza klas nie są żadną klasą.
 `Smallest` to klasa, w której budzi się komórka rodziny, a `Within` mówi, czy klasa mieści się
 w granicy: ta sama rodzina, nie więcej zasobów. `Class.Pool` to pula węzłów klasy (FW-239):
-klasy GPU w puli `jobs`, pozostałe w puli `agents`; tylko w Go, bo pule zna tylko klaster
-providera. Wektory `testdata/class/vectors.json` zapisuje
+klasy GPU w puli `jobs`, pozostałe w puli `agents`; tylko w Go, bo pule zna tylko operator
+aury w klastrze providera. Wektory `testdata/class/vectors.json` zapisuje
 Go (`go test ./aura/class -update`).
 
 `aura/class/akash` (tylko Go) przekłada jednostkę zasobów grupy Akash na klasę. Provider licytuje
@@ -121,9 +121,9 @@ z jednym atrybutem `vendor/nvidia/model/<model>`, bez pamięci i interfejsu kart
 
 `aura/cell/v1alpha1` (tylko Go) to API komórek najmów: zasób `Cell` w grupie
 `aura.mirrorboards.io`, który provider zakłada dla usługi najmu, a operator aury przyjmuje i stawia
-z niego pod. Komórka ma klasę, pulę klasy (`class.Pool`), znacznik poufności i szablon poda;
-stan to warunki `Admitted` i `PodReady`, nazwa i adres poda. Typy zależą tylko od `k8s.io/api`
-i `k8s.io/apimachinery`. CRD i rolę z nich generuje operator.
+z niego pod na węzłach puli klasy (`Class.Pool`). Komórka ma klasę, znacznik poufności i szablon
+poda; stan to warunki `Admitted` i `PodReady`, nazwa i adres poda. Typy zależą tylko od
+`k8s.io/api` i `k8s.io/apimachinery`. CRD i rolę z nich generuje operator.
 
 ## Generowanie
 
