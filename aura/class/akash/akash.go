@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	dtypes "pkg.akt.dev/go/node/deployment/v1beta4"
+	attrv1 "pkg.akt.dev/go/node/types/attributes/v1"
 	rtypes "pkg.akt.dev/go/node/types/resources/v1beta4"
 
 	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/class"
@@ -87,6 +88,25 @@ func Resources(r rtypes.Resources) (class.Class, error) {
 	}
 
 	return c, nil
+}
+
+// ResourcesOf zwraca zasoby grupy Akash, które opisują klasę c: odwrotność Resources.
+func ResourcesOf(c class.Class) rtypes.Resources {
+	r := rtypes.Resources{
+		CPU:     &rtypes.CPU{Units: rtypes.NewResourceValue(uint64(c.MilliCPU))},
+		Memory:  &rtypes.Memory{Quantity: rtypes.NewResourceValue(uint64(c.Memory))},
+		Storage: rtypes.Volumes{{Name: "default", Quantity: rtypes.NewResourceValue(uint64(c.Ephemeral))}},
+		GPU:     &rtypes.GPU{Units: rtypes.NewResourceValue(0)},
+	}
+
+	if c.GPU != nil {
+		r.GPU = &rtypes.GPU{
+			Units:      rtypes.NewResourceValue(uint64(c.GPU.Cards)),
+			Attributes: attrv1.Attributes{{Key: gpuModelPrefix + c.GPU.Model, Value: "true"}},
+		}
+	}
+
+	return r
 }
 
 // value zwraca ilość zasobu jako int64; pustej, ujemnej albo za dużej nie ma w żadnej klasie.

@@ -14,29 +14,10 @@ import (
 
 const gib = 1 << 30
 
-// resourcesOf to zasoby grupy Akash, które opisują klasę c.
-func resourcesOf(c class.Class) rtypes.Resources {
-	r := rtypes.Resources{
-		CPU:     &rtypes.CPU{Units: rtypes.NewResourceValue(uint64(c.MilliCPU))},
-		Memory:  &rtypes.Memory{Quantity: rtypes.NewResourceValue(uint64(c.Memory))},
-		Storage: rtypes.Volumes{{Name: "default", Quantity: rtypes.NewResourceValue(uint64(c.Ephemeral))}},
-		GPU:     &rtypes.GPU{Units: rtypes.NewResourceValue(0)},
-	}
-
-	if c.GPU != nil {
-		r.GPU = &rtypes.GPU{
-			Units:      rtypes.NewResourceValue(uint64(c.GPU.Cards)),
-			Attributes: attrv1.Attributes{{Key: "vendor/nvidia/model/" + c.GPU.Model, Value: "true"}},
-		}
-	}
-
-	return r
-}
-
 // Every class of the standard comes back from the resources of a group that describe it.
 func TestTheResourcesOfEveryClassGiveItBack(t *testing.T) {
 	for _, c := range class.All() {
-		got, err := Unit(dtypes.ResourceUnit{Resources: resourcesOf(c), Count: 1})
+		got, err := Unit(dtypes.ResourceUnit{Resources: ResourcesOf(c), Count: 1})
 		if err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
@@ -102,7 +83,7 @@ func TestResourcesThatAreNotExactlyOneClassHaveNone(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := resourcesOf(tc.of)
+			r := ResourcesOf(tc.of)
 			if tc.change != nil {
 				tc.change(&r)
 			}
@@ -121,7 +102,7 @@ func TestAVolumeSayingItIsNotPersistentIsEphemeral(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r := resourcesOf(c)
+	r := ResourcesOf(c)
 	r.Storage[0].Attributes = attrv1.Attributes{{Key: "persistent", Value: "false"}}
 	if got, err := Resources(r); err != nil || got.Name != c.Name {
 		t.Errorf("got %s, %v", got.Name, err)

@@ -115,7 +115,8 @@ Go (`go test ./aura/class -update`).
 `aura/class/akash` (tylko Go) przekłada jednostkę zasobów grupy Akash na klasę. Provider licytuje
 grupę i stawia jej usługę tylko wtedy, gdy każda jednostka to jedna replika o zasobach dokładnie
 jednej klasy: CPU, pamięć, jeden wolumen tymczasowy klasy domyślnej, a w klasie GPU karty
-z jednym atrybutem `vendor/nvidia/model/<model>`, bez pamięci i interfejsu karty.
+z jednym atrybutem `vendor/nvidia/model/<model>`, bez pamięci i interfejsu karty. `ResourcesOf` daje
+odwrotnie zasoby, które opisują klasę.
 
 ## Komórki
 
