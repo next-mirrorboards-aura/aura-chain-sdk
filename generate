@@ -1,0 +1,16 @@
+#!/bin/sh
+# Generuje deepcopy typów API komórek (aura/cell/v1alpha1/zz_generated.deepcopy.go) z typów
+# i znaczników kubebuilder. CRD i rolę z tych typów generuje operator aury.
+#
+#   core/aura/aura-chain/aura-chain-sdk/generate
+#
+# controller-gen to dyrektywa `tool` w tool/go.mod, poza go.work, więc jego zależności nie
+# wpływają na produkty; heavy sprawdza, że jego wersja jest wersją z tool/ operatora. Test
+# aura/cell/v1alpha1 sprawdza, że plik w repozytorium jest tym, co daje ten skrypt.
+set -eu
+
+sdk=$(cd "$(dirname "$0")" && pwd)
+controller_gen=$(GOWORK=off go -C "$sdk/tool" tool -n controller-gen)
+
+cd "$sdk"
+"$controller_gen" object paths="./aura/cell/..."

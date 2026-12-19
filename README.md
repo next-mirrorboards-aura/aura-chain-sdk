@@ -15,6 +15,8 @@ fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
 - `aura-chain-sdk/`: crate Rust z typami proto aura chaina i klientami connectrpc, generowanymi
   z grafu buf (`build.rs`, FW-225), z tymi samymi stałymi i z klientem węzła (`chain`).
 - `testdata/`: wektory, czytane przez testy obu języków.
+- `generate` i `tool/`: deepcopy typów API komórek; `tool/` to osobny moduł Go poza `go.work`
+  z `controller-gen` jako dyrektywą `tool`, w tej samej wersji co w `tool/` operatora aury.
 
 ## Katalog
 
@@ -115,6 +117,14 @@ grupę i stawia jej usługę tylko wtedy, gdy każda jednostka to jedna replika 
 jednej klasy: CPU, pamięć, jeden wolumen tymczasowy klasy domyślnej, a w klasie GPU karty
 z jednym atrybutem `vendor/nvidia/model/<model>`, bez pamięci i interfejsu karty.
 
+## Komórki
+
+`aura/cell/v1alpha1` (tylko Go) to API komórek najmów: zasób `Cell` w grupie
+`aura.mirrorboards.io`, który provider zakłada dla usługi najmu, a operator aury przyjmuje i stawia
+z niego pod. Komórka ma klasę, pulę klasy (`class.Pool`), znacznik poufności i szablon poda;
+stan to warunki `Admitted` i `PodReady`, nazwa i adres poda. Typy zależą tylko od `k8s.io/api`
+i `k8s.io/apimachinery`. CRD i rolę z nich generuje operator.
+
 ## Generowanie
 
 Kod Go z proto, z korzenia workspace'u:
@@ -126,6 +136,14 @@ toolkit/toolkit-proto/proto-toolchain/tool buf generate \
 ```
 
 Typy Rust generuje `build.rs` przy budowie.
+
+Deepcopy typów komórek (`aura/cell/v1alpha1/zz_generated.deepcopy.go`):
+
+```
+core/aura/aura-chain/aura-chain-sdk/generate
+```
+
+Test pakietu sprawdza, że plik w repozytorium jest tym, co daje skrypt.
 
 ## Zależności Go
 
