@@ -4,7 +4,6 @@ import (
 	"time"
 
 	inventoryV1 "pkg.akt.dev/go/inventory/v1"
-	manifest "pkg.akt.dev/go/manifest/v2beta3"
 )
 
 // ClusterStatus represents the current state of the provider's cluster, including
@@ -62,22 +61,11 @@ type ServiceStatus struct {
 	AvailableReplicas  int32 `json:"available_replicas"`
 }
 
-// ForwardedPortStatus represents the status of a forwarded port for a service,
-// including host, port numbers, protocol, and service name.
-type ForwardedPortStatus struct {
-	Host         string                   `json:"host,omitempty"`
-	Port         uint16                   `json:"port"`
-	ExternalPort uint16                   `json:"externalPort"`
-	Proto        manifest.ServiceProtocol `json:"proto"`
-	Name         string                   `json:"name"`
-}
-
-// LeaseStatus represents the current state of a lease, including any error messages,
-// service statuses and forwarded ports.
+// LeaseStatus represents the current state of a lease: its error messages and service
+// statuses.
 type LeaseStatus struct {
-	Messages       []string                         `json:"errors,omitempty"`
-	Services       map[string]*ServiceStatus        `json:"services"`
-	ForwardedPorts map[string][]ForwardedPortStatus `json:"forwarded_ports"` // Container services that are externally accessible
+	Messages []string                  `json:"errors,omitempty"`
+	Services map[string]*ServiceStatus `json:"services"`
 }
 
 // LeaseEventObject represents the object associated with a lease event,
