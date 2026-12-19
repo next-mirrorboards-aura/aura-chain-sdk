@@ -31,8 +31,9 @@ const RECURSION_LIMIT: u32 = 3;
 /// Pamięć elementów list, jaką może zająć dekodowanie. Najwięcej zajmują listy najkrótszych
 /// wpisów: 64 KiB numerów jednobajtowych albo ról jednoznakowych to ok. 0,5 MiB, więc każda
 /// polityka w granicach rozmiaru, której listy da się przeczytać, się mieści; przekraczają ją
-/// tylko listy dużych elementów, np. dziesiątki tysięcy pustych reguł, które i tak nie przejdą
-/// granic kształtu. Pól nieznanych dekoder nie przechowuje wcale.
+/// tylko listy dużych elementów, np. ok. 9400 pustych reguł (po 112 bajtów w pamięci, 2 na
+/// wejściu), które i tak nie przejdą granic kształtu (najwyżej 64 reguły). Pól nieznanych
+/// dekoder nie przechowuje wcale.
 const ELEMENT_MEMORY_LIMIT: usize = 1 << 20;
 
 /// Polityka akcji z kształtem w granicach formatu `v1`.

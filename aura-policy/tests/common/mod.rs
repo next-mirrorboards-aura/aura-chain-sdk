@@ -341,6 +341,28 @@ pub const VECTORS: &str = concat!(
     "/../testdata/policy/vectors.json"
 );
 
+pub const DIFFERENTIAL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../testdata/policy/differential.json"
+);
+
+pub const LIMITS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../testdata/policy/limits.json"
+);
+
+/// Granice formatu razem (`limits.json`): przypadki kształtu jak w `vectors.json`.
+#[derive(Debug, Deserialize)]
+pub struct Limits {
+    pub shape: Vec<ShapeVector>,
+}
+
+impl Limits {
+    pub fn load() -> Self {
+        serde_json::from_slice(&std::fs::read(LIMITS).unwrap()).unwrap()
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Vectors {
     pub shape: Vec<ShapeVector>,

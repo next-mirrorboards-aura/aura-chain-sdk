@@ -4,8 +4,10 @@
 
 mod common;
 
-use aura_policy::{Decision, Policy, decide};
-use common::{VECTORS, Vectors};
+use aura_policy::{
+    Decision, MAX_ENTRIES, MAX_NAME_BYTES, MAX_POLICY_BYTES, MAX_RULES, Policy, decide,
+};
+use common::{DIFFERENTIAL, LIMITS, Limits, Rng, VECTORS, Vectors};
 use serde_json::{Value, json};
 
 const ASK: &str = "/xboards.opiekun.v1.Opiekun/Ask";
@@ -250,6 +252,94 @@ fn encode_rule(rule: &Value) -> Vec<u8> {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+// Najkrótsze różne słowa: najpierw wszystkie jednoznakowe, potem dwuznakowe, i tak dalej; pierwszy
+// znak spełnia `first`, kolejne `rest`.
+fn shortest(first: fn(u8) -> bool, rest: fn(u8) -> bool, count: usize) -> Vec<String> {
+    let firsts: Vec<u8> = (0..=127u8).filter(|&b| first(b)).collect();
+    let rests: Vec<u8> = (0..=127u8).filter(|&b| rest(b)).collect();
+    let mut words: Vec<String> = firsts.iter().map(|&b| (b as char).to_string()).collect();
+    let mut level = words.clone();
+    while words.len() < count {
+        level = level
+            .iter()
+            .flat_map(|word| rests.iter().map(move |&b| format!("{word}{}", b as char)))
+            .collect();
+        words.extend(level.iter().cloned());
+    }
+    words.truncate(count);
+    words
+}
+
+// Najkrótsze identyfikatory protobuf.
+fn identifiers(count: usize) -> Vec<String> {
+    shortest(
+        |b| b.is_ascii_alphabetic() || b == b'_',
+        |b| b.is_ascii_alphanumeric() || b == b'_',
+        count,
+    )
+}
+
+// Polityka z `count` nazwami `name` kolejnych najkrótszych identyfikatorów, po 256 w regule.
+fn with_names(rule: fn(Vec<String>) -> Value, name: fn(&str) -> String, count: usize) -> Value {
+    let names: Vec<String> = identifiers(count).iter().map(|id| name(id)).collect();
+    p(names
+        .chunks(MAX_ENTRIES)
+        .map(|chunk| rule(chunk.to_vec()))
+        .collect())
+}
+
+// Polityka z największą liczbą nazw `name`, jaka mieści się w MAX_POLICY_BYTES (bisekcja po liczbie
+// nazw; rozmiar rośnie z nią monotonicznie).
+fn most(rule: fn(Vec<String>) -> Value, name: fn(&str) -> String) -> Value {
+    with_names(rule, name, most_count(rule, name))
+}
+
+fn most_count(rule: fn(Vec<String>) -> Value, name: fn(&str) -> String) -> usize {
+    let (mut fits, mut over) = (1, MAX_RULES * MAX_ENTRIES + 1);
+    assert!(encode_policy(&with_names(rule, name, fits)).len() <= MAX_POLICY_BYTES);
+    if encode_policy(&with_names(rule, name, over - 1)).len() <= MAX_POLICY_BYTES {
+        return over - 1;
+    }
+    while over - fits > 1 {
+        let middle = (fits + over) / 2;
+        if encode_policy(&with_names(rule, name, middle)).len() <= MAX_POLICY_BYTES {
+            fits = middle;
+        } else {
+            over = middle;
+        }
+    }
+    fits
+}
+
+// Polityka dokładnie MAX_POLICY_BYTES bajtów: najwięcej najkrótszych metod bez kilku ostatnich,
+// a pierwsza metoda wydłużona tak, by wypełnić resztę. Wydłużona nazwa ma co najmniej 8 znaków,
+// dłużej niż każdy najkrótszy identyfikator, więc się nie powtarza.
+fn exactly_the_largest() -> Value {
+    let rule = |names: Vec<String>| rule("allow", anyone(), false, N::Some(names), N::No);
+    let most = most_count(rule, method);
+    for dropped in 1..8 {
+        let count = most - dropped;
+        let mut names: Vec<String> = identifiers(count).iter().map(|id| method(id)).collect();
+        for length in 8..=(MAX_NAME_BYTES - 5) {
+            names[0] = format!("/a.S/{}", "L".repeat(length));
+            let policy = p(names
+                .chunks(MAX_ENTRIES)
+                .map(|chunk| rule(chunk.to_vec()))
+                .collect());
+            match encode_policy(&policy).len() {
+                MAX_POLICY_BYTES => return policy,
+                size if size > MAX_POLICY_BYTES => break,
+                _ => {}
+            }
+        }
+    }
+    panic!("no policy of exactly {MAX_POLICY_BYTES} bytes");
+}
+
+fn method(id: &str) -> String {
+    format!("/a.S/{id}")
 }
 
 fn shape_cases() -> Vec<Value> {
@@ -733,6 +823,42 @@ fn shape_cases() -> Vec<Value> {
         wire_policy(&[wire_rule(&ld(5, b""), &ld(3, &ld(1, b"/a.S/\xff")))], b""),
         Some("malformed"),
     );
+    // Granice zapisu, na których kolejność błędów rozstrzyga, który dekoder ma rację (KP2):
+    // dziesiąty bajt liczby niesie tylko 64. bit, tag ma najwyżej 32 bity, a liczba z listy
+    // spakowanej kończy się w niej, choćby za listą było pole nieznane.
+    bytes(
+        "a number past 64 bits",
+        [
+            vec![0x08],
+            vec![0xff; 9],
+            vec![0x02],
+            vi(2, 10),
+            vi(3, 1),
+            ld(4, &anyone_all()),
+        ]
+        .concat(),
+        Some("malformed"),
+    );
+    bytes(
+        "a tag past 32 bits",
+        [
+            vec![0x80, 0x80, 0x80, 0x80, 0x10],
+            wire_policy(&[anyone_all()], b""),
+        ]
+        .concat(),
+        Some("malformed"),
+    );
+    bytes(
+        "a packed identity cut at the end of its list",
+        wire_policy(
+            &[wire_rule(
+                &ld(2, &ld(1, &[0x85])),
+                &[tag(15, 0), vec![0]].concat(),
+            )],
+            b"",
+        ),
+        Some("malformed"),
+    );
     // Pole znane z innym typem zapisu jest dla protobuf-go polem nieznanym.
     bytes(
         "a field of the wrong wire type",
@@ -798,6 +924,63 @@ fn shape_cases() -> Vec<Value> {
 
     cases.push(json!({ "name": "65536 zero bytes are read and are no policy", "zeros": 65536, "error": "malformed" }));
     cases.push(json!({ "name": "65537 bytes", "zeros": 65537, "error": "too_large" }));
+    cases
+}
+
+// Granice razem (KP2), w osobnym pliku, bo każda polityka ma tu ok. 64 KiB: 64 reguły po 256
+// wpisów, gdy się mieszczą, a gdy nie, najwięcej najkrótszych wpisów, jakie mieści 65536 bajtów;
+// do tego polityka dokładnie 65536 bajtów. Dekoder nie zwraca na nich `memory`.
+fn limit_cases() -> Vec<Value> {
+    let mut cases = Vec::new();
+    let mut policy = |name: &str, policy: Value, error: Option<&str>| {
+        let hex = hex(&encode_policy(&policy));
+        cases.push(json!({ "name": name, "policy": policy, "hex": hex, "error": error }));
+    };
+
+    policy(
+        "64 rules of 256 identities",
+        p((0..64).map(|_| call_all("allow", ids(1..=256))).collect()),
+        None,
+    );
+    policy(
+        "64 rules of 256 namespaces",
+        p((0..64)
+            .map(|_| call_all("allow", namespaces(1..=256)))
+            .collect()),
+        None,
+    );
+    let short_roles = shortest(
+        |first| first.is_ascii_lowercase(),
+        |byte| byte.is_ascii_lowercase() || byte.is_ascii_digit(),
+        MAX_ENTRIES,
+    );
+    let short_roles: Vec<&str> = short_roles.iter().map(String::as_str).collect();
+    let all_roles = p((0..64)
+        .map(|_| call_all("allow", roles(&short_roles)))
+        .collect());
+    assert!(encode_policy(&all_roles).len() <= MAX_POLICY_BYTES);
+    policy("64 rules of 256 of the shortest roles", all_roles, None);
+    policy(
+        "the most of the shortest methods in 65536 bytes",
+        most(
+            |names| rule("allow", anyone(), false, N::Some(names), N::No),
+            |id| format!("/a.S/{id}"),
+        ),
+        None,
+    );
+    policy(
+        "the most of the shortest events in 65536 bytes",
+        most(
+            |names| rule("allow", anyone(), false, N::No, N::Some(names)),
+            |id| format!("a.{id}"),
+        ),
+        None,
+    );
+    policy(
+        "a policy of exactly 65536 bytes",
+        exactly_the_largest(),
+        None,
+    );
     cases
 }
 
@@ -1230,14 +1413,91 @@ fn sorted(value: Value) -> Value {
 }
 
 /// Plik wektorów: opis, potem wektory kształtu i decyzji, każdy w jednej linii.
+fn lines(cases: Vec<Value>) -> String {
+    cases
+        .into_iter()
+        .map(|case| format!("    {}", serde_json::to_string(&sorted(case)).unwrap()))
+        .collect::<Vec<_>>()
+        .join(",\n")
+}
+
+const LIMITS_DESCRIPTION: &str = "The limits of the format v1 of aura.policy.v1 together, apart \
+from vectors.json because each policy here is about 64 KiB: 64 rules of 256 entries where they \
+fit, else the most of the shortest entries in 65536 bytes, and a policy of exactly 65536 bytes. \
+shape as in vectors.json. The aura-policy test vectors writes this file \
+(AURA_POLICY_UPDATE_VECTORS=1); the Rust crate and the Go module of policies check against it.";
+
+fn written_limits() -> String {
+    format!(
+        "{{\n  \"description\": {},\n  \"shape\": [\n{}\n  ]\n}}\n",
+        serde_json::to_string(LIMITS_DESCRIPTION).unwrap(),
+        lines(limit_cases()),
+    )
+}
+
+const DIFFERENTIAL_DESCRIPTION: &str = "A corpus of inputs for the decoders of aura.policy.v1 \
+side by side (KP2): the cases of shape of vectors.json up to 512 bytes mutated with a fixed seed \
+(a byte replaced, a bit flipped, a byte inserted, the end cut), each with the code aura-policy \
+gives it (error, null when it takes the policy). memory, which only the Rust decoder knows, never \
+comes up here. The aura-policy test vectors writes this file (AURA_POLICY_UPDATE_VECTORS=1); \
+the Go module of policies must give every input the same code.";
+
+// Wejścia korpusu różnicowego z kodem dekodera Rust, bez powtórzeń i bez wejść samych wektorów.
+fn differential_cases() -> Vec<Value> {
+    let seeds: Vec<Vec<u8>> = shape_cases()
+        .iter()
+        .filter_map(|case| case["hex"].as_str().map(unhex))
+        .filter(|bytes| bytes.len() <= 512)
+        .collect();
+    let mut seen: std::collections::BTreeSet<Vec<u8>> = seeds.iter().cloned().collect();
+
+    let mut rng = Rng::new(7);
+    let mut cases = Vec::new();
+    while cases.len() < 2000 {
+        let mut bytes = rng.pick(&seeds).clone();
+        for _ in 0..=rng.below(3) {
+            match rng.below(4) {
+                0 if !bytes.is_empty() => {
+                    let at = rng.below(bytes.len());
+                    bytes[at] = rng.next() as u8;
+                }
+                1 if !bytes.is_empty() => {
+                    let at = rng.below(bytes.len());
+                    bytes[at] ^= 1 << rng.below(8);
+                }
+                2 => {
+                    let at = rng.below(bytes.len() + 1);
+                    bytes.insert(at, rng.next() as u8);
+                }
+                _ => bytes.truncate(rng.below(bytes.len() + 1)),
+            }
+        }
+        if !seen.insert(bytes.clone()) {
+            continue;
+        }
+        let error = Policy::decode(&bytes).err().map(|error| error.code());
+        assert_ne!(error, Some("memory"), "{}", hex(&bytes));
+        cases.push(json!({ "hex": hex(&bytes), "error": error }));
+    }
+    cases
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn written_differential() -> String {
+    format!(
+        "{{\n  \"description\": {},\n  \"cases\": [\n{}\n  ]\n}}\n",
+        serde_json::to_string(DIFFERENTIAL_DESCRIPTION).unwrap(),
+        lines(differential_cases()),
+    )
+}
+
 fn written() -> String {
-    let lines = |cases: Vec<Value>| {
-        cases
-            .into_iter()
-            .map(|case| format!("    {}", serde_json::to_string(&sorted(case)).unwrap()))
-            .collect::<Vec<_>>()
-            .join(",\n")
-    };
     format!(
         "{{\n  \"description\": {},\n  \"shape\": [\n{}\n  ],\n  \"decide\": [\n{}\n  ]\n}}\n",
         serde_json::to_string(DESCRIPTION).unwrap(),
@@ -1260,12 +1520,40 @@ fn the_vectors_file_is_what_the_cases_write() {
 }
 
 #[test]
+fn the_differential_file_is_what_the_cases_write() {
+    let want = written_differential();
+    if std::env::var_os("AURA_POLICY_UPDATE_VECTORS").is_some() {
+        std::fs::write(DIFFERENTIAL, &want).unwrap();
+    }
+    let got = std::fs::read_to_string(DIFFERENTIAL).unwrap();
+    assert!(
+        got == want,
+        "run AURA_POLICY_UPDATE_VECTORS=1 cargo test -p aura-policy --test vectors the_differential_file"
+    );
+}
+
+#[test]
+fn the_limits_file_is_what_the_cases_write() {
+    let want = written_limits();
+    if std::env::var_os("AURA_POLICY_UPDATE_VECTORS").is_some() {
+        std::fs::write(LIMITS, &want).unwrap();
+    }
+    let got = std::fs::read_to_string(LIMITS).unwrap();
+    assert!(
+        got == want,
+        "run AURA_POLICY_UPDATE_VECTORS=1 cargo test -p aura-policy --test vectors the_limits_file"
+    );
+}
+
+#[test]
 fn every_shape_vector_decodes_to_its_error() {
     let vectors = Vectors::load();
     assert!(vectors.shape.iter().any(|v| v.error.is_none()));
     assert!(vectors.shape.iter().any(|v| v.error.is_some()));
 
-    for vector in &vectors.shape {
+    let limits = Limits::load();
+    assert!(limits.shape.len() >= 6);
+    for vector in vectors.shape.iter().chain(&limits.shape) {
         let got = Policy::decode(&vector.bytes())
             .err()
             .map(|error| error.code());
