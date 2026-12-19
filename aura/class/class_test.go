@@ -329,3 +329,19 @@ func TestEachClassIsInThePoolOfItsKind(t *testing.T) {
 		}
 	}
 }
+
+// Resources with GPUs are in the pool of jobs and those without in the pool of agents, as the classes
+// of each kind (FW-239): the provider knows the pool of an order by its GPUs alone.
+func TestThePoolOfResourcesFollowsTheirGPUs(t *testing.T) {
+	if got := class.PoolOf(true); got != class.PoolJobs {
+		t.Errorf("resources with GPUs are in the pool %s", got)
+	}
+	if got := class.PoolOf(false); got != class.PoolAgents {
+		t.Errorf("resources without GPUs are in the pool %s", got)
+	}
+	for _, c := range class.All() {
+		if got := class.PoolOf(c.GPU != nil); got != c.Pool() {
+			t.Errorf("%s is in the pool %s, its GPUs in %s", c.Name, c.Pool(), got)
+		}
+	}
+}

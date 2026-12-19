@@ -193,6 +193,17 @@ func Smallest(family string) (Class, bool) {
 // Pool to pula węzłów klastra providera, w której stoją komórki klasy (FW-238, FW-239).
 type Pool string
 
+// Etykiety węzłów klastra providera, które nadaje instalacja: po nich operator stawia komórkę klasy
+// na węźle, a inventory i provider liczą węzły klasy.
+const (
+	// PoolLabel to etykieta i klucz taintu węzłów puli (FW-238): wartość to Pool.
+	PoolLabel = "aura.mirrorboards.io/pool"
+	// GPULabel to model kart GPU węzła, jak GPU.Model, np. l4.
+	GPULabel = "aura.mirrorboards.io/gpu"
+	// TEELabel to sprzęt TEE węzła: snp albo tdx.
+	TEELabel = "aura.mirrorboards.io/tee"
+)
+
 const (
 	// PoolAgents to pula agentów: komórki klas CPU (rodziny s, c, g, m).
 	PoolAgents Pool = "agents"
@@ -200,13 +211,19 @@ const (
 	PoolJobs Pool = "jobs"
 )
 
-// Pool zwraca pulę klasy: klasy GPU w puli zadań, pozostałe w puli agentów (FW-239).
-func (c Class) Pool() Pool {
-	if c.GPU != nil {
+// PoolOf zwraca pulę zasobów z kartami GPU albo bez nich: z kartami pula zadań, bez nich pula
+// agentów (FW-239).
+func PoolOf(gpu bool) Pool {
+	if gpu {
 		return PoolJobs
 	}
 
 	return PoolAgents
+}
+
+// Pool zwraca pulę klasy (PoolOf jej kart GPU).
+func (c Class) Pool() Pool {
+	return PoolOf(c.GPU != nil)
 }
 
 // Within mówi, czy komórka w klasie c mieści się w granicy bound: ta sama rodzina i nie więcej
