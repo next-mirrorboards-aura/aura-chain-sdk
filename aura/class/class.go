@@ -190,6 +190,25 @@ func Smallest(family string) (Class, bool) {
 	return Class{}, false
 }
 
+// Pool to pula węzłów klastra providera, w której stoją komórki klasy (FW-238, FW-239).
+type Pool string
+
+const (
+	// PoolAgents to pula agentów: komórki klas CPU (rodziny s, c, g, m).
+	PoolAgents Pool = "agents"
+	// PoolJobs to pula zadań: komórki klas GPU.
+	PoolJobs Pool = "jobs"
+)
+
+// Pool zwraca pulę klasy: klasy GPU w puli zadań, pozostałe w puli agentów (FW-239).
+func (c Class) Pool() Pool {
+	if c.GPU != nil {
+		return PoolJobs
+	}
+
+	return PoolAgents
+}
+
 // Within mówi, czy komórka w klasie c mieści się w granicy bound: ta sama rodzina i nie więcej
 // zasobów (FW-242).
 func Within(c, bound Class) bool {

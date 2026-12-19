@@ -105,7 +105,9 @@ z AF-Q202, dysk i klasy GPU z AF-Q217, w jednej tabeli w każdym języku (`aura/
 pamięć, dysk tymczasowy, model i liczba kart GPU); żadne dwie klasy nie mają tych samych
 zasobów, a zasoby spoza klas nie są żadną klasą.
 `Smallest` to klasa, w której budzi się komórka rodziny, a `Within` mówi, czy klasa mieści się
-w granicy: ta sama rodzina, nie więcej zasobów. Wektory `testdata/class/vectors.json` zapisuje
+w granicy: ta sama rodzina, nie więcej zasobów. `Class.Pool` to pula węzłów klasy (FW-239):
+klasy GPU w puli `jobs`, pozostałe w puli `agents`; tylko w Go, bo pule zna tylko klaster
+providera. Wektory `testdata/class/vectors.json` zapisuje
 Go (`go test ./aura/class -update`).
 
 `aura/class/akash` (tylko Go) przekłada jednostkę zasobów grupy Akash na klasę. Provider licytuje

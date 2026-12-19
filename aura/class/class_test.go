@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/class"
@@ -312,5 +313,19 @@ func TestNoTwoClassesHaveTheSameResources(t *testing.T) {
 			t.Errorf("%s and %s have the same resources", c.Name, other)
 		}
 		seen[c.Resources()] = c.Name
+	}
+}
+
+// The classes of GPUs are in the pool of jobs and all the others in the pool of agents (FW-239).
+func TestEachClassIsInThePoolOfItsKind(t *testing.T) {
+	for _, c := range class.All() {
+		want := class.PoolAgents
+		if strings.HasPrefix(c.Family, "gpu-") {
+			want = class.PoolJobs
+		}
+
+		if got := c.Pool(); got != want {
+			t.Errorf("%s is in the pool %s, want %s", c.Name, got, want)
+		}
 	}
 }
