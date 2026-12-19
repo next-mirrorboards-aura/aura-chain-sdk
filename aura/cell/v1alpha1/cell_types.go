@@ -14,7 +14,9 @@ const (
 	AttestationSidecarPort int32 = 8790
 )
 
-// CellSpec to komórka, którą provider zakłada dla usługi najmu.
+// CellSpec to komórka, którą provider zakłada dla usługi najmu. Poufność komórki jest stała: wynika
+// z zamówienia najmu na łańcuchu, a od niej zależy nazwa poda komórki (AF-Q223).
+// +kubebuilder:validation:XValidation:rule="(has(self.confidential) && self.confidential) == (has(oldSelf.confidential) && oldSelf.confidential)",message="the confidentiality of a cell is fixed"
 type CellSpec struct {
 	// Class to klasa komórki z listy standardu (aura-chain-sdk, FW-240), np. c-2vcpu-4gb.
 	// +kubebuilder:validation:MinLength=1
