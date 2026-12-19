@@ -106,6 +106,35 @@ pub struct Gpu {
     pub card_memory: u64,
 }
 
+/// Zasoby jednej komórki tak, jak podaje je najem: vCPU w tysięcznych, pamięć i dysk tymczasowy
+/// w bajtach, a dla GPU model i liczba kart.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Resources {
+    pub milli_cpu: u64,
+    pub memory: u64,
+    pub ephemeral: u64,
+    pub gpu_model: Option<String>,
+    pub gpu_cards: u64,
+}
+
+/// Zasoby, które nie są dokładnie zasobami żadnej klasy.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[error("no class has these resources: {0:?}")]
+pub struct NoClass(pub Resources);
+
+impl Class {
+    /// Zasoby klasy.
+    pub fn resources(&self) -> Resources {
+        Resources {
+            milli_cpu: self.milli_cpu,
+            memory: self.memory,
+            ephemeral: self.ephemeral,
+            gpu_model: self.gpu.as_ref().map(|g| g.model.clone()),
+            gpu_cards: self.gpu.as_ref().map_or(0, |g| g.cards),
+        }
+    }
+}
+
 /// Nazwa spoza listy klas.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[error("unknown class: {0:?}")]
@@ -185,6 +214,15 @@ pub fn parse(name: &str) -> Result<&'static Class, UnknownClass> {
         .iter()
         .find(|c| c.name == name)
         .ok_or_else(|| UnknownClass(name.to_owned()))
+}
+
+/// Klasa, której zasoby są dokładnie `r`. Zasoby każdej klasy są inne, więc klasa jest co
+/// najwyżej jedna.
+pub fn matching(r: &Resources) -> Result<&'static Class, NoClass> {
+    all()
+        .iter()
+        .find(|c| &c.resources() == r)
+        .ok_or_else(|| NoClass(r.clone()))
 }
 
 /// Najmniejsza klasa rodziny, w której budzi się komórka (FW-242).

@@ -1,4 +1,4 @@
-use aura_chain_sdk::class::{self, Class, Gpu, UnknownClass};
+use aura_chain_sdk::class::{self, Class, Gpu, NoClass, Resources, UnknownClass};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -7,6 +7,24 @@ struct Vectors {
     classes: Vec<VectorClass>,
     smallest: BTreeMap<String, String>,
     refused: Vec<String>,
+    matches: Vec<MatchCase>,
+}
+
+#[derive(Deserialize)]
+struct MatchCase {
+    resources: VectorResources,
+    class: String,
+}
+
+#[derive(Deserialize)]
+struct VectorResources {
+    milli_cpu: u64,
+    memory: u64,
+    ephemeral: u64,
+    #[serde(default)]
+    gpu_model: String,
+    #[serde(default)]
+    gpu_cards: u64,
 }
 
 #[derive(Deserialize)]
@@ -90,6 +108,28 @@ fn each_family_wakes_in_its_smallest_class_and_grows_within_it() {
                 other.name,
                 c.name
             );
+        }
+    }
+}
+
+#[test]
+fn matching_gives_the_class_of_exactly_its_resources() {
+    let matches = vectors().matches;
+    assert!(matches.iter().any(|m| m.class.is_empty()));
+
+    for m in matches {
+        let r = Resources {
+            milli_cpu: m.resources.milli_cpu,
+            memory: m.resources.memory,
+            ephemeral: m.resources.ephemeral,
+            gpu_model: (!m.resources.gpu_model.is_empty()).then_some(m.resources.gpu_model),
+            gpu_cards: m.resources.gpu_cards,
+        };
+        let got = class::matching(&r);
+        if m.class.is_empty() {
+            assert_eq!(got, Err(NoClass(r)));
+        } else {
+            assert_eq!(got.map(|c| c.name.as_str()), Ok(m.class.as_str()));
         }
     }
 }

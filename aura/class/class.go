@@ -12,6 +12,9 @@ import (
 // ErrUnknownClass to nazwa spoza listy klas.
 var ErrUnknownClass = errors.New("unknown class")
 
+// ErrNoClass to zasoby, które nie są dokładnie zasobami żadnej klasy.
+var ErrNoClass = errors.New("no class has these resources")
+
 // Class to klasa najmu: granica zasobów jednej komórki (FW-242).
 type Class struct {
 	// Name to nazwa klasy, np. c-2vcpu-4gb albo gpu-h100x1-80gb.
@@ -141,6 +144,38 @@ func Parse(name string) (Class, error) {
 	}
 
 	return c.clone(), nil
+}
+
+// Resources to zasoby jednej komórki tak, jak podaje je najem: vCPU w tysięcznych, pamięć i dysk
+// tymczasowy w bajtach, a dla GPU model i liczba kart.
+type Resources struct {
+	MilliCPU  int64  `json:"milli_cpu"`
+	Memory    int64  `json:"memory"`
+	Ephemeral int64  `json:"ephemeral"`
+	GPUModel  string `json:"gpu_model,omitempty"`
+	GPUCards  int64  `json:"gpu_cards,omitempty"`
+}
+
+// Resources zwraca zasoby klasy.
+func (c Class) Resources() Resources {
+	r := Resources{MilliCPU: c.MilliCPU, Memory: c.Memory, Ephemeral: c.Ephemeral}
+	if c.GPU != nil {
+		r.GPUModel, r.GPUCards = c.GPU.Model, c.GPU.Cards
+	}
+
+	return r
+}
+
+// Match zwraca klasę, której zasoby są dokładnie r, albo ErrNoClass. Zasoby każdej klasy są inne,
+// więc klasa jest co najwyżej jedna.
+func Match(r Resources) (Class, error) {
+	for _, c := range all {
+		if c.Resources() == r {
+			return c.clone(), nil
+		}
+	}
+
+	return Class{}, fmt.Errorf("%w: %+v", ErrNoClass, r)
 }
 
 // Smallest zwraca najmniejszą klasę rodziny, w której budzi się komórka (FW-242), i fałsz dla

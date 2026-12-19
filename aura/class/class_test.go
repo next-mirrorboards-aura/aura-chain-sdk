@@ -23,12 +23,19 @@ type vectors struct {
 	Classes     []class.Class     `json:"classes"`
 	Smallest    map[string]string `json:"smallest"`
 	Refused     []string          `json:"refused"`
+	Matches     []matchCase       `json:"matches"`
+}
+
+// matchCase to zasoby najmu i nazwa klasy, którą one są, albo pusta nazwa.
+type matchCase struct {
+	Resources class.Resources `json:"resources"`
+	Class     string          `json:"class"`
 }
 
 const description = "The classes of leases (FW-240...FW-243, AF-Q202, AF-Q217), a closed list in order: the CPU " +
 	"families s, c, g, m, then the GPU models, each family from its smallest class up. Memory, ephemeral disk and " +
 	"card memory are bytes; cpu is milli-vCPU. smallest is the class each family wakes in (FW-242); refused are " +
-	"names outside the list. Go writes the file (go test ./aura/class -update) and checks it; Rust checks its " +
+	"names outside the list; matches are the resources of a lease and the class they are exactly, or none. Go writes the file (go test ./aura/class -update) and checks it; Rust checks its " +
 	"classes against it."
 
 // refused to nazwy, których nie ma na liście: zgodne ze wzorem, ale spoza rozmiarów albo
@@ -79,7 +86,7 @@ func want() vectors {
 		}
 	}
 
-	return vectors{Description: description, Classes: class.All(), Smallest: smallest, Refused: refused}
+	return vectors{Description: description, Classes: class.All(), Smallest: smallest, Refused: refused, Matches: matches()}
 }
 
 func TestTheVectorsAreTheClasses(t *testing.T) {
@@ -252,5 +259,58 @@ func TestTheListCannotBeChangedThroughWhatItGives(t *testing.T) {
 	again, _ := class.Parse("gpu-h100x1-80gb")
 	if again.GPU.Cards != 1 || again.MilliCPU != 20000 || class.All()[0].Name != "s-0.25vcpu-256mb" || class.All()[len(all)-1].GPU.Model != "h100" {
 		t.Fatal("the list changed")
+	}
+}
+
+// matches to zasoby każdej klasy i zasoby, które różnią się od klasy jedną wartością.
+func matches() []matchCase {
+	const gib = int64(1) << 30
+
+	var out []matchCase
+	for _, c := range class.All() {
+		out = append(out, matchCase{c.Resources(), c.Name})
+	}
+
+	for _, r := range []class.Resources{
+		{MilliCPU: 2000, Memory: 4 * gib, Ephemeral: 2 * gib},
+		{MilliCPU: 2000, Memory: 4*gib + 1, Ephemeral: 4 * gib},
+		{MilliCPU: 2001, Memory: 4 * gib, Ephemeral: 4 * gib},
+		{MilliCPU: 2000, Memory: 4 * gib, Ephemeral: 4 * gib, GPUModel: "l4", GPUCards: 1},
+		{MilliCPU: 8000, Memory: 32 * gib, Ephemeral: 200 * gib, GPUModel: "h100", GPUCards: 1},
+		{MilliCPU: 8000, Memory: 32 * gib, Ephemeral: 200 * gib, GPUModel: "l4", GPUCards: 2},
+		{MilliCPU: 8000, Memory: 32 * gib, Ephemeral: 200 * gib},
+		{},
+	} {
+		out = append(out, matchCase{r, ""})
+	}
+
+	return out
+}
+
+func TestMatchGivesTheClassOfExactlyItsResources(t *testing.T) {
+	for _, m := range matches() {
+		c, err := class.Match(m.Resources)
+		if m.Class == "" {
+			if !errors.Is(err, class.ErrNoClass) {
+				t.Errorf("%+v: %s %v", m.Resources, c.Name, err)
+			}
+
+			continue
+		}
+
+		if err != nil || c.Name != m.Class {
+			t.Errorf("%+v: %s %v, want %s", m.Resources, c.Name, err, m.Class)
+		}
+	}
+}
+
+// No two classes have the same resources, so that a lease is at most one class.
+func TestNoTwoClassesHaveTheSameResources(t *testing.T) {
+	seen := map[class.Resources]string{}
+	for _, c := range class.All() {
+		if other, ok := seen[c.Resources()]; ok {
+			t.Errorf("%s and %s have the same resources", c.Name, other)
+		}
+		seen[c.Resources()] = c.Name
 	}
 }

@@ -101,6 +101,9 @@ z AF-Q202, dysk i klasy GPU z AF-Q217, w jednej tabeli w każdym języku (`aura/
 - Jednostki w nazwach są binarne: `256mb` to 256 MiB, `4gb` to 4 GiB.
 
 `Parse` (Rust `class::parse`) zwraca klasę o nazwie z listy, a każdą inną nazwę odrzuca.
+`Match` (Rust `class::matching`) zwraca klasę, której zasoby są dokładnie zasobami najmu (vCPU,
+pamięć, dysk tymczasowy, model i liczba kart GPU); żadne dwie klasy nie mają tych samych
+zasobów, a zasoby spoza klas nie są żadną klasą.
 `Smallest` to klasa, w której budzi się komórka rodziny, a `Within` mówi, czy klasa mieści się
 w granicy: ta sama rodzina, nie więcej zasobów. Wektory `testdata/class/vectors.json` zapisuje
 Go (`go test ./aura/class -update`).
