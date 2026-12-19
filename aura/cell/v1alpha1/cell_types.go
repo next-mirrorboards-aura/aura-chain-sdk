@@ -43,6 +43,10 @@ const (
 	// ConditionPodReady to gotowość poda komórki w Kubernetes: kontenery wystartowały i przeszły
 	// swoje sondy. Nie mówi, że komórka przyjmuje wywołania.
 	ConditionPodReady = "PodReady"
+	// ConditionPodScheduled mówi, czy pod komórki jest umieszczony na węźle i jeszcze działa
+	// (nie skończył się ani nie odchodzi). Provider liczy z niego umieszczone pody najmu i nie
+	// czyta podów sam.
+	ConditionPodScheduled = "PodScheduled"
 )
 
 // CellStatus to stan komórki.
@@ -51,7 +55,7 @@ type CellStatus struct {
 	// +optional
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 
-	// Conditions to warunki Admitted i PodReady.
+	// Conditions to warunki Admitted, PodReady i PodScheduled.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
