@@ -72,22 +72,12 @@ type ForwardedPortStatus struct {
 	Name         string                   `json:"name"`
 }
 
-// LeasedIPStatus represents the status of an IP address leased to a service,
-// including port numbers, protocol, and the IP address itself.
-type LeasedIPStatus struct {
-	Port         uint32
-	ExternalPort uint32
-	Protocol     string
-	IP           string
-}
-
 // LeaseStatus represents the current state of a lease, including any error messages,
-// service statuses, forwarded ports, and IP addresses.
+// service statuses and forwarded ports.
 type LeaseStatus struct {
 	Messages       []string                         `json:"errors,omitempty"`
 	Services       map[string]*ServiceStatus        `json:"services"`
 	ForwardedPorts map[string][]ForwardedPortStatus `json:"forwarded_ports"` // Container services that are externally accessible
-	IPs            map[string][]LeasedIPStatus      `json:"ips"`
 }
 
 // LeaseEventObject represents the object associated with a lease event,
