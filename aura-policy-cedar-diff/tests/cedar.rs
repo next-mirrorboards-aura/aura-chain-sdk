@@ -16,8 +16,7 @@ use std::str::FromStr;
 
 use aura_policy::{Decision, decide};
 use cedar_policy::{
-    Authorizer, Context, Decision as CedarDecision, Entities, Entity, EntityUid, PolicySet,
-    Request,
+    Authorizer, Context, Decision as CedarDecision, Entities, Entity, EntityUid, PolicySet, Request,
 };
 use common::{Facts, Names, One, Spec, Subject, Want};
 
@@ -83,7 +82,11 @@ fn cedar_policies(policies: &[Vec<Spec>]) -> PolicySet {
             Names::None => {}
             Names::All => actions.push(r#"Aura::Action::"subscribe""#.to_owned()),
             Names::Some(names) => {
-                actions.extend(names.iter().map(|name| action(&One::Subscribe(name.clone()))));
+                actions.extend(
+                    names
+                        .iter()
+                        .map(|name| action(&One::Subscribe(name.clone()))),
+                );
             }
         }
         let actions = actions.join(", ");
@@ -157,7 +160,11 @@ fn cedar_decide(policies: &[Vec<Spec>], facts: &Facts, want: &Want) -> Decision 
         response.decision() == CedarDecision::Allow
     });
 
-    if allowed { Decision::Allow } else { Decision::Deny }
+    if allowed {
+        Decision::Allow
+    } else {
+        Decision::Deny
+    }
 }
 
 #[test]
@@ -171,7 +178,12 @@ fn cedar_decides_every_decide_vector_as_the_vector() {
         } else {
             Decision::Deny
         };
-        assert_eq!(cedar_decide(&vector.specs(), &facts, &want), expected, "{}", vector.name);
+        assert_eq!(
+            cedar_decide(&vector.specs(), &facts, &want),
+            expected,
+            "{}",
+            vector.name
+        );
         assert_eq!(
             decide(&vector.policies(), &facts.caller(), want.act()),
             expected,
@@ -191,8 +203,16 @@ fn the_engine_and_cedar_decide_random_policies_alike() {
         let want = common::random_want(&mut rng);
 
         let got = decide(&common::policies(&specs), &facts.caller(), want.act());
-        assert_eq!(cedar_decide(&specs, &facts, &want), got, "{specs:?} {facts:?} {want:?}");
-        if got == Decision::Allow { allowed += 1 } else { denied += 1 }
+        assert_eq!(
+            cedar_decide(&specs, &facts, &want),
+            got,
+            "{specs:?} {facts:?} {want:?}"
+        );
+        if got == Decision::Allow {
+            allowed += 1
+        } else {
+            denied += 1
+        }
     }
     assert!(allowed > 250 && denied > 250, "{allowed} {denied}");
 }

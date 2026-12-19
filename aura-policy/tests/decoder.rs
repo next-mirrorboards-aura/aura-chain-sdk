@@ -6,11 +6,11 @@ mod common;
 
 use std::time::{Duration, Instant};
 
+use aura_policy::proto::aura::policy::v1::ActionPolicy;
 use aura_policy::{MAX_POLICY_BYTES, Policy, PolicyError, Scope, Who};
 use buffa::Message;
-use aura_policy::proto::aura::policy::v1::ActionPolicy;
-use common::{Names, Spec, Subject, Vectors, bytes};
 use common::Rng;
+use common::{Names, Spec, Subject, Vectors, bytes};
 
 /// Identyfikator proto, sprawdzony tu po znakach, niezależnie od silnika.
 fn identifier(part: &str) -> bool {
@@ -41,7 +41,9 @@ fn event(name: &str) -> bool {
 fn role(name: &str) -> bool {
     (1..=32).contains(&name.len())
         && name.starts_with(|c: char| c.is_ascii_lowercase())
-        && name.chars().all(|c| matches!(c, 'a'..='z' | '0'..='9' | '-'))
+        && name
+            .chars()
+            .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '-'))
         && !name.ends_with('-')
         && !name.contains("--")
         && name != "anyone"
@@ -82,7 +84,11 @@ fn decode(bytes: &[u8]) -> bool {
         Ok(policy) => {
             within_bounds(bytes, &policy);
             let message = ActionPolicy::decode_from_slice(bytes).unwrap();
-            assert_eq!(message.encode_to_vec(), bytes, "accepted bytes are canonical");
+            assert_eq!(
+                message.encode_to_vec(),
+                bytes,
+                "accepted bytes are canonical"
+            );
             true
         }
         Err(_) => false,
@@ -140,7 +146,13 @@ fn mutated_vectors_never_panic_and_any_policy_they_make_is_within_bounds() {
 
 fn largest_roles_policy() -> Vec<u8> {
     let roles: Vec<String> = (0..256)
-        .map(|i| format!("{}{}", (b'a' + (i / 26) as u8) as char, (b'a' + (i % 26) as u8) as char))
+        .map(|i| {
+            format!(
+                "{}{}",
+                (b'a' + (i / 26) as u8) as char,
+                (b'a' + (i % 26) as u8) as char
+            )
+        })
         .collect();
     let rule = Spec {
         allow: true,
@@ -174,7 +186,15 @@ fn the_largest_policies_within_the_bounds_decode() {
     };
     let method = |i: usize| format!("/a.S/M{i:0>250}");
     let mut names = Vec::new();
-    while bytes(1, 1, 1, &[methods_rule([names.clone(), vec![method(names.len())]].concat())]).len()
+    while bytes(
+        1,
+        1,
+        1,
+        &[methods_rule(
+            [names.clone(), vec![method(names.len())]].concat(),
+        )],
+    )
+    .len()
         <= MAX_POLICY_BYTES
     {
         names.push(method(names.len()));
@@ -186,7 +206,11 @@ fn the_largest_policies_within_the_bounds_decode() {
 fn quick(bytes: &[u8]) -> Result<Policy, PolicyError> {
     let start = Instant::now();
     let result = Policy::decode(bytes);
-    assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
+    assert!(
+        start.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        start.elapsed()
+    );
     result
 }
 
@@ -213,7 +237,10 @@ fn groups_in_unknown_fields_are_refused_quickly_at_every_depth() {
     while bytes.len() < MAX_POLICY_BYTES {
         bytes.push(0x7b);
     }
-    assert_eq!(quick(&bytes).map_err(|e| e.code()).err(), Some("unknown_field"));
+    assert_eq!(
+        quick(&bytes).map_err(|e| e.code()).err(),
+        Some("unknown_field")
+    );
 
     // Pusta grupa pola 15 w polityce, regule, czynnościach i liście metod.
     let group = [0x7b, 0x7c];
@@ -221,13 +248,32 @@ fn groups_in_unknown_fields_are_refused_quickly_at_every_depth() {
     let rule = |what: &[u8]| [vec![0x08, 0x01], ld(5, b""), ld(6, what)].concat();
     for (depth, policy) in [
         [&head[..], &ld(4, &rule(&ld(2, b""))), &group].concat(),
-        [&head[..], &ld(4, &[rule(&ld(2, b"")), group.to_vec()].concat())].concat(),
-        [&head[..], &ld(4, &rule(&[ld(2, b""), group.to_vec()].concat()))].concat(),
-        [&head[..], &ld(4, &rule(&ld(3, &[ld(1, b"/a.S/M"), group.to_vec()].concat())))].concat(),
+        [
+            &head[..],
+            &ld(4, &[rule(&ld(2, b"")), group.to_vec()].concat()),
+        ]
+        .concat(),
+        [
+            &head[..],
+            &ld(4, &rule(&[ld(2, b""), group.to_vec()].concat())),
+        ]
+        .concat(),
+        [
+            &head[..],
+            &ld(
+                4,
+                &rule(&ld(3, &[ld(1, b"/a.S/M"), group.to_vec()].concat())),
+            ),
+        ]
+        .concat(),
     ]
     .into_iter()
     .enumerate()
     {
-        assert_eq!(quick(&policy).map_err(|e| e.code()).err(), Some("unknown_field"), "{depth}");
+        assert_eq!(
+            quick(&policy).map_err(|e| e.code()).err(),
+            Some("unknown_field"),
+            "{depth}"
+        );
     }
 }

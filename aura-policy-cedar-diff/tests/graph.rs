@@ -11,7 +11,13 @@ const DIFF: &str = "aura-policy-cedar-diff";
 #[test]
 fn only_the_tests_of_this_crate_depend_on_cedar() {
     let output = Command::new(env!("CARGO"))
-        .args(["metadata", "--offline", "--format-version", "1", "--manifest-path"])
+        .args([
+            "metadata",
+            "--offline",
+            "--format-version",
+            "1",
+            "--manifest-path",
+        ])
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
         .output()
         .unwrap();
@@ -53,6 +59,9 @@ fn only_the_tests_of_this_crate_depend_on_cedar() {
         }
     }
 
-    assert_eq!(oracle_users, vec![(DIFF.to_owned(), vec!["dev".to_owned()])]);
+    assert_eq!(
+        oracle_users,
+        vec![(DIFF.to_owned(), vec!["dev".to_owned()])]
+    );
     assert!(diff_users.is_empty(), "{diff_users:?}");
 }

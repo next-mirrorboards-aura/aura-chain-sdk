@@ -255,7 +255,12 @@ impl Rng {
 
 /// Świat testów losowych: tożsamości 1..=4 najwyższego poziomu, 5..=8 należą do 1..=4; metody,
 /// zdarzenia i role, z których reguły biorą część, a żądania całość.
-pub const METHODS: &[&str] = &["/a.v1.S/One", "/a.v1.S/Two", "/b.v1.T/Three", "/c.v1.U/Four"];
+pub const METHODS: &[&str] = &[
+    "/a.v1.S/One",
+    "/a.v1.S/Two",
+    "/b.v1.T/Three",
+    "/c.v1.U/Four",
+];
 pub const EVENTS: &[&str] = &["a.v1.Changed", "a.v1.Closed", "a.v1.Other"];
 pub const ROLES: &[&str] = &["r1", "r2", "r3", "r4"];
 
@@ -408,7 +413,11 @@ impl DecideVector {
     pub fn facts(&self) -> Facts {
         Facts {
             id: self.caller.identity.parse().unwrap(),
-            owner: self.caller.owner.as_ref().map(|owner| owner.parse().unwrap()),
+            owner: self
+                .caller
+                .owner
+                .as_ref()
+                .map(|owner| owner.parse().unwrap()),
             roles: self.caller.roles.clone(),
         }
     }
@@ -424,9 +433,9 @@ impl DecideVector {
 
 /// Reguły wiadomości `ActionPolicy` w modelu testu. Wektory decyzji mają tylko poprawne polityki.
 pub fn specs_of(policy: &ActionPolicy) -> Vec<Spec> {
-    use aura_policy::proto::aura::policy::v1::Effect;
     use aura_policy::proto::aura::policy::v1::__buffa::oneof::rule::Who;
     use aura_policy::proto::aura::policy::v1::__buffa::oneof::what::{Call, Subscribe};
+    use aura_policy::proto::aura::policy::v1::Effect;
     use buffa::EnumValue;
 
     policy

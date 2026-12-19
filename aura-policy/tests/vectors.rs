@@ -74,7 +74,10 @@ fn rule(effect: &str, who: Value, wake: bool, call: N, subscribe: N) -> Value {
     }
 
     let mut rule = serde_json::Map::new();
-    rule.insert("effect".into(), json!(format!("EFFECT_{}", effect.to_uppercase())));
+    rule.insert(
+        "effect".into(),
+        json!(format!("EFFECT_{}", effect.to_uppercase())),
+    );
     let (key, value) = who.as_object().unwrap().iter().next().unwrap();
     rule.insert(key.clone(), value.clone());
     rule.insert("what".into(), Value::Object(what));
@@ -137,7 +140,10 @@ fn unknown() -> Vec<u8> {
 
 /// Lista numerów w zapisie spakowanym, jak w kodowaniu kanonicznym.
 fn packed(ids: &[u64]) -> Vec<u8> {
-    ld(1, &ids.iter().flat_map(|&id| varint(id)).collect::<Vec<_>>())
+    ld(
+        1,
+        &ids.iter().flat_map(|&id| varint(id)).collect::<Vec<_>>(),
+    )
 }
 
 /// Reguła „zgoda dla każdego na wszystkie wywołania” z podmiotem `who` i czynnościami `what`.
@@ -168,13 +174,23 @@ fn shape_cases() -> Vec<Value> {
         cases.push(json!({ "name": name, "policy": policy, "error": error }));
     };
 
-    policy("one rule for anyone", p(vec![call_all("allow", anyone())]), None);
+    policy(
+        "one rule for anyone",
+        p(vec![call_all("allow", anyone())]),
+        None,
+    );
     policy(
         "every subject and every scope",
         p(vec![
             rule("allow", ids([11, 12]), true, names(&[ASK]), N::No),
             rule("deny", namespaces([20]), false, N::All, N::All),
-            rule("allow", roles(&["client", "co-owner2"]), false, N::No, names(&[EVENT])),
+            rule(
+                "allow",
+                roles(&["client", "co-owner2"]),
+                false,
+                N::No,
+                names(&[EVENT]),
+            ),
             rule("deny", anyone(), true, N::No, N::No),
         ]),
         None,
@@ -184,30 +200,68 @@ fn shape_cases() -> Vec<Value> {
         p((1..=64).map(|i| call_all("allow", ids([i]))).collect()),
         None,
     );
-    policy("256 identities", p(vec![call_all("allow", ids(1..=256))]), None);
+    policy(
+        "256 identities",
+        p(vec![call_all("allow", ids(1..=256))]),
+        None,
+    );
     let role32 = "a".repeat(32);
-    policy("a role of 32 characters", p(vec![call_all("allow", roles(&[&role32]))]), None);
+    policy(
+        "a role of 32 characters",
+        p(vec![call_all("allow", roles(&[&role32]))]),
+        None,
+    );
     let method256 = format!("/a.S/{}", "M".repeat(251));
     policy(
         "a method of 256 bytes",
-        p(vec![rule("allow", anyone(), false, names(&[&method256]), N::No)]),
+        p(vec![rule(
+            "allow",
+            anyone(),
+            false,
+            names(&[&method256]),
+            N::No,
+        )]),
         None,
     );
     let event256 = format!("a.{}", "E".repeat(254));
     policy(
         "an event of 256 bytes",
-        p(vec![rule("allow", anyone(), false, N::No, names(&[&event256]))]),
+        p(vec![rule(
+            "allow",
+            anyone(),
+            false,
+            N::No,
+            names(&[&event256]),
+        )]),
         None,
     );
     policy(
         "names with underscores and digits",
-        p(vec![rule("allow", anyone(), false, names(&["/_p.v1.S_2/M_3"]), names(&["_p.v1.E9"]))]),
+        p(vec![rule(
+            "allow",
+            anyone(),
+            false,
+            names(&["/_p.v1.S_2/M_3"]),
+            names(&["_p.v1.E9"]),
+        )]),
         None,
     );
 
-    policy("id zero", policy_json(0, 10, 1, vec![call_all("allow", anyone())]), Some("zero"));
-    policy("owner zero", policy_json(1, 0, 1, vec![call_all("allow", anyone())]), Some("zero"));
-    policy("version zero", policy_json(1, 10, 0, vec![call_all("allow", anyone())]), Some("zero"));
+    policy(
+        "id zero",
+        policy_json(0, 10, 1, vec![call_all("allow", anyone())]),
+        Some("zero"),
+    );
+    policy(
+        "owner zero",
+        policy_json(1, 0, 1, vec![call_all("allow", anyone())]),
+        Some("zero"),
+    );
+    policy(
+        "version zero",
+        policy_json(1, 10, 0, vec![call_all("allow", anyone())]),
+        Some("zero"),
+    );
     policy("no rules", p(vec![]), Some("rule_count"));
     policy(
         "65 rules",
@@ -216,15 +270,33 @@ fn shape_cases() -> Vec<Value> {
     );
     let mut unspecified = call_all("allow", anyone());
     unspecified["effect"] = json!("EFFECT_UNSPECIFIED");
-    policy("a rule without an effect", p(vec![unspecified]), Some("effect"));
+    policy(
+        "a rule without an effect",
+        p(vec![unspecified]),
+        Some("effect"),
+    );
     policy(
         "a rule without a subject",
-        p(vec![json!({ "effect": "EFFECT_ALLOW", "what": { "callAll": {} } })]),
+        p(vec![
+            json!({ "effect": "EFFECT_ALLOW", "what": { "callAll": {} } }),
+        ]),
         Some("no_subject"),
     );
-    policy("no identities", p(vec![call_all("allow", ids([]))]), Some("entry_count"));
-    policy("no namespaces", p(vec![call_all("allow", namespaces([]))]), Some("entry_count"));
-    policy("no roles", p(vec![call_all("allow", roles(&[]))]), Some("entry_count"));
+    policy(
+        "no identities",
+        p(vec![call_all("allow", ids([]))]),
+        Some("entry_count"),
+    );
+    policy(
+        "no namespaces",
+        p(vec![call_all("allow", namespaces([]))]),
+        Some("entry_count"),
+    );
+    policy(
+        "no roles",
+        p(vec![call_all("allow", roles(&[]))]),
+        Some("entry_count"),
+    );
     policy(
         "no methods",
         p(vec![rule("allow", anyone(), false, N::Some(vec![]), N::No)]),
@@ -235,36 +307,92 @@ fn shape_cases() -> Vec<Value> {
         p(vec![rule("allow", anyone(), false, N::No, N::Some(vec![]))]),
         Some("entry_count"),
     );
-    policy("257 identities", p(vec![call_all("allow", ids(1..=257))]), Some("entry_count"));
-    policy("257 namespaces", p(vec![call_all("allow", namespaces(1..=257))]), Some("entry_count"));
+    policy(
+        "257 identities",
+        p(vec![call_all("allow", ids(1..=257))]),
+        Some("entry_count"),
+    );
+    policy(
+        "257 namespaces",
+        p(vec![call_all("allow", namespaces(1..=257))]),
+        Some("entry_count"),
+    );
     let roles257: Vec<String> = (0..257).map(|i| format!("r{i}")).collect();
     let roles257: Vec<&str> = roles257.iter().map(String::as_str).collect();
-    policy("257 roles", p(vec![call_all("allow", roles(&roles257))]), Some("entry_count"));
+    policy(
+        "257 roles",
+        p(vec![call_all("allow", roles(&roles257))]),
+        Some("entry_count"),
+    );
     let methods257: Vec<String> = (0..257).map(|i| format!("/a.S/M{i}")).collect();
     policy(
         "257 methods",
-        p(vec![rule("allow", anyone(), false, N::Some(methods257), N::No)]),
+        p(vec![rule(
+            "allow",
+            anyone(),
+            false,
+            N::Some(methods257),
+            N::No,
+        )]),
         Some("entry_count"),
     );
     let events257: Vec<String> = (0..257).map(|i| format!("a.E{i}")).collect();
     policy(
         "257 events",
-        p(vec![rule("allow", anyone(), false, N::No, N::Some(events257))]),
+        p(vec![rule(
+            "allow",
+            anyone(),
+            false,
+            N::No,
+            N::Some(events257),
+        )]),
         Some("entry_count"),
     );
-    policy("the identity zero", p(vec![call_all("allow", ids([5, 0]))]), Some("zero_identity"));
-    policy("the namespace zero", p(vec![call_all("allow", namespaces([0]))]), Some("zero_identity"));
-    policy("an identity twice", p(vec![call_all("allow", ids([5, 5]))]), Some("duplicate"));
-    policy("a namespace twice", p(vec![call_all("allow", namespaces([5, 6, 5]))]), Some("duplicate"));
-    policy("a role twice", p(vec![call_all("allow", roles(&["client", "client"]))]), Some("duplicate"));
+    policy(
+        "the identity zero",
+        p(vec![call_all("allow", ids([5, 0]))]),
+        Some("zero_identity"),
+    );
+    policy(
+        "the namespace zero",
+        p(vec![call_all("allow", namespaces([0]))]),
+        Some("zero_identity"),
+    );
+    policy(
+        "an identity twice",
+        p(vec![call_all("allow", ids([5, 5]))]),
+        Some("duplicate"),
+    );
+    policy(
+        "a namespace twice",
+        p(vec![call_all("allow", namespaces([5, 6, 5]))]),
+        Some("duplicate"),
+    );
+    policy(
+        "a role twice",
+        p(vec![call_all("allow", roles(&["client", "client"]))]),
+        Some("duplicate"),
+    );
     policy(
         "a method twice",
-        p(vec![rule("allow", anyone(), false, names(&[ASK, ASK]), N::No)]),
+        p(vec![rule(
+            "allow",
+            anyone(),
+            false,
+            names(&[ASK, ASK]),
+            N::No,
+        )]),
         Some("duplicate"),
     );
     policy(
         "an event twice",
-        p(vec![rule("allow", anyone(), false, N::No, names(&[EVENT, EVENT]))]),
+        p(vec![rule(
+            "allow",
+            anyone(),
+            false,
+            N::No,
+            names(&[EVENT, EVENT]),
+        )]),
         Some("duplicate"),
     );
     for (name, role) in [
@@ -279,37 +407,86 @@ fn shape_cases() -> Vec<Value> {
         ("a role with an underscore", "co_owner".to_owned()),
         ("a role with a non-ASCII letter", "klientś".to_owned()),
     ] {
-        policy(name, p(vec![call_all("allow", roles(&[&role]))]), Some("role"));
+        policy(
+            name,
+            p(vec![call_all("allow", roles(&[&role]))]),
+            Some("role"),
+        );
     }
     for (name, method) in [
-        ("a method without a slash", "xboards.opiekun.v1.Opiekun/Ask".to_owned()),
+        (
+            "a method without a slash",
+            "xboards.opiekun.v1.Opiekun/Ask".to_owned(),
+        ),
         ("a bare method", "Ask".to_owned()),
-        ("a method of a service without a package", "/Opiekun/Ask".to_owned()),
-        ("a method without a name", "/xboards.opiekun.v1.Opiekun/".to_owned()),
-        ("a method with three parts", "/xboards.opiekun.v1.Opiekun/Ask/x".to_owned()),
-        ("a method of an empty package part", "/xboards..v1.Opiekun/Ask".to_owned()),
-        ("a method from a digit", "/xboards.opiekun.v1.Opiekun/1Ask".to_owned()),
-        ("a method with a hyphen", "/xboards.opiekun.v1.Opiekun/A-sk".to_owned()),
+        (
+            "a method of a service without a package",
+            "/Opiekun/Ask".to_owned(),
+        ),
+        (
+            "a method without a name",
+            "/xboards.opiekun.v1.Opiekun/".to_owned(),
+        ),
+        (
+            "a method with three parts",
+            "/xboards.opiekun.v1.Opiekun/Ask/x".to_owned(),
+        ),
+        (
+            "a method of an empty package part",
+            "/xboards..v1.Opiekun/Ask".to_owned(),
+        ),
+        (
+            "a method from a digit",
+            "/xboards.opiekun.v1.Opiekun/1Ask".to_owned(),
+        ),
+        (
+            "a method with a hyphen",
+            "/xboards.opiekun.v1.Opiekun/A-sk".to_owned(),
+        ),
         ("a method of 257 bytes", format!("/a.S/{}", "M".repeat(252))),
-        ("a method with a space", "/xboards.opiekun.v1.Opiekun/Ask ".to_owned()),
-        ("a method with two leading slashes", "//xboards.opiekun.v1.Opiekun/Ask".to_owned()),
+        (
+            "a method with a space",
+            "/xboards.opiekun.v1.Opiekun/Ask ".to_owned(),
+        ),
+        (
+            "a method with two leading slashes",
+            "//xboards.opiekun.v1.Opiekun/Ask".to_owned(),
+        ),
     ] {
         policy(
             name,
-            p(vec![rule("allow", anyone(), false, names(&[&method]), N::No)]),
+            p(vec![rule(
+                "allow",
+                anyone(),
+                false,
+                names(&[&method]),
+                N::No,
+            )]),
             Some("method"),
         );
     }
     for (name, event) in [
         ("an event without a package", "CaseChanged".to_owned()),
-        ("an event with an empty part", "xboards..CaseChanged".to_owned()),
-        ("an event with a slash", "/xboards.opiekun.v1.CaseChanged".to_owned()),
+        (
+            "an event with an empty part",
+            "xboards..CaseChanged".to_owned(),
+        ),
+        (
+            "an event with a slash",
+            "/xboards.opiekun.v1.CaseChanged".to_owned(),
+        ),
         ("an event ending in a dot", "xboards.opiekun.".to_owned()),
         ("an event of 257 bytes", format!("a.{}", "E".repeat(255))),
     ] {
         policy(
             name,
-            p(vec![rule("allow", anyone(), false, N::No, names(&[&event]))]),
+            p(vec![rule(
+                "allow",
+                anyone(),
+                false,
+                N::No,
+                names(&[&event]),
+            )]),
             Some("event"),
         );
     }
@@ -320,7 +497,9 @@ fn shape_cases() -> Vec<Value> {
     );
     policy(
         "a rule with empty actions",
-        p(vec![json!({ "effect": "EFFECT_ALLOW", "anyone": {}, "what": {} })]),
+        p(vec![
+            json!({ "effect": "EFFECT_ALLOW", "anyone": {}, "what": {} }),
+        ]),
         Some("no_action"),
     );
 
@@ -338,7 +517,11 @@ fn shape_cases() -> Vec<Value> {
 
     for (name, rule, tail) in [
         ("an unknown field of the policy", anyone_all(), unknown()),
-        ("an unknown field of a rule", [anyone_all(), unknown()].concat(), vec![]),
+        (
+            "an unknown field of a rule",
+            [anyone_all(), unknown()].concat(),
+            vec![],
+        ),
         (
             "an unknown field of identities",
             wire_rule(&ld(2, &[packed(&[5]), unknown()].concat()), &all),
@@ -354,19 +537,31 @@ fn shape_cases() -> Vec<Value> {
             wire_rule(&ld(4, &[ld(1, b"client"), unknown()].concat()), &all),
             vec![],
         ),
-        ("an unknown field of anyone", wire_rule(&ld(5, &unknown()), &all), vec![]),
+        (
+            "an unknown field of anyone",
+            wire_rule(&ld(5, &unknown()), &all),
+            vec![],
+        ),
         (
             "an unknown field of the actions",
             wire_rule(&ld(5, b""), &[all.clone(), unknown()].concat()),
             vec![],
         ),
-        ("an unknown field of all methods", wire_rule(&ld(5, b""), &ld(2, &unknown())), vec![]),
+        (
+            "an unknown field of all methods",
+            wire_rule(&ld(5, b""), &ld(2, &unknown())),
+            vec![],
+        ),
         (
             "an unknown field of methods",
             wire_rule(&ld(5, b""), &ld(3, &[ld(1, b"/a.S/M"), unknown()].concat())),
             vec![],
         ),
-        ("an unknown field of all events", wire_rule(&ld(5, b""), &ld(4, &unknown())), vec![]),
+        (
+            "an unknown field of all events",
+            wire_rule(&ld(5, b""), &ld(4, &unknown())),
+            vec![],
+        ),
         (
             "an unknown field of events",
             wire_rule(&ld(5, b""), &ld(5, &[ld(1, b"a.E"), unknown()].concat())),
@@ -388,15 +583,28 @@ fn shape_cases() -> Vec<Value> {
         ),
         (
             "a number in a longer form than needed",
-            [vi(1, 1), tag(2, 0), vec![0x8a, 0x00], vi(3, 1), rule.clone()].concat(),
+            [
+                vi(1, 1),
+                tag(2, 0),
+                vec![0x8a, 0x00],
+                vi(3, 1),
+                rule.clone(),
+            ]
+            .concat(),
         ),
         (
             "a default value written out",
-            wire_policy(&[wire_rule(&ld(5, b""), &[vi(1, 0), all.clone()].concat())], b""),
+            wire_policy(
+                &[wire_rule(&ld(5, b""), &[vi(1, 0), all.clone()].concat())],
+                b"",
+            ),
         ),
         (
             "an effect wider than 32 bits",
-            wire_policy(&[[vi(1, 0x1_0000_0001), ld(5, b""), ld(6, &all)].concat()], b""),
+            wire_policy(
+                &[[vi(1, 0x1_0000_0001), ld(5, b""), ld(6, &all)].concat()],
+                b"",
+            ),
         ),
         (
             "two subjects of one rule",
@@ -408,20 +616,33 @@ fn shape_cases() -> Vec<Value> {
         (
             "one subject written twice",
             wire_policy(
-                &[[vi(1, 1), ld(2, &packed(&[5])), ld(2, &packed(&[6])), ld(6, &all)].concat()],
+                &[[
+                    vi(1, 1),
+                    ld(2, &packed(&[5])),
+                    ld(2, &packed(&[6])),
+                    ld(6, &all),
+                ]
+                .concat()],
                 b"",
             ),
         ),
         (
             "identities not packed",
-            wire_policy(&[wire_rule(&ld(2, &[vi(1, 5), vi(1, 6)].concat()), &all)], b""),
+            wire_policy(
+                &[wire_rule(&ld(2, &[vi(1, 5), vi(1, 6)].concat()), &all)],
+                b"",
+            ),
         ),
     ] {
         bytes(name, encoded, Some("non_canonical"));
     }
 
     let one = wire_policy(&[anyone_all()], b"");
-    bytes("cut bytes", one[..one.len() - 1].to_vec(), Some("malformed"));
+    bytes(
+        "cut bytes",
+        one[..one.len() - 1].to_vec(),
+        Some("malformed"),
+    );
     bytes(
         "a string that is not UTF-8",
         wire_policy(&[wire_rule(&ld(5, b""), &ld(3, &ld(1, b"/a.S/\xff")))], b""),
@@ -469,81 +690,386 @@ fn decide_cases() -> Vec<Value> {
         rule("allow", roles(&["client"]), true, names(&[ASK]), N::No),
     ]);
     let one = |policy: &Value| vec![policy.clone()];
-    case("a member of an allowed namespace wakes", one(&case_agent), 22, Some(20), &[], wake(ASK), true);
-    case("the top-level identity of an allowed namespace calls", one(&case_agent), 20, None, &[], call(WATCH), true);
-    case("a denied identity cannot call though its namespace may", one(&case_agent), 21, Some(20), &[], call(ASK), false);
-    case("a denied identity cannot wake though its namespace may", one(&case_agent), 21, Some(20), &[], wake(ASK), false);
-    case("a namespace does not match an identity with a similar name", one(&case_agent), 30, None, &[], call(ASK), false);
-    case("a client wakes the agent of its case", one(&case_agent), 40, None, &["client"], wake(ASK), true);
-    case("a client calls only the actions of its rule", one(&case_agent), 40, None, &["client"], call(WATCH), false);
-    case("a role that no rule names does not match", one(&case_agent), 40, None, &["owner"], call(ASK), false);
-    case("an identity without roles is no participant", one(&case_agent), 40, None, &[], call(ASK), false);
-    case("a client cannot subscribe without a rule", one(&case_agent), 40, None, &["client"], subscribe(EVENT), false);
-    case("a namespace allowed to call cannot subscribe", one(&case_agent), 22, Some(20), &[], subscribe(EVENT), false);
-    case("no policies deny everything", vec![], 22, Some(20), &[], call(ASK), false);
+    case(
+        "a member of an allowed namespace wakes",
+        one(&case_agent),
+        22,
+        Some(20),
+        &[],
+        wake(ASK),
+        true,
+    );
+    case(
+        "the top-level identity of an allowed namespace calls",
+        one(&case_agent),
+        20,
+        None,
+        &[],
+        call(WATCH),
+        true,
+    );
+    case(
+        "a denied identity cannot call though its namespace may",
+        one(&case_agent),
+        21,
+        Some(20),
+        &[],
+        call(ASK),
+        false,
+    );
+    case(
+        "a denied identity cannot wake though its namespace may",
+        one(&case_agent),
+        21,
+        Some(20),
+        &[],
+        wake(ASK),
+        false,
+    );
+    case(
+        "a namespace does not match an identity with a similar name",
+        one(&case_agent),
+        30,
+        None,
+        &[],
+        call(ASK),
+        false,
+    );
+    case(
+        "a client wakes the agent of its case",
+        one(&case_agent),
+        40,
+        None,
+        &["client"],
+        wake(ASK),
+        true,
+    );
+    case(
+        "a client calls only the actions of its rule",
+        one(&case_agent),
+        40,
+        None,
+        &["client"],
+        call(WATCH),
+        false,
+    );
+    case(
+        "a role that no rule names does not match",
+        one(&case_agent),
+        40,
+        None,
+        &["owner"],
+        call(ASK),
+        false,
+    );
+    case(
+        "an identity without roles is no participant",
+        one(&case_agent),
+        40,
+        None,
+        &[],
+        call(ASK),
+        false,
+    );
+    case(
+        "a client cannot subscribe without a rule",
+        one(&case_agent),
+        40,
+        None,
+        &["client"],
+        subscribe(EVENT),
+        false,
+    );
+    case(
+        "a namespace allowed to call cannot subscribe",
+        one(&case_agent),
+        22,
+        Some(20),
+        &[],
+        subscribe(EVENT),
+        false,
+    );
+    case(
+        "no policies deny everything",
+        vec![],
+        22,
+        Some(20),
+        &[],
+        call(ASK),
+        false,
+    );
 
     let wake_only = p(vec![rule("allow", anyone(), true, N::No, N::No)]);
-    case("wake alone does not allow a call", one(&wake_only), 40, None, &[], call(ASK), false);
-    case("waking needs the right to call", one(&wake_only), 40, None, &[], wake(ASK), false);
+    case(
+        "wake alone does not allow a call",
+        one(&wake_only),
+        40,
+        None,
+        &[],
+        call(ASK),
+        false,
+    );
+    case(
+        "waking needs the right to call",
+        one(&wake_only),
+        40,
+        None,
+        &[],
+        wake(ASK),
+        false,
+    );
     let call_only = p(vec![call_all("allow", anyone())]);
-    case("calling does not allow waking", one(&call_only), 40, None, &[], wake(ASK), false);
-    case("calling allows a call", one(&call_only), 40, None, &[], call(ASK), true);
+    case(
+        "calling does not allow waking",
+        one(&call_only),
+        40,
+        None,
+        &[],
+        wake(ASK),
+        false,
+    );
+    case(
+        "calling allows a call",
+        one(&call_only),
+        40,
+        None,
+        &[],
+        call(ASK),
+        true,
+    );
     case(
         "waking with both rights in two rules",
-        vec![p(vec![rule("allow", anyone(), true, N::No, N::No), rule("allow", ids([40]), false, names(&[ASK]), N::No)])],
-        40, None, &[], wake(ASK), true,
+        vec![p(vec![
+            rule("allow", anyone(), true, N::No, N::No),
+            rule("allow", ids([40]), false, names(&[ASK]), N::No),
+        ])],
+        40,
+        None,
+        &[],
+        wake(ASK),
+        true,
     );
     let deny_ask = p(vec![
         rule("allow", anyone(), true, N::All, N::No),
         rule("deny", anyone(), false, names(&[ASK]), N::No),
     ]);
-    case("a denied call denies waking for it", one(&deny_ask), 40, None, &[], wake(ASK), false);
-    case("a denied call leaves other calls", one(&deny_ask), 40, None, &[], wake(WATCH), true);
+    case(
+        "a denied call denies waking for it",
+        one(&deny_ask),
+        40,
+        None,
+        &[],
+        wake(ASK),
+        false,
+    );
+    case(
+        "a denied call leaves other calls",
+        one(&deny_ask),
+        40,
+        None,
+        &[],
+        wake(WATCH),
+        true,
+    );
     case(
         "a deny in another policy wins",
-        vec![call_only.clone(), policy_json(2, 20, 1, vec![rule("deny", ids([40]), false, names(&[ASK]), N::No)])],
-        40, None, &[], call(ASK), false,
+        vec![
+            call_only.clone(),
+            policy_json(
+                2,
+                20,
+                1,
+                vec![rule("deny", ids([40]), false, names(&[ASK]), N::No)],
+            ),
+        ],
+        40,
+        None,
+        &[],
+        call(ASK),
+        false,
     );
     case(
         "an allow in another policy adds",
-        vec![p(vec![call_all("allow", ids([41]))]), policy_json(2, 20, 1, vec![rule("allow", ids([40]), false, names(&[ASK]), N::No)])],
-        40, None, &[], call(ASK), true,
+        vec![
+            p(vec![call_all("allow", ids([41]))]),
+            policy_json(
+                2,
+                20,
+                1,
+                vec![rule("allow", ids([40]), false, names(&[ASK]), N::No)],
+            ),
+        ],
+        40,
+        None,
+        &[],
+        call(ASK),
+        true,
     );
     let ns = p(vec![call_all("allow", namespaces([10]))]);
-    case("a namespace matches its top-level identity", one(&ns), 10, None, &[], call(ASK), true);
-    case("a namespace matches an identity it owns", one(&ns), 11, Some(10), &[], call(ASK), true);
-    case("a namespace does not match another namespace", one(&ns), 21, Some(20), &[], call(ASK), false);
-    case("a namespace does not match a top-level identity it does not own", one(&ns), 20, None, &[], call(ASK), false);
+    case(
+        "a namespace matches its top-level identity",
+        one(&ns),
+        10,
+        None,
+        &[],
+        call(ASK),
+        true,
+    );
+    case(
+        "a namespace matches an identity it owns",
+        one(&ns),
+        11,
+        Some(10),
+        &[],
+        call(ASK),
+        true,
+    );
+    case(
+        "a namespace does not match another namespace",
+        one(&ns),
+        21,
+        Some(20),
+        &[],
+        call(ASK),
+        false,
+    );
+    case(
+        "a namespace does not match a top-level identity it does not own",
+        one(&ns),
+        20,
+        None,
+        &[],
+        call(ASK),
+        false,
+    );
     let member_ns = p(vec![call_all("allow", namespaces([11]))]);
-    case("a namespace of an identity that is not top-level matches not that identity", one(&member_ns), 11, Some(10), &[], call(ASK), false);
-    case("a namespace of an identity that is not top-level matches not its siblings", one(&member_ns), 12, Some(10), &[], call(ASK), false);
+    case(
+        "a namespace of an identity that is not top-level matches not that identity",
+        one(&member_ns),
+        11,
+        Some(10),
+        &[],
+        call(ASK),
+        false,
+    );
+    case(
+        "a namespace of an identity that is not top-level matches not its siblings",
+        one(&member_ns),
+        12,
+        Some(10),
+        &[],
+        call(ASK),
+        false,
+    );
     let identity = p(vec![call_all("allow", ids([11]))]);
-    case("an identity rule matches the identity", one(&identity), 11, Some(10), &[], call(ASK), true);
-    case("an identity rule does not match its owner", one(&identity), 10, None, &[], call(ASK), false);
-    case("an identity rule does not match a sibling", one(&identity), 12, Some(10), &[], call(ASK), false);
+    case(
+        "an identity rule matches the identity",
+        one(&identity),
+        11,
+        Some(10),
+        &[],
+        call(ASK),
+        true,
+    );
+    case(
+        "an identity rule does not match its owner",
+        one(&identity),
+        10,
+        None,
+        &[],
+        call(ASK),
+        false,
+    );
+    case(
+        "an identity rule does not match a sibling",
+        one(&identity),
+        12,
+        Some(10),
+        &[],
+        call(ASK),
+        false,
+    );
     let named_event = p(vec![rule("allow", anyone(), false, N::No, names(&[EVENT]))]);
-    case("subscribing to a named event", one(&named_event), 40, None, &[], subscribe(EVENT), true);
-    case("subscribing to another event", one(&named_event), 40, None, &[], subscribe(&format!("{EVENT}2")), false);
-    case("subscribing to all events", vec![p(vec![rule("allow", anyone(), false, N::No, N::All)])], 40, None, &[], subscribe(EVENT), true);
+    case(
+        "subscribing to a named event",
+        one(&named_event),
+        40,
+        None,
+        &[],
+        subscribe(EVENT),
+        true,
+    );
+    case(
+        "subscribing to another event",
+        one(&named_event),
+        40,
+        None,
+        &[],
+        subscribe(&format!("{EVENT}2")),
+        false,
+    );
+    case(
+        "subscribing to all events",
+        vec![p(vec![rule("allow", anyone(), false, N::No, N::All)])],
+        40,
+        None,
+        &[],
+        subscribe(EVENT),
+        true,
+    );
     case(
         "a call is not a subscription to a name alike",
-        vec![p(vec![rule("allow", anyone(), false, N::No, names(&["xboards.opiekun.v1.Ask"]))])],
-        40, None, &[], call(ASK), false,
+        vec![p(vec![rule(
+            "allow",
+            anyone(),
+            false,
+            N::No,
+            names(&["xboards.opiekun.v1.Ask"]),
+        )])],
+        40,
+        None,
+        &[],
+        call(ASK),
+        false,
     );
     case(
         "a method is compared byte by byte",
-        vec![p(vec![rule("allow", anyone(), false, names(&[ASK]), N::No)])],
-        40, None, &[], call(&ASK.to_lowercase()), false,
+        vec![p(vec![rule(
+            "allow",
+            anyone(),
+            false,
+            names(&[ASK]),
+            N::No,
+        )])],
+        40,
+        None,
+        &[],
+        call(&ASK.to_lowercase()),
+        false,
     );
     case(
         "a deny for anyone wins over an allow for an identity",
-        vec![p(vec![call_all("allow", ids([40])), call_all("deny", anyone())])],
-        40, None, &[], call(ASK), false,
+        vec![p(vec![
+            call_all("allow", ids([40])),
+            call_all("deny", anyone()),
+        ])],
+        40,
+        None,
+        &[],
+        call(ASK),
+        false,
     );
     case(
         "a deny for a role wins",
-        vec![p(vec![call_all("allow", anyone()), call_all("deny", roles(&["blocked"]))])],
-        40, None, &["client", "blocked"], call(ASK), false,
+        vec![p(vec![
+            call_all("allow", anyone()),
+            call_all("deny", roles(&["blocked"])),
+        ])],
+        40,
+        None,
+        &["client", "blocked"],
+        call(ASK),
+        false,
     );
     cases
 }
@@ -585,7 +1111,10 @@ fn the_vectors_file_is_what_the_cases_write() {
         std::fs::write(VECTORS, &want).unwrap();
     }
     let got = std::fs::read_to_string(VECTORS).unwrap();
-    assert!(got == want, "run AURA_POLICY_UPDATE_VECTORS=1 cargo test -p aura-policy --test vectors");
+    assert!(
+        got == want,
+        "run AURA_POLICY_UPDATE_VECTORS=1 cargo test -p aura-policy --test vectors"
+    );
 }
 
 #[test]
@@ -595,7 +1124,9 @@ fn every_shape_vector_decodes_to_its_error() {
     assert!(vectors.shape.iter().any(|v| v.error.is_some()));
 
     for vector in &vectors.shape {
-        let got = Policy::decode(&vector.bytes()).err().map(|error| error.code());
+        let got = Policy::decode(&vector.bytes())
+            .err()
+            .map(|error| error.code());
         assert_eq!(got, vector.error.as_deref(), "{}", vector.name);
     }
 }

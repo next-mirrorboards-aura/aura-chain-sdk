@@ -6,8 +6,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use aura_policy::{
-    Act, ActError, Caller, CallerError, Decision, Identity, Match, Need, Policies, decide,
-    explain,
+    Act, ActError, Caller, CallerError, Decision, Identity, Match, Need, Policies, decide, explain,
 };
 use common::{
     Facts, Names, Rng, Spec, Subject, Want, bytes, policies, random_facts, random_policies,
@@ -104,7 +103,11 @@ fn specs(subjects: &[Subject], whats: &[(bool, Names, Names)]) -> Vec<Spec> {
 }
 
 fn decision(allow: bool) -> Decision {
-    if allow { Decision::Allow } else { Decision::Deny }
+    if allow {
+        Decision::Allow
+    } else {
+        Decision::Deny
+    }
 }
 
 fn check(sets: &[Vec<Spec>]) -> (usize, usize) {
@@ -122,7 +125,11 @@ fn check(sets: &[Vec<Spec>]) -> (usize, usize) {
                     decision(want_allow),
                     "{specs:?} {facts:?} {want:?}"
                 );
-                if want_allow { allowed += 1 } else { denied += 1 }
+                if want_allow {
+                    allowed += 1
+                } else {
+                    denied += 1
+                }
             }
         }
     }
@@ -180,9 +187,16 @@ fn random_policies_decide_as_the_reference() {
             decision(want_allow),
             "{all:?} {facts:?} {want:?}"
         );
-        if want_allow { allowed += 1 } else { denied += 1 }
+        if want_allow {
+            allowed += 1
+        } else {
+            denied += 1
+        }
     }
-    assert!(allowed > ROUNDS / 20 && denied > ROUNDS / 20, "{allowed} {denied}");
+    assert!(
+        allowed > ROUNDS / 20 && denied > ROUNDS / 20,
+        "{allowed} {denied}"
+    );
 }
 
 #[test]
@@ -196,7 +210,11 @@ fn the_order_of_rules_and_their_split_into_policies_do_not_change_a_decision() {
 
         let mut merged: Vec<Spec> = all.iter().flatten().cloned().collect();
         rng.shuffle(&mut merged);
-        assert_eq!(decide_specs(&[merged.clone()], &facts, &want), got, "{merged:?}");
+        assert_eq!(
+            decide_specs(&[merged.clone()], &facts, &want),
+            got,
+            "{merged:?}"
+        );
 
         let single: Vec<Vec<Spec>> = merged.into_iter().map(|spec| vec![spec]).collect();
         assert_eq!(decide_specs(&single, &facts, &want), got, "{single:?}");
@@ -218,9 +236,15 @@ fn a_deny_never_widens_and_an_allow_never_narrows() {
         let after = decide_specs(&all, &facts, &want);
 
         if added.allow {
-            assert!(!(before == Decision::Allow && after == Decision::Deny), "{all:?}");
+            assert!(
+                !(before == Decision::Allow && after == Decision::Deny),
+                "{all:?}"
+            );
         } else {
-            assert!(!(before == Decision::Deny && after == Decision::Allow), "{all:?}");
+            assert!(
+                !(before == Decision::Deny && after == Decision::Allow),
+                "{all:?}"
+            );
         }
     }
 }
@@ -256,14 +280,27 @@ fn no_policies_and_a_policy_without_a_matching_allow_deny() {
         Names::All,
     )]]);
     for want in wants() {
-        assert_eq!(decide(&deny_only, &facts.caller(), want.act()), Decision::Deny);
+        assert_eq!(
+            decide(&deny_only, &facts.caller(), want.act()),
+            Decision::Deny
+        );
     }
 }
 
 #[test]
 fn one_unreadable_policy_makes_the_policies_of_the_service_unreadable() {
-    let allow = bytes(1, 7, 1, &[spec(true, Subject::Anyone, true, Names::All, Names::All)]);
-    let deny = bytes(2, 7, 1, &[spec(false, Subject::Anyone, true, Names::All, Names::All)]);
+    let allow = bytes(
+        1,
+        7,
+        1,
+        &[spec(true, Subject::Anyone, true, Names::All, Names::All)],
+    );
+    let deny = bytes(
+        2,
+        7,
+        1,
+        &[spec(false, Subject::Anyone, true, Names::All, Names::All)],
+    );
     let mut unreadable = deny.clone();
     unreadable.extend([0x78, 0x01]); // pole 15, nieznane formatowi
 
@@ -279,9 +316,21 @@ fn explain_names_the_matching_rules_of_each_need() {
     let service = policies(&[
         vec![
             spec(true, Subject::Anyone, true, Names::None, Names::None),
-            spec(true, Subject::Namespaces(vec![1]), false, Names::Some(vec![M1.into()]), Names::None),
+            spec(
+                true,
+                Subject::Namespaces(vec![1]),
+                false,
+                Names::Some(vec![M1.into()]),
+                Names::None,
+            ),
         ],
-        vec![spec(false, Subject::Identities(vec![2]), false, Names::All, Names::None)],
+        vec![spec(
+            false,
+            Subject::Identities(vec![2]),
+            false,
+            Names::All,
+            Names::None,
+        )],
     ]);
     let at = |policy, rule| Match { policy, rule };
 
@@ -308,10 +357,16 @@ fn explain_names_the_matching_rules_of_each_need() {
 fn a_caller_has_facts_the_chain_gives() {
     let none = BTreeSet::new;
     let member = |id, owner| Identity::Member { id, owner };
-    assert_eq!(Caller::new(Identity::TopLevel(0), none()), Err(CallerError::Zero));
+    assert_eq!(
+        Caller::new(Identity::TopLevel(0), none()),
+        Err(CallerError::Zero)
+    );
     assert_eq!(Caller::new(member(0, 1), none()), Err(CallerError::Zero));
     assert_eq!(Caller::new(member(2, 0), none()), Err(CallerError::Zero));
-    assert_eq!(Caller::new(member(2, 2), none()), Err(CallerError::OwnsItself));
+    assert_eq!(
+        Caller::new(member(2, 2), none()),
+        Err(CallerError::OwnsItself)
+    );
     for role in ["anyone", "Client", "client ", ""] {
         assert_eq!(
             Caller::new(Identity::TopLevel(1), [role.to_string()].into()),
@@ -332,7 +387,15 @@ fn a_caller_has_facts_the_chain_gives() {
 
 #[test]
 fn an_act_names_a_method_or_an_event_of_fw_277() {
-    for method in ["", "Ask", "/a.S/Ask ", "//a.S/Ask", "/a.S/", "/S/Ask", "/a.S/A/b"] {
+    for method in [
+        "",
+        "Ask",
+        "/a.S/Ask ",
+        "//a.S/Ask",
+        "/a.S/",
+        "/S/Ask",
+        "/a.S/A/b",
+    ] {
         assert_eq!(Act::wake(method), Err(ActError), "{method:?}");
         assert_eq!(Act::call(method), Err(ActError), "{method:?}");
     }
@@ -340,7 +403,13 @@ fn an_act_names_a_method_or_an_event_of_fw_277() {
         assert_eq!(Act::subscribe(event), Err(ActError), "{event:?}");
     }
 
-    assert_eq!(Act::wake(M1).unwrap().needs(), vec![Need::Wake, Need::Call(M1)]);
+    assert_eq!(
+        Act::wake(M1).unwrap().needs(),
+        vec![Need::Wake, Need::Call(M1)]
+    );
     assert_eq!(Act::call(M1).unwrap().needs(), vec![Need::Call(M1)]);
-    assert_eq!(Act::subscribe(E1).unwrap().needs(), vec![Need::Subscribe(E1)]);
+    assert_eq!(
+        Act::subscribe(E1).unwrap().needs(),
+        vec![Need::Subscribe(E1)]
+    );
 }

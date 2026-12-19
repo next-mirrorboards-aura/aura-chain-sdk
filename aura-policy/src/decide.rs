@@ -119,17 +119,23 @@ impl<'a> Act<'a> {
     /// Obudzenie usługi do wywołania metody `method` (pełna ścieżka gRPC). Wymaga zgody na
     /// `wake` i na wywołanie `method` naraz (FW-247).
     pub fn wake(method: &'a str) -> Result<Self, ActError> {
-        is_method(method).then_some(Self(Kind::Wake(method))).ok_or(ActError)
+        is_method(method)
+            .then_some(Self(Kind::Wake(method)))
+            .ok_or(ActError)
     }
 
     /// Wywołanie metody `method` (pełna ścieżka gRPC).
     pub fn call(method: &'a str) -> Result<Self, ActError> {
-        is_method(method).then_some(Self(Kind::Call(method))).ok_or(ActError)
+        is_method(method)
+            .then_some(Self(Kind::Call(method)))
+            .ok_or(ActError)
     }
 
     /// Subskrypcja zdarzenia `event` (pełna nazwa proto).
     pub fn subscribe(event: &'a str) -> Result<Self, ActError> {
-        is_event(event).then_some(Self(Kind::Subscribe(event))).ok_or(ActError)
+        is_event(event)
+            .then_some(Self(Kind::Subscribe(event)))
+            .ok_or(ActError)
     }
 
     /// Czynności, z których każda musi mieć zgodę.

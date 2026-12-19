@@ -33,6 +33,6 @@ pub use decide::{
     PoliciesError, Step, decide, explain,
 };
 pub use policy::{
-    ANYONE_ROLE, Effect, MAX_ENTRIES, MAX_NAME_BYTES, MAX_POLICY_BYTES, MAX_ROLE_LENGTH,
-    MAX_RULES, Policy, PolicyError, Rule, Scope, What, Who, is_event, is_method, is_role,
+    ANYONE_ROLE, Effect, MAX_ENTRIES, MAX_NAME_BYTES, MAX_POLICY_BYTES, MAX_ROLE_LENGTH, MAX_RULES,
+    Policy, PolicyError, Rule, Scope, What, Who, is_event, is_method, is_role,
 };
