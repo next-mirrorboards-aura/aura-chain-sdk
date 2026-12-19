@@ -38,6 +38,10 @@ func GetManifestPath(id mtypes.LeaseID) string {
 	return fmt.Sprintf("%s/manifest", LeasePath(id))
 }
 
+func AttestationQuotePath(id mtypes.LeaseID) string {
+	return fmt.Sprintf("%s/attestation/quote", LeasePath(id))
+}
+
 func LeaseStatusPath(id mtypes.LeaseID) string {
 	return fmt.Sprintf("%s/status", LeasePath(id))
 }

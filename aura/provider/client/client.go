@@ -27,6 +27,7 @@ import (
 	ctypes "pkg.akt.dev/go/node/cert/v1"
 	dtypes "pkg.akt.dev/go/node/deployment/v1beta4"
 	mtypes "pkg.akt.dev/go/node/market/v1"
+	leasev1 "pkg.akt.dev/go/provider/lease/v1"
 	providerv1 "pkg.akt.dev/go/provider/v1"
 	ajwt "pkg.akt.dev/go/util/jwt"
 	atls "pkg.akt.dev/go/util/tls"
@@ -80,6 +81,7 @@ type Client interface {
 		tsq <-chan remotecommand.TerminalSize) error
 	MigrateHostnames(ctx context.Context, hostnames []string, dseq uint64, gseq uint32) error
 	MigrateEndpoints(ctx context.Context, endpoints []string, dseq uint64, gseq uint32) error
+	AttestationQuote(ctx context.Context, id mtypes.LeaseID, nonce [64]byte) (*leasev1.AttestationQuoteResponse, error)
 }
 
 type client struct {
@@ -609,6 +611,67 @@ func (c *client) MigrateHostnames(ctx context.Context, hostnames []string, dseq 
 	}
 
 	return createClientResponseErrorIfNotOK(resp, responseBuf)
+}
+
+// attestationQuoteLimit is the most of a quote the client reads: an SNP or TDX report with its
+// certificate chain and the reports of its GPUs are tens of KiB.
+const attestationQuoteLimit = 4 << 20
+
+// AttestationQuote asks the provider, through its REST gateway, for an attestation quote of the
+// lease id for nonce, the 64 random bytes of the caller: the provider passes the nonce to the
+// attestation sidecar of the lease and gives back its quote unchanged. The quote proves nothing
+// until aura/attestation takes it.
+func (c *client) AttestationQuote(ctx context.Context, id mtypes.LeaseID, nonce [64]byte) (*leasev1.AttestationQuoteResponse, error) {
+	uri, err := MakeURI(c.host, AttestationQuotePath(id))
+	if err != nil {
+		return nil, err
+	}
+
+	buf, err := json.Marshal(struct {
+		Nonce []byte `json:"nonce"`
+	}{Nonce: nonce[:]})
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, uri, bytes.NewReader(buf))
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Content-Type", contentTypeJSON)
+
+	if err = c.setAuth(req.Header); err != nil {
+		return nil, err
+	}
+
+	resp, err := c.NewReqClient(ctx).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		_ = resp.Body.Close()
+	}()
+
+	body := &bytes.Buffer{}
+	if _, err := io.Copy(body, io.LimitReader(resp.Body, attestationQuoteLimit+1)); err != nil {
+		return nil, err
+	}
+
+	if err := createClientResponseErrorIfNotOK(resp, body); err != nil {
+		return nil, err
+	}
+
+	if body.Len() > attestationQuoteLimit {
+		return nil, fmt.Errorf("the attestation quote is over %d bytes", attestationQuoteLimit)
+	}
+
+	quote := &leasev1.AttestationQuoteResponse{}
+	if err := json.Unmarshal(body.Bytes(), quote); err != nil {
+		return nil, fmt.Errorf("the attestation quote: %w", err)
+	}
+
+	return quote, nil
 }
 
 func (c *client) LeaseStatus(ctx context.Context, id mtypes.LeaseID) (LeaseStatus, error) {
