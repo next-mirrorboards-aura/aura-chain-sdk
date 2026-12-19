@@ -6,8 +6,6 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-[dependencies]
-
 [dev-dependencies]
 aura-policy = { workspace = true }
 buffa = { workspace = true }

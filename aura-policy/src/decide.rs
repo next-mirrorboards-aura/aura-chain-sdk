@@ -5,56 +5,80 @@ use std::collections::BTreeSet;
 
 use thiserror::Error;
 
-use crate::policy::{Effect, Policy, Rule, Who};
+use crate::policy::{Effect, Policy, PolicyError, Rule, Who, is_event, is_method, is_role};
+
+/// Tożsamość dzwoniącego z rekordu łańcucha.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Identity {
+    /// Tożsamość najwyższego poziomu: sama jest swoją przestrzenią.
+    TopLevel(u64),
+    /// Tożsamość w przestrzeni właściciela `owner` (FW-258).
+    Member {
+        /// Numer tożsamości.
+        id: u64,
+        /// Numer tożsamości najwyższego poziomu, która jest jej właścicielem.
+        owner: u64,
+    },
+}
 
 /// Dzwoniący, jak go widzą brama i strażnik po sprawdzeniu podpisu i delegacji.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Caller {
-    identity: u64,
-    owner: Option<u64>,
+    identity: Identity,
     roles: BTreeSet<String>,
 }
 
-/// Błąd faktów o dzwoniącym: takich faktów łańcuch nie daje.
+/// Błąd faktów o dzwoniącym: takich faktów łańcuch ani usługa nie dają.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
 pub enum CallerError {
-    /// Numer tożsamości albo właściciela to zero.
-    #[error("the caller has the identity zero")]
+    /// Numer tożsamości albo jej właściciela to zero.
+    #[error("the identity of the caller or its owner is zero")]
     Zero,
     /// Tożsamość jest swoim własnym właścicielem.
     #[error("the caller owns itself")]
     OwnsItself,
+    /// Rola dzwoniącego nie ma składni roli w obiekcie (FW-277).
+    #[error("a role of the caller is not a role of an object")]
+    Role,
 }
 
 impl Caller {
-    /// Dzwoniący `identity`, której właścicielem jest `owner` (`None` dla tożsamości najwyższego
-    /// poziomu), z rolami `roles` w obiektach usługi, która wskazuje oceniane polityki.
-    pub fn new(
-        identity: u64,
-        owner: Option<u64>,
-        roles: BTreeSet<String>,
-    ) -> Result<Self, CallerError> {
-        if identity == 0 || owner == Some(0) {
-            return Err(CallerError::Zero);
+    /// Dzwoniący `identity` z rolami `roles` w obiektach usługi, która wskazuje oceniane
+    /// polityki.
+    pub fn new(identity: Identity, roles: BTreeSet<String>) -> Result<Self, CallerError> {
+        match identity {
+            Identity::TopLevel(0) | Identity::Member { id: 0, .. } => {
+                return Err(CallerError::Zero);
+            }
+            Identity::Member { owner: 0, .. } => return Err(CallerError::Zero),
+            Identity::Member { id, owner } if id == owner => return Err(CallerError::OwnsItself),
+            Identity::TopLevel(_) | Identity::Member { .. } => {}
         }
-        if owner == Some(identity) {
-            return Err(CallerError::OwnsItself);
+        if !roles.iter().all(|role| is_role(role)) {
+            return Err(CallerError::Role);
         }
-        Ok(Self {
-            identity,
-            owner,
-            roles,
-        })
+        Ok(Self { identity, roles })
     }
 
     /// Numer tożsamości dzwoniącego.
-    pub fn identity(&self) -> u64 {
-        self.identity
+    pub fn id(&self) -> u64 {
+        match self.identity {
+            Identity::TopLevel(id) | Identity::Member { id, .. } => id,
+        }
     }
 
-    /// Numer właściciela dzwoniącego; `None` dla tożsamości najwyższego poziomu.
-    pub fn owner(&self) -> Option<u64> {
-        self.owner
+    /// Przestrzeń dzwoniącego: jego właściciel albo, dla tożsamości najwyższego poziomu, on sam
+    /// (FW-258).
+    pub fn namespace(&self) -> u64 {
+        match self.identity {
+            Identity::TopLevel(id) => id,
+            Identity::Member { owner, .. } => owner,
+        }
+    }
+
+    /// Tożsamość dzwoniącego.
+    pub fn identity(&self) -> Identity {
+        self.identity
     }
 
     /// Role dzwoniącego w obiektach usługi.
@@ -62,18 +86,12 @@ impl Caller {
         &self.roles
     }
 
-    /// Przestrzeń dzwoniącego: jego właściciel albo, dla tożsamości najwyższego poziomu, on sam
-    /// (FW-258).
-    pub fn namespace(&self) -> u64 {
-        self.owner.unwrap_or(self.identity)
-    }
-
     /// Czy podmiot reguły obejmuje dzwoniącego. Przestrzeń obejmuje dzwoniącego, gdy jest jego
     /// przestrzenią; numer tożsamości, która nie jest najwyższego poziomu, nie wskazuje więc
     /// żadnej przestrzeni. Porównanie idzie po numerach, nigdy po nazwach.
     fn is(&self, who: &Who) -> bool {
         match who {
-            Who::Identities(ids) => ids.contains(&self.identity),
+            Who::Identities(ids) => ids.contains(&self.id()),
             Who::Namespaces(ids) => ids.contains(&self.namespace()),
             Who::Participants(roles) => !roles.is_disjoint(&self.roles),
             Who::Anyone => true,
@@ -81,25 +99,47 @@ impl Caller {
     }
 }
 
-/// Czynność, o którą prosi dzwoniący.
+/// Czynność, o którą prosi dzwoniący; nazwy mają składnię z FW-277.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Act<'a> {
+pub struct Act<'a>(Kind<'a>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind<'a> {
+    Wake(&'a str),
+    Call(&'a str),
+    Subscribe(&'a str),
+}
+
+/// Nazwa w żądaniu nie ma składni metody albo zdarzenia (FW-277); takie żądanie dostaje odmowę.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+#[error("the act names no method or event of FW-277")]
+pub struct ActError;
+
+impl<'a> Act<'a> {
     /// Obudzenie usługi do wywołania metody `method` (pełna ścieżka gRPC). Wymaga zgody na
-    /// `wake` i na wywołanie `method` naraz (FW-248).
-    Wake {
-        /// Metoda, którą otwiera wywołanie.
-        method: &'a str,
-    },
-    /// Wywołanie metody (pełna ścieżka gRPC).
-    Call {
-        /// Wołana metoda.
-        method: &'a str,
-    },
-    /// Subskrypcja zdarzenia (pełna nazwa proto).
-    Subscribe {
-        /// Subskrybowane zdarzenie.
-        event: &'a str,
-    },
+    /// `wake` i na wywołanie `method` naraz (FW-247).
+    pub fn wake(method: &'a str) -> Result<Self, ActError> {
+        is_method(method).then_some(Self(Kind::Wake(method))).ok_or(ActError)
+    }
+
+    /// Wywołanie metody `method` (pełna ścieżka gRPC).
+    pub fn call(method: &'a str) -> Result<Self, ActError> {
+        is_method(method).then_some(Self(Kind::Call(method))).ok_or(ActError)
+    }
+
+    /// Subskrypcja zdarzenia `event` (pełna nazwa proto).
+    pub fn subscribe(event: &'a str) -> Result<Self, ActError> {
+        is_event(event).then_some(Self(Kind::Subscribe(event))).ok_or(ActError)
+    }
+
+    /// Czynności, z których każda musi mieć zgodę.
+    pub fn needs(self) -> Vec<Need<'a>> {
+        match self.0 {
+            Kind::Wake(method) => vec![Need::Wake, Need::Call(method)],
+            Kind::Call(method) => vec![Need::Call(method)],
+            Kind::Subscribe(event) => vec![Need::Subscribe(event)],
+        }
+    }
 }
 
 /// Pojedyncza czynność oceniana regułami; obudzenie to dwie takie czynności.
@@ -111,17 +151,6 @@ pub enum Need<'a> {
     Call(&'a str),
     /// Prawo subskrypcji zdarzenia.
     Subscribe(&'a str),
-}
-
-impl<'a> Act<'a> {
-    /// Czynności, z których każda musi mieć zgodę.
-    pub fn needs(self) -> Vec<Need<'a>> {
-        match self {
-            Self::Wake { method } => vec![Need::Wake, Need::Call(method)],
-            Self::Call { method } => vec![Need::Call(method)],
-            Self::Subscribe { event } => vec![Need::Subscribe(event)],
-        }
-    }
 }
 
 impl Rule {
@@ -136,6 +165,40 @@ impl Rule {
     }
 }
 
+/// Wszystkie polityki, które wskazuje usługa, przeczytane razem: nieczytelna choć jedna czyni
+/// nieczytelnym cały zbiór, bo pominięcie jej zgubiłoby jej zakazy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Policies(Vec<Policy>);
+
+/// Polityka zbioru, której nie da się przeczytać.
+#[derive(Clone, Debug, PartialEq, Eq, Error)]
+#[error("policy {index} of the service: {error}")]
+pub struct PoliciesError {
+    /// Numer polityki w zbiorze.
+    pub index: usize,
+    /// Powód.
+    pub error: PolicyError,
+}
+
+impl Policies {
+    /// Czyta wszystkie polityki usługi z ich bajtów. Pusty zbiór jest czytelny, a ocena przy nim
+    /// zawsze odmawia (FW-249).
+    pub fn decode(all: &[&[u8]]) -> Result<Self, PoliciesError> {
+        all.iter()
+            .enumerate()
+            .map(|(index, bytes)| {
+                Policy::decode(bytes).map_err(|error| PoliciesError { index, error })
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+
+    /// Polityki w kolejności bajtów, z których je przeczytano.
+    pub fn policies(&self) -> &[Policy] {
+        &self.0
+    }
+}
+
 /// Decyzja silnika.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
@@ -145,10 +208,10 @@ pub enum Decision {
     Deny,
 }
 
-/// Reguła, która pasuje do żądania: numer polityki w ocenianym zbiorze i numer reguły w niej.
+/// Reguła, która pasuje do żądania: numer polityki w zbiorze i numer reguły w niej.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Match {
-    /// Numer polityki w zbiorze przekazanym do oceny.
+    /// Numer polityki w zbiorze.
     pub policy: usize,
     /// Numer reguły w polityce.
     pub rule: usize,
@@ -176,7 +239,7 @@ impl Step<'_> {
 /// Dzwoniącemu nie pokazuje się go (odmowa nie zdradza reguł).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Explanation<'a> {
-    /// Oceny kolejnych czynności żądania.
+    /// Oceny kolejnych czynności żądania; puste, gdy usługa nie wskazuje polityk.
     pub steps: Vec<Step<'a>>,
 }
 
@@ -192,16 +255,16 @@ impl Explanation<'_> {
     }
 }
 
-/// Decyzja dla dzwoniącego `caller` i czynności `act` według polityk `policies`, które wskazuje
-/// usługa. Pusty zbiór polityk to odmowa (FW-249).
-pub fn decide(policies: &[Policy], caller: &Caller, act: Act<'_>) -> Decision {
+/// Decyzja dla dzwoniącego `caller` i czynności `act` według wszystkich polityk usługi.
+/// Pusty zbiór polityk to odmowa (FW-249).
+pub fn decide(policies: &Policies, caller: &Caller, act: Act<'_>) -> Decision {
     explain(policies, caller, act).decision()
 }
 
 /// Ocena z pasującymi regułami każdej czynności. Bez polityk nie ocenia niczego, a decyzja to
 /// odmowa (FW-249).
-pub fn explain<'a>(policies: &[Policy], caller: &Caller, act: Act<'a>) -> Explanation<'a> {
-    if policies.is_empty() {
+pub fn explain<'a>(policies: &Policies, caller: &Caller, act: Act<'a>) -> Explanation<'a> {
+    if policies.0.is_empty() {
         return Explanation { steps: Vec::new() };
     }
 
@@ -214,7 +277,7 @@ pub fn explain<'a>(policies: &[Policy], caller: &Caller, act: Act<'a>) -> Explan
                 allows: Vec::new(),
                 denies: Vec::new(),
             };
-            for (policy_index, policy) in policies.iter().enumerate() {
+            for (policy_index, policy) in policies.0.iter().enumerate() {
                 for (rule_index, rule) in policy.rules().iter().enumerate() {
                     if !(caller.is(rule.who()) && rule.covers(need)) {
                         continue;

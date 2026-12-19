@@ -1,25 +1,37 @@
 //! Silnik polityki akcji (FW-249…FW-262): kto wchodzi do usługi, która wskazuje politykę.
 //!
-//! - [`Policy::decode`] czyta bajty `aura.policy.v1.ActionPolicy` w granicach z komentarzy proto;
-//!   polityka spoza nich jest nieczytelna, a nieczytelna polityka oznacza odmowę (FW-256).
+//! - [`Policy::decode`] czyta kanoniczne bajty `aura.policy.v1.ActionPolicy` w granicach
+//!   z komentarzy proto; polityka spoza nich jest nieczytelna, a nieczytelna polityka oznacza
+//!   odmowę (FW-256). [`Policies::decode`] czyta wszystkie polityki usługi naraz: nieczytelna
+//!   jedna czyni nieczytelnym cały zbiór, bo pominięcie jej zgubiłoby jej zakazy.
 //! - [`decide`] ocenia żądanie: zakaz zawsze wygrywa, bez pasującej zgody odmowa, bez polityk
-//!   odmowa (FW-249, FW-252). Obudzenie wymaga zgody na `wake` i na wołaną akcję naraz.
-//! - [`Pinned`] pilnuje, żeby wersja polityki u bramy i strażnika nigdy się nie cofnęła.
+//!   odmowa (FW-249, FW-252). Obudzenie wymaga zgody na `wake` i na wołaną akcję naraz (FW-247).
+//!   Nazwy w żądaniu muszą mieć składnię z FW-277, inaczej żądania nie da się zbudować.
 //!
 //! Brama i strażnik oceniają politykę tą jedną kratką (FW-256). Wektory decyzji i kształtu leżą
 //! w `testdata/policy/vectors.json`; implementacja Go modułu polityk sprawdza kształt według
 //! tych samych wektorów. Cedar jest wyrocznią testów różnicowych w `aura-policy-cedar-diff`
 //! i nie jest częścią produktu (FW-257).
+//!
+//! Wymagania dla tych, którzy ocenią politykę:
+//! - Przypięcie wersji (KP3) idzie po wpisie polityki z łańcucha ze sprawdzonym dowodem: numer
+//!   polityki, właściciel, wersja i skrót bajtów. Przypięte bajty muszą mieć ten skrót i ten
+//!   numer, właściciela i wersję w treści; wersja nigdy się nie cofa, a nowsza wersja, której nie
+//!   da się przeczytać, oznacza odmowę, nie dalsze użycie starej (FW-256).
+//! - Brama (KP6) nie zna ról dzwoniącego w obiektach poza listą budzenia, więc jej zgoda na
+//!   obudzenie jest górnym oszacowaniem: zakaz dla roli, której brama nie widzi, działa dopiero
+//!   u strażnika. Skutkiem jest co najwyżej zbędne obudzenie, które liczy limit budzeń (FW-247).
+//! - [`Caller`] buduje się z rekordu tożsamości łańcucha: przestrzeń dzwoniącego to właściciel
+//!   z tego rekordu, a nie domysł.
 
 mod decide;
-mod pinned;
 mod policy;
 pub mod proto;
 
 pub use decide::{
-    Act, Caller, CallerError, Decision, Explanation, Match, Need, Step, decide, explain,
+    Act, ActError, Caller, CallerError, Decision, Explanation, Identity, Match, Need, Policies,
+    PoliciesError, Step, decide, explain,
 };
-pub use pinned::{Advance, PinError, Pinned};
 pub use policy::{
     ANYONE_ROLE, Effect, MAX_ENTRIES, MAX_NAME_BYTES, MAX_POLICY_BYTES, MAX_ROLE_LENGTH,
     MAX_RULES, Policy, PolicyError, Rule, Scope, What, Who, is_event, is_method, is_role,

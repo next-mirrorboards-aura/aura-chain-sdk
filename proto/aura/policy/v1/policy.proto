@@ -9,15 +9,19 @@ package aura.policy.v1;
 
 option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/policy/v1;policyv1";
 
-// Polityka akcji jednej przestrzeni. Zakodowana ma najwyżej 65536 bajtów; dłuższej dekoder nie
-// czyta. Pola nieznane formatowi `v1` czynią politykę nieczytelną.
+// Polityka akcji jednej przestrzeni. Zakodowana kanonicznie (pola w kolejności numerów, bez
+// powtórzeń, bez wartości domyślnych, najkrótsze liczby) ma najwyżej 65536 bajtów; innych bajtów
+// dekoder nie czyta. Pola nieznane formatowi `v1` czynią politykę nieczytelną.
 message ActionPolicy {
+  // Numer zasobu polityki nadany przez łańcuch; nie zero. Wiąże treść z zasobem, więc bajtów
+  // jednej polityki nie da się podać jako innej polityki tego samego właściciela.
+  uint64 id = 1;
   // Numer tożsamości najwyższego poziomu, do której należy polityka; nie zero.
-  uint64 owner = 1;
+  uint64 owner = 2;
   // Wersja polityki: rośnie ściśle przy każdym zapisie i nigdy się nie cofa (FW-256); nie zero.
-  uint64 version = 2;
+  uint64 version = 3;
   // Reguły, od 1 do 64. Kolejność nie ma znaczenia (FW-252).
-  repeated Rule rules = 3;
+  repeated Rule rules = 4;
 }
 
 // Reguła: skutek, podmiot i czynności (FW-250). Pasuje, gdy pasują naraz podmiot i czynność.
@@ -76,7 +80,7 @@ message Anyone {}
 
 // Czynności reguły (FW-250). Reguła bez żadnej czynności czyni politykę nieczytelną.
 message What {
-  // Budzenie usługi. Obudzenie wymaga zgody na `wake` i na wołaną akcję naraz (FW-248).
+  // Budzenie usługi. Obudzenie wymaga zgody na `wake` i na wołaną akcję naraz (FW-247).
   bool wake = 1;
   // Wywołanie akcji; brak pola znaczy, że reguła nie dotyczy wywołań.
   oneof call {

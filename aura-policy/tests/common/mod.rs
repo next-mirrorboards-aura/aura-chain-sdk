@@ -1,104 +1,15 @@
-//! Wspólne dla testów: wektory z `testdata/policy/vectors.json` i ich przekład na typy silnika.
+//! Wspólne dla testów `aura-policy` i `aura-policy-cedar-diff`: model reguł testu i jego bajty,
+//! fakty o dzwoniącym, ocena wzorcowa napisana niezależnie od silnika, generator losowy z ziarnem
+//! i wektory z `testdata/policy/vectors.json`.
 
 #![allow(dead_code)]
 
 use std::collections::BTreeSet;
 
 use aura_policy::proto::aura::policy::v1::ActionPolicy;
-use aura_policy::{Act, Caller, Policy};
+use aura_policy::{Act, Caller, Identity, Policies, Policy};
 use buffa::Message;
 use serde::Deserialize;
-
-#[derive(Debug, Deserialize)]
-pub struct Vectors {
-    pub shape: Vec<ShapeVector>,
-    pub decide: Vec<DecideVector>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct ShapeVector {
-    pub name: String,
-    pub policy: Option<ActionPolicy>,
-    pub hex: Option<String>,
-    pub zeros: Option<usize>,
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct DecideVector {
-    pub name: String,
-    pub policies: Vec<ActionPolicy>,
-    pub caller: CallerVector,
-    pub act: ActVector,
-    pub allow: bool,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct CallerVector {
-    pub identity: u64,
-    pub owner: Option<u64>,
-    pub roles: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ActVector {
-    Wake(String),
-    Call(String),
-    Subscribe(String),
-}
-
-impl<'a> From<&'a ActVector> for Act<'a> {
-    fn from(act: &'a ActVector) -> Self {
-        match act {
-            ActVector::Wake(method) => Act::Wake { method },
-            ActVector::Call(method) => Act::Call { method },
-            ActVector::Subscribe(event) => Act::Subscribe { event },
-        }
-    }
-}
-
-impl Vectors {
-    pub fn load() -> Self {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../testdata/policy/vectors.json"
-        );
-        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
-    }
-}
-
-/// Bajty polityki wektora kształtu: z JSON proto, z hex albo same zera.
-pub fn bytes_of(vector: &ShapeVector) -> Vec<u8> {
-    match (&vector.policy, &vector.hex, vector.zeros) {
-        (Some(policy), None, None) => policy.encode_to_vec(),
-        (None, Some(hex), None) => decode_hex(hex),
-        (None, None, Some(zeros)) => vec![0; zeros],
-        _ => panic!("{}: a shape vector has exactly one form", vector.name),
-    }
-}
-
-/// Polityka z JSON proto przez jej bajty, jak u bramy i strażnika.
-pub fn policy_of(policy: &ActionPolicy) -> Policy {
-    Policy::decode(&policy.encode_to_vec()).unwrap()
-}
-
-pub fn caller_of(caller: &CallerVector) -> Caller {
-    Caller::new(
-        caller.identity,
-        caller.owner,
-        caller.roles.iter().cloned().collect::<BTreeSet<_>>(),
-    )
-    .unwrap()
-}
-
-fn decode_hex(hex: &str) -> Vec<u8> {
-    assert!(hex.len().is_multiple_of(2));
-    (0..hex.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
-        .collect()
-}
 
 /// Reguła po stronie testów: ten sam model co w proto, bez sprawdzania kształtu.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,13 +36,8 @@ pub enum Names {
     Some(Vec<String>),
 }
 
-/// Polityka z reguł testu przez jej bajty, jak u bramy i strażnika.
-pub fn policy(owner: u64, version: u64, specs: &[Spec]) -> Policy {
-    Policy::decode(&proto(owner, version, specs).encode_to_vec()).unwrap()
-}
-
 /// Wiadomość `ActionPolicy` z reguł testu.
-pub fn proto(owner: u64, version: u64, specs: &[Spec]) -> ActionPolicy {
+pub fn proto(id: u64, owner: u64, version: u64, specs: &[Spec]) -> ActionPolicy {
     use aura_policy::proto::aura::policy::v1::__buffa::oneof::rule::Who;
     use aura_policy::proto::aura::policy::v1::__buffa::oneof::what::{Call, Subscribe};
     use aura_policy::proto::aura::policy::v1::{
@@ -188,6 +94,7 @@ pub fn proto(owner: u64, version: u64, specs: &[Spec]) -> ActionPolicy {
         .collect();
 
     ActionPolicy {
+        id,
         owner,
         version,
         rules,
@@ -195,27 +102,50 @@ pub fn proto(owner: u64, version: u64, specs: &[Spec]) -> ActionPolicy {
     }
 }
 
-/// Dzwoniący testu: numer, przestrzeń, do której należy (on sam dla najwyższego poziomu), i role.
+/// Bajty polityki z reguł testu.
+pub fn bytes(id: u64, owner: u64, version: u64, specs: &[Spec]) -> Vec<u8> {
+    proto(id, owner, version, specs).encode_to_vec()
+}
+
+/// Polityka z reguł testu przez jej bajty, jak u bramy i strażnika.
+pub fn policy(specs: &[Spec]) -> Policy {
+    Policy::decode(&bytes(1, 7, 1, specs)).unwrap()
+}
+
+/// Zbiór polityk usługi z reguł testu, każda przez swoje bajty: polityka `i` ma numer `i + 1`.
+pub fn policies(all: &[Vec<Spec>]) -> Policies {
+    let encoded: Vec<Vec<u8>> = (1..)
+        .zip(all)
+        .map(|(id, specs)| bytes(id, 7, 1, specs))
+        .collect();
+    let slices: Vec<&[u8]> = encoded.iter().map(Vec::as_slice).collect();
+    Policies::decode(&slices).unwrap()
+}
+
+/// Fakty testu o dzwoniącym: numer, właściciel (`None` dla tożsamości najwyższego poziomu)
+/// i role w obiektach usługi.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Who {
-    pub identity: u64,
+pub struct Facts {
+    pub id: u64,
     pub owner: Option<u64>,
     pub roles: Vec<String>,
 }
 
-impl Who {
+impl Facts {
     pub fn caller(&self) -> Caller {
-        Caller::new(
-            self.identity,
-            self.owner,
-            self.roles.iter().cloned().collect(),
-        )
-        .unwrap()
+        let identity = match self.owner {
+            None => Identity::TopLevel(self.id),
+            Some(owner) => Identity::Member { id: self.id, owner },
+        };
+        Caller::new(identity, self.roles.iter().cloned().collect()).unwrap()
     }
 
-    /// Przestrzeń dzwoniącego: właściciel albo on sam.
-    fn namespace(&self) -> u64 {
-        self.owner.unwrap_or(self.identity)
+    /// Przestrzeń dzwoniącego według FW-258, liczona tu niezależnie od silnika.
+    pub fn namespace(&self) -> u64 {
+        match self.owner {
+            Some(owner) => owner,
+            None => self.id,
+        }
     }
 }
 
@@ -227,39 +157,46 @@ pub enum Want {
     Subscribe(String),
 }
 
+/// Pojedyncza czynność testu, liczona niezależnie od silnika: obudzenie to `wake` i wywołanie.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum One {
+    Wake,
+    Call(String),
+    Subscribe(String),
+}
+
 impl Want {
     pub fn act(&self) -> Act<'_> {
         match self {
-            Self::Wake(method) => Act::Wake { method },
-            Self::Call(method) => Act::Call { method },
-            Self::Subscribe(event) => Act::Subscribe { event },
+            Self::Wake(method) => Act::wake(method),
+            Self::Call(method) => Act::call(method),
+            Self::Subscribe(event) => Act::subscribe(event),
+        }
+        .unwrap()
+    }
+
+    /// Czynności, z których każda musi mieć zgodę (FW-247).
+    pub fn ones(&self) -> Vec<One> {
+        match self {
+            Self::Wake(method) => vec![One::Wake, One::Call(method.clone())],
+            Self::Call(method) => vec![One::Call(method.clone())],
+            Self::Subscribe(event) => vec![One::Subscribe(event.clone())],
         }
     }
 }
 
-/// Wzorcowa ocena z rozpoznania (rozdz. 4.1), napisana niezależnie od silnika: dopasowanie
-/// przestrzeni przez przestrzeń dzwoniącego, obudzenie jako dwie czynności.
-pub fn reference(policies: &[Vec<Spec>], who: &Who, want: &Want) -> bool {
-    enum One<'a> {
-        Wake,
-        Call(&'a str),
-        Subscribe(&'a str),
-    }
-    let ones = match want {
-        Want::Wake(method) => vec![One::Wake, One::Call(method)],
-        Want::Call(method) => vec![One::Call(method)],
-        Want::Subscribe(event) => vec![One::Subscribe(event)],
-    };
+/// Wzorcowa ocena z rozpoznania (rozdz. 4.1), napisana niezależnie od silnika.
+pub fn reference(policies: &[Vec<Spec>], facts: &Facts, want: &Want) -> bool {
     let names = |names: &Names, name: &str| match names {
         Names::None => false,
         Names::All => true,
         Names::Some(list) => list.iter().any(|n| n == name),
     };
-    let matches = |spec: &Spec, one: &One<'_>| {
+    let matches = |spec: &Spec, one: &One| {
         let subject = match &spec.who {
-            Subject::Identities(ids) => ids.contains(&who.identity),
-            Subject::Namespaces(ids) => ids.contains(&who.namespace()),
-            Subject::Roles(roles) => roles.iter().any(|r| who.roles.contains(r)),
+            Subject::Identities(ids) => ids.contains(&facts.id),
+            Subject::Namespaces(ids) => ids.contains(&facts.namespace()),
+            Subject::Roles(roles) => roles.iter().any(|r| facts.roles.contains(r)),
             Subject::Anyone => true,
         };
         let action = match one {
@@ -271,7 +208,7 @@ pub fn reference(policies: &[Vec<Spec>], who: &Who, want: &Want) -> bool {
     };
 
     !policies.is_empty()
-        && ones.iter().all(|one| {
+        && want.ones().iter().all(|one| {
             let rules = policies.iter().flatten();
             let denied = rules.clone().any(|spec| !spec.allow && matches(spec, one));
             let allowed = rules.clone().any(|spec| spec.allow && matches(spec, one));
@@ -314,4 +251,221 @@ impl Rng {
             items.swap(i, self.below(i + 1));
         }
     }
+}
+
+/// Świat testów losowych: tożsamości 1..=4 najwyższego poziomu, 5..=8 należą do 1..=4; metody,
+/// zdarzenia i role, z których reguły biorą część, a żądania całość.
+pub const METHODS: &[&str] = &["/a.v1.S/One", "/a.v1.S/Two", "/b.v1.T/Three", "/c.v1.U/Four"];
+pub const EVENTS: &[&str] = &["a.v1.Changed", "a.v1.Closed", "a.v1.Other"];
+pub const ROLES: &[&str] = &["r1", "r2", "r3", "r4"];
+
+fn some(rng: &mut Rng, all: &[&str]) -> Vec<String> {
+    let mut set = BTreeSet::new();
+    for _ in 0..=rng.below(all.len()) {
+        set.insert(rng.pick(all).to_string());
+    }
+    set.into_iter().collect()
+}
+
+pub fn random_spec(rng: &mut Rng) -> Spec {
+    let names = |rng: &mut Rng, all: &[&str]| match rng.below(3) {
+        0 => Names::None,
+        1 => Names::All,
+        _ => Names::Some(some(rng, all)),
+    };
+    let ids = |rng: &mut Rng| {
+        let mut set = BTreeSet::new();
+        for _ in 0..=rng.below(3) {
+            set.insert(1 + rng.below(8) as u64);
+        }
+        set.into_iter().collect::<Vec<_>>()
+    };
+
+    loop {
+        let who = match rng.below(4) {
+            0 => Subject::Identities(ids(rng)),
+            1 => Subject::Namespaces(ids(rng)),
+            2 => Subject::Roles(some(rng, &ROLES[..3])),
+            _ => Subject::Anyone,
+        };
+        let spec = Spec {
+            allow: rng.chance(),
+            who,
+            wake: rng.chance(),
+            call: names(rng, &METHODS[..3]),
+            subscribe: names(rng, &EVENTS[..2]),
+        };
+        if spec.wake || spec.call != Names::None || spec.subscribe != Names::None {
+            return spec;
+        }
+    }
+}
+
+pub fn random_facts(rng: &mut Rng) -> Facts {
+    let id = 1 + rng.below(8) as u64;
+    let owner = (id > 4).then(|| id - 4);
+    let mut roles = BTreeSet::new();
+    for _ in 0..rng.below(3) {
+        roles.insert(rng.pick(ROLES).to_string());
+    }
+    Facts {
+        id,
+        owner,
+        roles: roles.into_iter().collect(),
+    }
+}
+
+pub fn random_want(rng: &mut Rng) -> Want {
+    match rng.below(3) {
+        0 => Want::Wake(rng.pick(METHODS).to_string()),
+        1 => Want::Call(rng.pick(METHODS).to_string()),
+        _ => Want::Subscribe(rng.pick(EVENTS).to_string()),
+    }
+}
+
+/// Od 1 do 3 polityk po 1 do 6 reguł.
+pub fn random_policies(rng: &mut Rng) -> Vec<Vec<Spec>> {
+    (0..1 + rng.below(3))
+        .map(|_| (0..1 + rng.below(6)).map(|_| random_spec(rng)).collect())
+        .collect()
+}
+
+/// Ścieżka pliku wektorów.
+pub const VECTORS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../testdata/policy/vectors.json"
+);
+
+#[derive(Debug, Deserialize)]
+pub struct Vectors {
+    pub shape: Vec<ShapeVector>,
+    pub decide: Vec<DecideVector>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ShapeVector {
+    pub name: String,
+    pub policy: Option<ActionPolicy>,
+    pub hex: Option<String>,
+    pub zeros: Option<usize>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DecideVector {
+    pub name: String,
+    pub policies: Vec<ActionPolicy>,
+    pub caller: CallerVector,
+    pub act: ActVector,
+    pub allow: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CallerVector {
+    pub identity: String,
+    pub owner: Option<String>,
+    pub roles: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ActVector {
+    Wake(String),
+    Call(String),
+    Subscribe(String),
+}
+
+impl Vectors {
+    pub fn load() -> Self {
+        serde_json::from_slice(&std::fs::read(VECTORS).unwrap()).unwrap()
+    }
+}
+
+impl ShapeVector {
+    /// Bajty polityki wektora: z JSON proto, z hex albo same zera.
+    pub fn bytes(&self) -> Vec<u8> {
+        match (&self.policy, &self.hex, self.zeros) {
+            (Some(policy), None, None) => policy.encode_to_vec(),
+            (None, Some(hex), None) => decode_hex(hex),
+            (None, None, Some(zeros)) => vec![0; zeros],
+            _ => panic!("{}: a shape vector has exactly one form", self.name),
+        }
+    }
+}
+
+impl DecideVector {
+    pub fn policies(&self) -> Policies {
+        let encoded: Vec<Vec<u8>> = self.policies.iter().map(Message::encode_to_vec).collect();
+        let slices: Vec<&[u8]> = encoded.iter().map(Vec::as_slice).collect();
+        Policies::decode(&slices).unwrap()
+    }
+
+    /// Reguły polityk wektora w modelu testu, przeczytane z wiadomości bez silnika.
+    pub fn specs(&self) -> Vec<Vec<Spec>> {
+        self.policies.iter().map(specs_of).collect()
+    }
+
+    pub fn facts(&self) -> Facts {
+        Facts {
+            id: self.caller.identity.parse().unwrap(),
+            owner: self.caller.owner.as_ref().map(|owner| owner.parse().unwrap()),
+            roles: self.caller.roles.clone(),
+        }
+    }
+
+    pub fn want(&self) -> Want {
+        match &self.act {
+            ActVector::Wake(method) => Want::Wake(method.clone()),
+            ActVector::Call(method) => Want::Call(method.clone()),
+            ActVector::Subscribe(event) => Want::Subscribe(event.clone()),
+        }
+    }
+}
+
+/// Reguły wiadomości `ActionPolicy` w modelu testu. Wektory decyzji mają tylko poprawne polityki.
+pub fn specs_of(policy: &ActionPolicy) -> Vec<Spec> {
+    use aura_policy::proto::aura::policy::v1::Effect;
+    use aura_policy::proto::aura::policy::v1::__buffa::oneof::rule::Who;
+    use aura_policy::proto::aura::policy::v1::__buffa::oneof::what::{Call, Subscribe};
+    use buffa::EnumValue;
+
+    policy
+        .rules
+        .iter()
+        .map(|rule| {
+            let what = rule.what.as_option().expect("the actions of a rule");
+            Spec {
+                allow: match rule.effect {
+                    EnumValue::Known(Effect::EFFECT_ALLOW) => true,
+                    EnumValue::Known(Effect::EFFECT_DENY) => false,
+                    _ => panic!("a decide vector has an effect"),
+                },
+                who: match rule.who.as_ref().expect("the subject of a rule") {
+                    Who::Identities(list) => Subject::Identities(list.ids.clone()),
+                    Who::Namespaces(list) => Subject::Namespaces(list.ids.clone()),
+                    Who::Participants(list) => Subject::Roles(list.roles.clone()),
+                    Who::Anyone(_) => Subject::Anyone,
+                },
+                wake: what.wake,
+                call: match &what.call {
+                    None => Names::None,
+                    Some(Call::CallAll(_)) => Names::All,
+                    Some(Call::CallMethods(list)) => Names::Some(list.names.clone()),
+                },
+                subscribe: match &what.subscribe {
+                    None => Names::None,
+                    Some(Subscribe::SubscribeAll(_)) => Names::All,
+                    Some(Subscribe::SubscribeEvents(list)) => Names::Some(list.names.clone()),
+                },
+            }
+        })
+        .collect()
+}
+
+fn decode_hex(hex: &str) -> Vec<u8> {
+    assert!(hex.len().is_multiple_of(2));
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
 }

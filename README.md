@@ -128,25 +128,37 @@ ją wskazuje. Reguła ma skutek (zgoda albo zakaz), dokładnie jeden rodzaj podm
 przestrzenie, uczestnicy w rolach albo każdy) i czynności (`wake`, `call` wszystkich albo
 wybranych akcji, `subscribe` wszystkich albo wybranych zdarzeń). Reguły nie mają warunków.
 
-- `Policy::decode` czyta bajty w granicach z komentarzy proto: najwyżej 64 KiB, 1–64 reguły,
-  1–256 wpisów w liście bez zera i bez powtórzeń, nazwy metod (`/pakiet.Usługa/Metoda`)
-  i zdarzeń (`pakiet.Zdarzenie`) do 256 bajtów, role w składni etykiety bez `anyone`, co
-  najmniej jedna czynność; pole nieznane formatowi `v1` czyni politykę nieczytelną. Kod błędu
-  (`PolicyError::code`) jest wspólny z wektorami.
+- `Policy::decode` czyta bajty w granicach z komentarzy proto: najwyżej 64 KiB, niezerowe
+  numer polityki, właściciel i wersja, 1–64 reguły, 1–256 wpisów w liście bez zera i bez
+  powtórzeń, nazwy metod (`/pakiet.Usługa/Metoda`) i zdarzeń (`pakiet.Zdarzenie`) do 256 bajtów,
+  role w składni z FW-277 bez `anyone`, co najmniej jedna czynność. Przyjmuje tylko kodowanie
+  kanoniczne (te same bajty po ponownym zakodowaniu), a pole nieznane formatowi `v1` czyni
+  politykę nieczytelną. Kod błędu (`PolicyError::code`) jest wspólny z wektorami i z Go, poza
+  `memory` (granica pamięci dekodera Rust).
+- `Policies::decode` czyta wszystkie polityki usługi naraz; nieczytelna jedna czyni nieczytelnym
+  cały zbiór, a nieczytelny zbiór to odmowa (FW-256).
+- `Caller` to tożsamość najwyższego poziomu albo członek przestrzeni właściciela, z rolami
+  w składni z FW-277. `Act` przyjmuje tylko nazwy metod i zdarzeń z FW-277.
 - `decide`: zakaz zawsze wygrywa, bez pasującej zgody odmowa, bez polityk odmowa; kolejność reguł
   i podział na polityki nie mają znaczenia. Obudzenie wymaga zgody na `wake` i na wołaną akcję
-  naraz (FW-248). Przestrzeń dzwoniącego to jego właściciel albo, dla tożsamości najwyższego
+  naraz (FW-247). Przestrzeń dzwoniącego to jego właściciel albo, dla tożsamości najwyższego
   poziomu, on sam; dopasowanie idzie tylko po numerach (FW-258).
 - `explain` daje pasujące reguły każdej czynności (dla `x policy explain`); dzwoniącemu odmowa
   ich nie zdradza.
-- `Pinned` przyjmuje u bramy i strażnika tylko wyższą wersję polityki tego samego właściciela;
-  ta sama wersja z inną treścią to błąd (FW-256).
+- Przypięcie wersji (KP3) idzie po wpisie polityki z łańcucha ze sprawdzonym dowodem: numer,
+  właściciel, wersja i skrót bajtów; wersja się nie cofa, a nowsza nieczytelna to odmowa.
+  Brama bez ról dzwoniącego (KP6) daje zgodę na obudzenie jako górne oszacowanie; zakaz dla roli
+  działa wtedy u strażnika. Oba wymagania opisuje dokumentacja kratki.
 
-Wektory kształtu i decyzji są w `testdata/policy/vectors.json`. Testy kratki: wektory,
-wyczerpujący mały świat porównany z oceną wzorcową, własności na losowych politykach, losowe
-i zmutowane bajty dla dekodera. `aura-policy-cedar-diff` przekłada politykę jeden do jednego na
-zasady Cedara bez warunków i porównuje decyzje na wektorach i losowych politykach; jego test
-grafu sprawdza, że od `cedar-policy` zależą tylko jego testy.
+Wektory kształtu i decyzji są w `testdata/policy/vectors.json`; plik piszą przypadki testu
+`vectors` (`AURA_POLICY_UPDATE_VECTORS=1 cargo test --offline -p aura-policy --test vectors`),
+a test pilnuje, że plik się z nimi zgadza. Testy kratki: wektory; mały świat, w którym każda
+reguła i każda para reguł z węższego zbioru daje decyzję oceny wzorcowej; własności na losowych
+politykach; losowe i zmutowane bajty dla dekodera, który przyjmuje tylko kodowanie kanoniczne
+i mieści się w czasie. `aura-policy-cedar-diff` przekłada reguły testu jeden do jednego na
+zasady Cedara bez warunków i porównuje decyzje na wektorach i losowych politykach; przestrzeń
+dzwoniącego i rozbicie obudzenia liczy z faktów testu, nie z silnika. Jego test grafu sprawdza,
+że od `cedar-policy` zależą tylko jego testy.
 
 ## Komórki
 

@@ -1,10 +1,11 @@
 //! Polityka akcji po sprawdzeniu kształtu: jedyna postać, którą ocenia silnik. Dekoder czyta
 //! bajty `aura.policy.v1.ActionPolicy` w granicach z komentarzy proto i odrzuca każdą politykę
-//! spoza nich; odrzucona polityka oznacza odmowę (FW-256).
+//! spoza nich; odrzucona polityka oznacza odmowę (FW-256). Przyjmuje tylko kodowanie kanoniczne,
+//! więc jedne bajty mają jedno znaczenie i jedną treść w każdej implementacji.
 
 use std::collections::BTreeSet;
 
-use buffa::{DecodeError, DecodeOptions, EnumValue};
+use buffa::{DecodeError, DecodeOptions, EnumValue, Message};
 
 use crate::proto::aura::policy::v1 as pb;
 use pb::__buffa::oneof::rule::Who as PbWho;
@@ -24,16 +25,18 @@ pub const MAX_ROLE_LENGTH: usize = 32;
 pub const ANYONE_ROLE: &str = "anyone";
 
 /// Głębokość schematu: `ActionPolicy` → `Rule` → `What` → `Methods`. Głębiej schodzą tylko
-/// zagnieżdżone grupy w polach nieznanych, a te dekoder odrzuca.
+/// zagnieżdżone grupy w polach nieznanych, a te dekoder odrzuca, zanim w nie zejdzie; wyższa
+/// granica niczego by więc nie zmieniła, a niższa odrzuca poprawne polityki.
 const RECURSION_LIMIT: u32 = 3;
 /// Pamięć elementów list, jaką może zająć dekodowanie. Polityka w granicach kształtu zajmuje
-/// najwyżej ok. 0,6 MiB (64 KiB samych nazw jednobajtowych); więcej zajmuje tylko polityka,
-/// która i tak nie przejdzie granic.
+/// najwyżej ok. 0,8 MiB (64 KiB samych nazw jednobajtowych i 64 reguły); więcej zajmuje tylko
+/// polityka, która i tak nie przejdzie granic. Pól nieznanych dekoder nie przechowuje wcale.
 const ELEMENT_MEMORY_LIMIT: usize = 1 << 20;
 
 /// Polityka akcji z kształtem w granicach formatu `v1`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Policy {
+    id: u64,
     owner: u64,
     version: u64,
     rules: Vec<Rule>,
@@ -87,20 +90,27 @@ pub enum Scope {
 }
 
 /// Powód, dla którego polityka jest nieczytelna. Kod (`code`) jest wspólny z wektorami
-/// i implementacją Go.
+/// i implementacją Go, poza `memory`, które zna tylko ten dekoder. Komunikat nie niesie treści
+/// polityki, która jest zapieczętowana (FW-255): tylko numer reguły.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PolicyError {
-    /// Zakodowana polityka ma więcej niż [`MAX_POLICY_BYTES`] bajtów albo jej listy zajęłyby
-    /// więcej pamięci niż polityka w granicach.
+    /// Zakodowana polityka ma więcej niż [`MAX_POLICY_BYTES`] bajtów.
     #[error("the policy is larger than {MAX_POLICY_BYTES} bytes")]
     TooLarge,
+    /// Listy polityki zajęłyby więcej pamięci niż listy każdej polityki w granicach.
+    #[error("the lists of the policy take more memory than those of any policy within the bounds")]
+    Memory,
     /// Bajty nie są wiadomością `ActionPolicy`.
     #[error("the policy is not an aura.policy.v1.ActionPolicy: {0}")]
     Malformed(DecodeError),
     /// Polityka ma pole, którego format `v1` nie zna.
     #[error("the policy has a field unknown to aura.policy.v1")]
     UnknownField,
-    /// Właściciel albo wersja to zero.
+    /// Bajty nie są kanonicznym kodowaniem polityki: pola poza kolejnością numerów, powtórzone,
+    /// wartości domyślne zapisane wprost, liczby w dłuższym zapisie niż trzeba.
+    #[error("the policy is not encoded canonically")]
+    NonCanonical,
+    /// Numer polityki, właściciel albo wersja to zero.
     #[error("the {0} of the policy is zero")]
     Zero(&'static str),
     /// Polityka nie ma reguł albo ma ich więcej niż [`MAX_RULES`].
@@ -121,15 +131,15 @@ pub enum PolicyError {
     /// Lista reguły ma wpis dwa razy.
     #[error("a list of rule {0} has a duplicate")]
     Duplicate(usize),
-    /// Rola nie ma składni roli albo jest rolą wbudowaną `anyone`.
-    #[error("rule {0} has the role {1:?}, which is not a role of an object")]
-    Role(usize, String),
-    /// Nazwa metody nie jest ścieżką gRPC `/pakiet.Usługa/Metoda`.
-    #[error("rule {0} has the method {1:?}, which is not /package.Service/Method")]
-    Method(usize, String),
-    /// Nazwa zdarzenia nie jest pełną nazwą proto `pakiet.Zdarzenie`.
-    #[error("rule {0} has the event {1:?}, which is not package.Event")]
-    Event(usize, String),
+    /// Rola nie ma składni roli albo jest rolą wbudowaną `anyone` (FW-277).
+    #[error("rule {0} has a role that is not a role of an object")]
+    Role(usize),
+    /// Nazwa metody nie jest ścieżką gRPC `/pakiet.Usługa/Metoda` (FW-277).
+    #[error("rule {0} has a method that is not /package.Service/Method")]
+    Method(usize),
+    /// Nazwa zdarzenia nie jest pełną nazwą proto `pakiet.Zdarzenie` (FW-277).
+    #[error("rule {0} has an event that is not package.Event")]
+    Event(usize),
     /// Reguła nie ma żadnej czynności.
     #[error("rule {0} grants or denies nothing")]
     NoAction(usize),
@@ -140,8 +150,10 @@ impl PolicyError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::TooLarge => "too_large",
+            Self::Memory => "memory",
             Self::Malformed(_) => "malformed",
             Self::UnknownField => "unknown_field",
+            Self::NonCanonical => "non_canonical",
             Self::Zero(_) => "zero",
             Self::RuleCount(_) => "rule_count",
             Self::Effect(_) => "effect",
@@ -149,9 +161,9 @@ impl PolicyError {
             Self::EntryCount(..) => "entry_count",
             Self::ZeroIdentity(_) => "zero_identity",
             Self::Duplicate(_) => "duplicate",
-            Self::Role(..) => "role",
-            Self::Method(..) => "method",
-            Self::Event(..) => "event",
+            Self::Role(_) => "role",
+            Self::Method(_) => "method",
+            Self::Event(_) => "event",
             Self::NoAction(_) => "no_action",
         }
     }
@@ -167,20 +179,26 @@ impl Policy {
         let message = DecodeOptions::new()
             .with_recursion_limit(RECURSION_LIMIT)
             .with_element_memory_limit(ELEMENT_MEMORY_LIMIT)
+            .with_unknown_field_limit(0)
             .decode_from_slice::<pb::ActionPolicy>(bytes)
             .map_err(|error| match error {
-                DecodeError::ElementMemoryLimitExceeded => PolicyError::TooLarge,
+                DecodeError::UnknownFieldLimitExceeded => PolicyError::UnknownField,
+                DecodeError::ElementMemoryLimitExceeded => PolicyError::Memory,
                 error => PolicyError::Malformed(error),
             })?;
+
+        // Kodowanie kanoniczne to zapis pól w kolejności numerów, bez powtórzeń i bez wartości
+        // domyślnych, z najkrótszymi liczbami: dokładnie to, co daje zakodowanie wiadomości.
+        if message.encode_to_vec() != bytes {
+            return Err(PolicyError::NonCanonical);
+        }
 
         Self::from_proto(&message)
     }
 
-    /// Sprawdza kształt polityki już zdekodowanej (np. z JSON w `x`). Wiadomość z polami
-    /// nieznanymi formatowi jest nieczytelna tak samo jak przy [`Policy::decode`].
-    pub fn from_proto(message: &pb::ActionPolicy) -> Result<Self, PolicyError> {
-        if !message.__buffa_unknown_fields.is_empty() {
-            return Err(PolicyError::UnknownField);
+    fn from_proto(message: &pb::ActionPolicy) -> Result<Self, PolicyError> {
+        if message.id == 0 {
+            return Err(PolicyError::Zero("id"));
         }
         if message.owner == 0 {
             return Err(PolicyError::Zero("owner"));
@@ -200,10 +218,16 @@ impl Policy {
             .collect::<Result<_, _>>()?;
 
         Ok(Self {
+            id: message.id,
             owner: message.owner,
             version: message.version,
             rules,
         })
+    }
+
+    /// Numer zasobu polityki nadany przez łańcuch.
+    pub fn id(&self) -> u64 {
+        self.id
     }
 
     /// Numer tożsamości najwyższego poziomu, do której należy polityka.
@@ -224,10 +248,6 @@ impl Policy {
 
 impl Rule {
     fn from_proto(index: usize, rule: &pb::Rule) -> Result<Self, PolicyError> {
-        if !rule.__buffa_unknown_fields.is_empty() {
-            return Err(PolicyError::UnknownField);
-        }
-
         let effect = match rule.effect {
             EnumValue::Known(pb::Effect::EFFECT_ALLOW) => Effect::Allow,
             EnumValue::Known(pb::Effect::EFFECT_DENY) => Effect::Deny,
@@ -238,24 +258,12 @@ impl Rule {
 
         let who = match &rule.who {
             None => return Err(PolicyError::NoSubject(index)),
-            Some(PbWho::Identities(list)) => {
-                known(&list.__buffa_unknown_fields)?;
-                Who::Identities(identities(index, &list.ids)?)
-            }
-            Some(PbWho::Namespaces(list)) => {
-                known(&list.__buffa_unknown_fields)?;
-                Who::Namespaces(identities(index, &list.ids)?)
-            }
+            Some(PbWho::Identities(list)) => Who::Identities(identities(index, &list.ids)?),
+            Some(PbWho::Namespaces(list)) => Who::Namespaces(identities(index, &list.ids)?),
             Some(PbWho::Participants(list)) => {
-                known(&list.__buffa_unknown_fields)?;
-                Who::Participants(names(index, &list.roles, |role| {
-                    is_role(role).then_some(()).ok_or(PolicyError::Role(index, role.to_owned()))
-                })?)
+                Who::Participants(names(index, &list.roles, is_role, PolicyError::Role)?)
             }
-            Some(PbWho::Anyone(anyone)) => {
-                known(&anyone.__buffa_unknown_fields)?;
-                Who::Anyone
-            }
+            Some(PbWho::Anyone(_)) => Who::Anyone,
         };
 
         // Brak pola to puste czynności, więc też `NoAction`.
@@ -282,34 +290,26 @@ impl Rule {
 
 impl What {
     fn from_proto(index: usize, what: &pb::What) -> Result<Self, PolicyError> {
-        known(&what.__buffa_unknown_fields)?;
-
         let call = match &what.call {
             None => None,
-            Some(PbCall::CallAll(all)) => {
-                known(&all.__buffa_unknown_fields)?;
-                Some(Scope::All)
-            }
-            Some(PbCall::CallMethods(methods)) => {
-                known(&methods.__buffa_unknown_fields)?;
-                Some(Scope::Names(names(index, &methods.names, |name| {
-                    is_method(name).then_some(()).ok_or(PolicyError::Method(index, name.to_owned()))
-                })?))
-            }
+            Some(PbCall::CallAll(_)) => Some(Scope::All),
+            Some(PbCall::CallMethods(methods)) => Some(Scope::Names(names(
+                index,
+                &methods.names,
+                is_method,
+                PolicyError::Method,
+            )?)),
         };
 
         let subscribe = match &what.subscribe {
             None => None,
-            Some(PbSubscribe::SubscribeAll(all)) => {
-                known(&all.__buffa_unknown_fields)?;
-                Some(Scope::All)
-            }
-            Some(PbSubscribe::SubscribeEvents(events)) => {
-                known(&events.__buffa_unknown_fields)?;
-                Some(Scope::Names(names(index, &events.names, |name| {
-                    is_event(name).then_some(()).ok_or(PolicyError::Event(index, name.to_owned()))
-                })?))
-            }
+            Some(PbSubscribe::SubscribeAll(_)) => Some(Scope::All),
+            Some(PbSubscribe::SubscribeEvents(events)) => Some(Scope::Names(names(
+                index,
+                &events.names,
+                is_event,
+                PolicyError::Event,
+            )?)),
         };
 
         if !what.wake && call.is_none() && subscribe.is_none() {
@@ -349,15 +349,6 @@ impl Scope {
     }
 }
 
-/// Odrzuca wiadomość z polami, których format `v1` nie zna.
-fn known(fields: &buffa::UnknownFields) -> Result<(), PolicyError> {
-    if fields.is_empty() {
-        Ok(())
-    } else {
-        Err(PolicyError::UnknownField)
-    }
-}
-
 /// Zbiór numerów tożsamości z listy reguły `index`: od 1 do [`MAX_ENTRIES`], bez zera i bez
 /// powtórzeń.
 fn identities(index: usize, ids: &[u64]) -> Result<BTreeSet<u64>, PolicyError> {
@@ -375,18 +366,21 @@ fn identities(index: usize, ids: &[u64]) -> Result<BTreeSet<u64>, PolicyError> {
     Ok(set)
 }
 
-/// Zbiór nazw z listy reguły `index`: od 1 do [`MAX_ENTRIES`], każda przechodzi `check`, bez
-/// powtórzeń.
+/// Zbiór nazw z listy reguły `index`: od 1 do [`MAX_ENTRIES`], każda przechodzi `syntax` (inaczej
+/// błąd `error`), bez powtórzeń.
 fn names(
     index: usize,
     list: &[String],
-    check: impl Fn(&str) -> Result<(), PolicyError>,
+    syntax: fn(&str) -> bool,
+    error: fn(usize) -> PolicyError,
 ) -> Result<BTreeSet<String>, PolicyError> {
     entries(index, list.len())?;
 
     let mut set = BTreeSet::new();
     for name in list {
-        check(name)?;
+        if !syntax(name) {
+            return Err(error(index));
+        }
         if !set.insert(name.clone()) {
             return Err(PolicyError::Duplicate(index));
         }

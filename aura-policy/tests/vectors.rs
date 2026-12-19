@@ -1,9 +1,592 @@
-//! Wektory silnika z `testdata/policy/vectors.json`: kształt polityk z bajtów i decyzje.
+//! Wektory silnika w `testdata/policy/vectors.json`: plik piszą przypadki z tego testu
+//! (`AURA_POLICY_UPDATE_VECTORS=1 cargo test -p aura-policy --test vectors`), a testy tu i w Go
+//! sprawdzają na nim kształt polityk z bajtów i decyzje.
 
 mod common;
 
-use aura_policy::{Act, Decision, Policy, decide};
-use common::{Vectors, bytes_of, caller_of, policy_of};
+use aura_policy::{Decision, Policy, decide};
+use common::{VECTORS, Vectors};
+use serde_json::{Value, json};
+
+const ASK: &str = "/xboards.opiekun.v1.Opiekun/Ask";
+const WATCH: &str = "/xboards.opiekun.v1.Opiekun/Watch";
+const EVENT: &str = "xboards.opiekun.v1.CaseChanged";
+
+const DESCRIPTION: &str = "The action policy engine aura.policy.v1 (FW-249...FW-262, FW-277). \
+shape: a policy as proto JSON (policy), as bytes (hex) or as that many zero bytes (zeros), and \
+the code of its shape error or null; every policy given as proto JSON is canonical, and bytes \
+are read only when they are the canonical encoding of what they decode to. decide: the policies \
+of a service as proto JSON, the caller (owner null for a top-level identity, roles in the objects \
+of the service) and the act: wake and call with the full gRPC path of a method, subscribe with \
+the full proto name of an event. The numbers stand for mania 10, mania/opiekun 11, \
+zamienmieszkanie 20, zamienmieszkanie/stazysta 21, zamienmieszkanie/agent 22, mania-x 30, \
+jan 40. The aura-policy test vectors writes this file (AURA_POLICY_UPDATE_VECTORS=1); the Rust \
+crate and the Go module of policies check against it.";
+
+// Polityki jako JSON proto.
+
+fn policy_json(id: u64, owner: u64, version: u64, rules: Vec<Value>) -> Value {
+    json!({
+        "id": id.to_string(),
+        "owner": owner.to_string(),
+        "version": version.to_string(),
+        "rules": rules,
+    })
+}
+
+fn p(rules: Vec<Value>) -> Value {
+    policy_json(1, 10, 1, rules)
+}
+
+#[derive(Clone)]
+enum N {
+    No,
+    All,
+    Some(Vec<String>),
+}
+
+fn names(list: &[&str]) -> N {
+    N::Some(list.iter().map(|name| name.to_string()).collect())
+}
+
+fn rule(effect: &str, who: Value, wake: bool, call: N, subscribe: N) -> Value {
+    let mut what = serde_json::Map::new();
+    if wake {
+        what.insert("wake".into(), json!(true));
+    }
+    match call {
+        N::No => {}
+        N::All => {
+            what.insert("callAll".into(), json!({}));
+        }
+        N::Some(list) => {
+            what.insert("callMethods".into(), json!({ "names": list }));
+        }
+    }
+    match subscribe {
+        N::No => {}
+        N::All => {
+            what.insert("subscribeAll".into(), json!({}));
+        }
+        N::Some(list) => {
+            what.insert("subscribeEvents".into(), json!({ "names": list }));
+        }
+    }
+
+    let mut rule = serde_json::Map::new();
+    rule.insert("effect".into(), json!(format!("EFFECT_{}", effect.to_uppercase())));
+    let (key, value) = who.as_object().unwrap().iter().next().unwrap();
+    rule.insert(key.clone(), value.clone());
+    rule.insert("what".into(), Value::Object(what));
+    Value::Object(rule)
+}
+
+fn ids(list: impl IntoIterator<Item = u64>) -> Value {
+    let list: Vec<String> = list.into_iter().map(|id| id.to_string()).collect();
+    json!({ "identities": { "ids": list } })
+}
+
+fn namespaces(list: impl IntoIterator<Item = u64>) -> Value {
+    let list: Vec<String> = list.into_iter().map(|id| id.to_string()).collect();
+    json!({ "namespaces": { "ids": list } })
+}
+
+fn roles(list: &[&str]) -> Value {
+    json!({ "participants": { "roles": list } })
+}
+
+fn anyone() -> Value {
+    json!({ "anyone": {} })
+}
+
+fn call_all(effect: &str, who: Value) -> Value {
+    rule(effect, who, false, N::All, N::No)
+}
+
+// Bajty protobuf dla wektorów, których nie da się zapisać jako JSON proto.
+
+fn varint(mut n: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        let byte = (n & 0x7f) as u8;
+        n >>= 7;
+        if n == 0 {
+            out.push(byte);
+            return out;
+        }
+        out.push(byte | 0x80);
+    }
+}
+
+fn tag(field: u64, wire: u64) -> Vec<u8> {
+    varint(field << 3 | wire)
+}
+
+fn ld(field: u64, bytes: &[u8]) -> Vec<u8> {
+    [tag(field, 2), varint(bytes.len() as u64), bytes.to_vec()].concat()
+}
+
+fn vi(field: u64, n: u64) -> Vec<u8> {
+    [tag(field, 0), varint(n)].concat()
+}
+
+/// Pole nieznane formatowi `v1`.
+fn unknown() -> Vec<u8> {
+    vi(15, 1)
+}
+
+/// Lista numerów w zapisie spakowanym, jak w kodowaniu kanonicznym.
+fn packed(ids: &[u64]) -> Vec<u8> {
+    ld(1, &ids.iter().flat_map(|&id| varint(id)).collect::<Vec<_>>())
+}
+
+/// Reguła „zgoda dla każdego na wszystkie wywołania” z podmiotem `who` i czynnościami `what`.
+fn wire_rule(who: &[u8], what: &[u8]) -> Vec<u8> {
+    [vi(1, 1), who.to_vec(), ld(6, what)].concat()
+}
+
+fn wire_policy(rules: &[Vec<u8>], tail: &[u8]) -> Vec<u8> {
+    let mut bytes = [vi(1, 1), vi(2, 10), vi(3, 1)].concat();
+    for rule in rules {
+        bytes.extend(ld(4, rule));
+    }
+    bytes.extend(tail);
+    bytes
+}
+
+fn anyone_all() -> Vec<u8> {
+    wire_rule(&ld(5, b""), &ld(2, b""))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn shape_cases() -> Vec<Value> {
+    let mut cases = Vec::new();
+    let mut policy = |name: &str, policy: Value, error: Option<&str>| {
+        cases.push(json!({ "name": name, "policy": policy, "error": error }));
+    };
+
+    policy("one rule for anyone", p(vec![call_all("allow", anyone())]), None);
+    policy(
+        "every subject and every scope",
+        p(vec![
+            rule("allow", ids([11, 12]), true, names(&[ASK]), N::No),
+            rule("deny", namespaces([20]), false, N::All, N::All),
+            rule("allow", roles(&["client", "co-owner2"]), false, N::No, names(&[EVENT])),
+            rule("deny", anyone(), true, N::No, N::No),
+        ]),
+        None,
+    );
+    policy(
+        "64 rules",
+        p((1..=64).map(|i| call_all("allow", ids([i]))).collect()),
+        None,
+    );
+    policy("256 identities", p(vec![call_all("allow", ids(1..=256))]), None);
+    let role32 = "a".repeat(32);
+    policy("a role of 32 characters", p(vec![call_all("allow", roles(&[&role32]))]), None);
+    let method256 = format!("/a.S/{}", "M".repeat(251));
+    policy(
+        "a method of 256 bytes",
+        p(vec![rule("allow", anyone(), false, names(&[&method256]), N::No)]),
+        None,
+    );
+    let event256 = format!("a.{}", "E".repeat(254));
+    policy(
+        "an event of 256 bytes",
+        p(vec![rule("allow", anyone(), false, N::No, names(&[&event256]))]),
+        None,
+    );
+    policy(
+        "names with underscores and digits",
+        p(vec![rule("allow", anyone(), false, names(&["/_p.v1.S_2/M_3"]), names(&["_p.v1.E9"]))]),
+        None,
+    );
+
+    policy("id zero", policy_json(0, 10, 1, vec![call_all("allow", anyone())]), Some("zero"));
+    policy("owner zero", policy_json(1, 0, 1, vec![call_all("allow", anyone())]), Some("zero"));
+    policy("version zero", policy_json(1, 10, 0, vec![call_all("allow", anyone())]), Some("zero"));
+    policy("no rules", p(vec![]), Some("rule_count"));
+    policy(
+        "65 rules",
+        p((1..=65).map(|i| call_all("allow", ids([i]))).collect()),
+        Some("rule_count"),
+    );
+    let mut unspecified = call_all("allow", anyone());
+    unspecified["effect"] = json!("EFFECT_UNSPECIFIED");
+    policy("a rule without an effect", p(vec![unspecified]), Some("effect"));
+    policy(
+        "a rule without a subject",
+        p(vec![json!({ "effect": "EFFECT_ALLOW", "what": { "callAll": {} } })]),
+        Some("no_subject"),
+    );
+    policy("no identities", p(vec![call_all("allow", ids([]))]), Some("entry_count"));
+    policy("no namespaces", p(vec![call_all("allow", namespaces([]))]), Some("entry_count"));
+    policy("no roles", p(vec![call_all("allow", roles(&[]))]), Some("entry_count"));
+    policy(
+        "no methods",
+        p(vec![rule("allow", anyone(), false, N::Some(vec![]), N::No)]),
+        Some("entry_count"),
+    );
+    policy(
+        "no events",
+        p(vec![rule("allow", anyone(), false, N::No, N::Some(vec![]))]),
+        Some("entry_count"),
+    );
+    policy("257 identities", p(vec![call_all("allow", ids(1..=257))]), Some("entry_count"));
+    policy("257 namespaces", p(vec![call_all("allow", namespaces(1..=257))]), Some("entry_count"));
+    let roles257: Vec<String> = (0..257).map(|i| format!("r{i}")).collect();
+    let roles257: Vec<&str> = roles257.iter().map(String::as_str).collect();
+    policy("257 roles", p(vec![call_all("allow", roles(&roles257))]), Some("entry_count"));
+    let methods257: Vec<String> = (0..257).map(|i| format!("/a.S/M{i}")).collect();
+    policy(
+        "257 methods",
+        p(vec![rule("allow", anyone(), false, N::Some(methods257), N::No)]),
+        Some("entry_count"),
+    );
+    let events257: Vec<String> = (0..257).map(|i| format!("a.E{i}")).collect();
+    policy(
+        "257 events",
+        p(vec![rule("allow", anyone(), false, N::No, N::Some(events257))]),
+        Some("entry_count"),
+    );
+    policy("the identity zero", p(vec![call_all("allow", ids([5, 0]))]), Some("zero_identity"));
+    policy("the namespace zero", p(vec![call_all("allow", namespaces([0]))]), Some("zero_identity"));
+    policy("an identity twice", p(vec![call_all("allow", ids([5, 5]))]), Some("duplicate"));
+    policy("a namespace twice", p(vec![call_all("allow", namespaces([5, 6, 5]))]), Some("duplicate"));
+    policy("a role twice", p(vec![call_all("allow", roles(&["client", "client"]))]), Some("duplicate"));
+    policy(
+        "a method twice",
+        p(vec![rule("allow", anyone(), false, names(&[ASK, ASK]), N::No)]),
+        Some("duplicate"),
+    );
+    policy(
+        "an event twice",
+        p(vec![rule("allow", anyone(), false, N::No, names(&[EVENT, EVENT]))]),
+        Some("duplicate"),
+    );
+    for (name, role) in [
+        ("the built-in role anyone", "anyone".to_owned()),
+        ("an empty role", String::new()),
+        ("a role of 33 characters", "a".repeat(33)),
+        ("a role with a capital", "Client".to_owned()),
+        ("a role from a digit", "1client".to_owned()),
+        ("a role from a hyphen", "-client".to_owned()),
+        ("a role ending in a hyphen", "client-".to_owned()),
+        ("a role with two hyphens", "co--owner".to_owned()),
+        ("a role with an underscore", "co_owner".to_owned()),
+        ("a role with a non-ASCII letter", "klientś".to_owned()),
+    ] {
+        policy(name, p(vec![call_all("allow", roles(&[&role]))]), Some("role"));
+    }
+    for (name, method) in [
+        ("a method without a slash", "xboards.opiekun.v1.Opiekun/Ask".to_owned()),
+        ("a bare method", "Ask".to_owned()),
+        ("a method of a service without a package", "/Opiekun/Ask".to_owned()),
+        ("a method without a name", "/xboards.opiekun.v1.Opiekun/".to_owned()),
+        ("a method with three parts", "/xboards.opiekun.v1.Opiekun/Ask/x".to_owned()),
+        ("a method of an empty package part", "/xboards..v1.Opiekun/Ask".to_owned()),
+        ("a method from a digit", "/xboards.opiekun.v1.Opiekun/1Ask".to_owned()),
+        ("a method with a hyphen", "/xboards.opiekun.v1.Opiekun/A-sk".to_owned()),
+        ("a method of 257 bytes", format!("/a.S/{}", "M".repeat(252))),
+        ("a method with a space", "/xboards.opiekun.v1.Opiekun/Ask ".to_owned()),
+        ("a method with two leading slashes", "//xboards.opiekun.v1.Opiekun/Ask".to_owned()),
+    ] {
+        policy(
+            name,
+            p(vec![rule("allow", anyone(), false, names(&[&method]), N::No)]),
+            Some("method"),
+        );
+    }
+    for (name, event) in [
+        ("an event without a package", "CaseChanged".to_owned()),
+        ("an event with an empty part", "xboards..CaseChanged".to_owned()),
+        ("an event with a slash", "/xboards.opiekun.v1.CaseChanged".to_owned()),
+        ("an event ending in a dot", "xboards.opiekun.".to_owned()),
+        ("an event of 257 bytes", format!("a.{}", "E".repeat(255))),
+    ] {
+        policy(
+            name,
+            p(vec![rule("allow", anyone(), false, N::No, names(&[&event]))]),
+            Some("event"),
+        );
+    }
+    policy(
+        "a rule without actions",
+        p(vec![json!({ "effect": "EFFECT_ALLOW", "anyone": {} })]),
+        Some("no_action"),
+    );
+    policy(
+        "a rule with empty actions",
+        p(vec![json!({ "effect": "EFFECT_ALLOW", "anyone": {}, "what": {} })]),
+        Some("no_action"),
+    );
+
+    let mut bytes = |name: &str, bytes: Vec<u8>, error: Option<&str>| {
+        cases.push(json!({ "name": name, "hex": hex(&bytes), "error": error }));
+    };
+    let all = ld(2, b"");
+
+    bytes("bytes of one rule", wire_policy(&[anyone_all()], b""), None);
+    bytes(
+        "an effect outside the format",
+        wire_policy(&[[vi(1, 3), ld(5, b""), ld(6, &all)].concat()], b""),
+        Some("effect"),
+    );
+
+    for (name, rule, tail) in [
+        ("an unknown field of the policy", anyone_all(), unknown()),
+        ("an unknown field of a rule", [anyone_all(), unknown()].concat(), vec![]),
+        (
+            "an unknown field of identities",
+            wire_rule(&ld(2, &[packed(&[5]), unknown()].concat()), &all),
+            vec![],
+        ),
+        (
+            "an unknown field of namespaces",
+            wire_rule(&ld(3, &[packed(&[5]), unknown()].concat()), &all),
+            vec![],
+        ),
+        (
+            "an unknown field of participants",
+            wire_rule(&ld(4, &[ld(1, b"client"), unknown()].concat()), &all),
+            vec![],
+        ),
+        ("an unknown field of anyone", wire_rule(&ld(5, &unknown()), &all), vec![]),
+        (
+            "an unknown field of the actions",
+            wire_rule(&ld(5, b""), &[all.clone(), unknown()].concat()),
+            vec![],
+        ),
+        ("an unknown field of all methods", wire_rule(&ld(5, b""), &ld(2, &unknown())), vec![]),
+        (
+            "an unknown field of methods",
+            wire_rule(&ld(5, b""), &ld(3, &[ld(1, b"/a.S/M"), unknown()].concat())),
+            vec![],
+        ),
+        ("an unknown field of all events", wire_rule(&ld(5, b""), &ld(4, &unknown())), vec![]),
+        (
+            "an unknown field of events",
+            wire_rule(&ld(5, b""), &ld(5, &[ld(1, b"a.E"), unknown()].concat())),
+            vec![],
+        ),
+    ] {
+        bytes(name, wire_policy(&[rule], &tail), Some("unknown_field"));
+    }
+
+    let rule = ld(4, &anyone_all());
+    for (name, encoded) in [
+        (
+            "fields out of the order of their numbers",
+            [vi(2, 10), vi(1, 1), vi(3, 1), rule.clone()].concat(),
+        ),
+        (
+            "a field twice",
+            [vi(1, 1), vi(2, 10), vi(2, 10), vi(3, 1), rule.clone()].concat(),
+        ),
+        (
+            "a number in a longer form than needed",
+            [vi(1, 1), tag(2, 0), vec![0x8a, 0x00], vi(3, 1), rule.clone()].concat(),
+        ),
+        (
+            "a default value written out",
+            wire_policy(&[wire_rule(&ld(5, b""), &[vi(1, 0), all.clone()].concat())], b""),
+        ),
+        (
+            "an effect wider than 32 bits",
+            wire_policy(&[[vi(1, 0x1_0000_0001), ld(5, b""), ld(6, &all)].concat()], b""),
+        ),
+        (
+            "two subjects of one rule",
+            wire_policy(
+                &[[vi(1, 1), ld(2, &packed(&[5])), ld(5, b""), ld(6, &all)].concat()],
+                b"",
+            ),
+        ),
+        (
+            "one subject written twice",
+            wire_policy(
+                &[[vi(1, 1), ld(2, &packed(&[5])), ld(2, &packed(&[6])), ld(6, &all)].concat()],
+                b"",
+            ),
+        ),
+        (
+            "identities not packed",
+            wire_policy(&[wire_rule(&ld(2, &[vi(1, 5), vi(1, 6)].concat()), &all)], b""),
+        ),
+    ] {
+        bytes(name, encoded, Some("non_canonical"));
+    }
+
+    let one = wire_policy(&[anyone_all()], b"");
+    bytes("cut bytes", one[..one.len() - 1].to_vec(), Some("malformed"));
+    bytes(
+        "a string that is not UTF-8",
+        wire_policy(&[wire_rule(&ld(5, b""), &ld(3, &ld(1, b"/a.S/\xff")))], b""),
+        Some("malformed"),
+    );
+    bytes(
+        "a field of the wrong wire type",
+        [tag(1, 2), varint(1), vec![0], vi(2, 1)].concat(),
+        Some("malformed"),
+    );
+
+    cases.push(json!({ "name": "65536 zero bytes are read and are no policy", "zeros": 65536, "error": "malformed" }));
+    cases.push(json!({ "name": "65537 bytes", "zeros": 65537, "error": "too_large" }));
+    cases
+}
+
+fn decide_cases() -> Vec<Value> {
+    let mut cases = Vec::new();
+    let mut case = |name: &str,
+                    policies: Vec<Value>,
+                    id: u64,
+                    owner: Option<u64>,
+                    roles: &[&str],
+                    act: Value,
+                    allow: bool| {
+        cases.push(json!({
+            "name": name,
+            "policies": policies,
+            "caller": {
+                "identity": id.to_string(),
+                "owner": owner.map(|owner| owner.to_string()),
+                "roles": roles,
+            },
+            "act": act,
+            "allow": allow,
+        }));
+    };
+    let wake = |method: &str| json!({ "wake": method });
+    let call = |method: &str| json!({ "call": method });
+    let subscribe = |event: &str| json!({ "subscribe": event });
+
+    let case_agent = p(vec![
+        rule("allow", namespaces([20]), true, N::All, N::No),
+        rule("deny", ids([21]), true, N::All, N::All),
+        rule("allow", roles(&["client"]), true, names(&[ASK]), N::No),
+    ]);
+    let one = |policy: &Value| vec![policy.clone()];
+    case("a member of an allowed namespace wakes", one(&case_agent), 22, Some(20), &[], wake(ASK), true);
+    case("the top-level identity of an allowed namespace calls", one(&case_agent), 20, None, &[], call(WATCH), true);
+    case("a denied identity cannot call though its namespace may", one(&case_agent), 21, Some(20), &[], call(ASK), false);
+    case("a denied identity cannot wake though its namespace may", one(&case_agent), 21, Some(20), &[], wake(ASK), false);
+    case("a namespace does not match an identity with a similar name", one(&case_agent), 30, None, &[], call(ASK), false);
+    case("a client wakes the agent of its case", one(&case_agent), 40, None, &["client"], wake(ASK), true);
+    case("a client calls only the actions of its rule", one(&case_agent), 40, None, &["client"], call(WATCH), false);
+    case("a role that no rule names does not match", one(&case_agent), 40, None, &["owner"], call(ASK), false);
+    case("an identity without roles is no participant", one(&case_agent), 40, None, &[], call(ASK), false);
+    case("a client cannot subscribe without a rule", one(&case_agent), 40, None, &["client"], subscribe(EVENT), false);
+    case("a namespace allowed to call cannot subscribe", one(&case_agent), 22, Some(20), &[], subscribe(EVENT), false);
+    case("no policies deny everything", vec![], 22, Some(20), &[], call(ASK), false);
+
+    let wake_only = p(vec![rule("allow", anyone(), true, N::No, N::No)]);
+    case("wake alone does not allow a call", one(&wake_only), 40, None, &[], call(ASK), false);
+    case("waking needs the right to call", one(&wake_only), 40, None, &[], wake(ASK), false);
+    let call_only = p(vec![call_all("allow", anyone())]);
+    case("calling does not allow waking", one(&call_only), 40, None, &[], wake(ASK), false);
+    case("calling allows a call", one(&call_only), 40, None, &[], call(ASK), true);
+    case(
+        "waking with both rights in two rules",
+        vec![p(vec![rule("allow", anyone(), true, N::No, N::No), rule("allow", ids([40]), false, names(&[ASK]), N::No)])],
+        40, None, &[], wake(ASK), true,
+    );
+    let deny_ask = p(vec![
+        rule("allow", anyone(), true, N::All, N::No),
+        rule("deny", anyone(), false, names(&[ASK]), N::No),
+    ]);
+    case("a denied call denies waking for it", one(&deny_ask), 40, None, &[], wake(ASK), false);
+    case("a denied call leaves other calls", one(&deny_ask), 40, None, &[], wake(WATCH), true);
+    case(
+        "a deny in another policy wins",
+        vec![call_only.clone(), policy_json(2, 20, 1, vec![rule("deny", ids([40]), false, names(&[ASK]), N::No)])],
+        40, None, &[], call(ASK), false,
+    );
+    case(
+        "an allow in another policy adds",
+        vec![p(vec![call_all("allow", ids([41]))]), policy_json(2, 20, 1, vec![rule("allow", ids([40]), false, names(&[ASK]), N::No)])],
+        40, None, &[], call(ASK), true,
+    );
+    let ns = p(vec![call_all("allow", namespaces([10]))]);
+    case("a namespace matches its top-level identity", one(&ns), 10, None, &[], call(ASK), true);
+    case("a namespace matches an identity it owns", one(&ns), 11, Some(10), &[], call(ASK), true);
+    case("a namespace does not match another namespace", one(&ns), 21, Some(20), &[], call(ASK), false);
+    case("a namespace does not match a top-level identity it does not own", one(&ns), 20, None, &[], call(ASK), false);
+    let member_ns = p(vec![call_all("allow", namespaces([11]))]);
+    case("a namespace of an identity that is not top-level matches not that identity", one(&member_ns), 11, Some(10), &[], call(ASK), false);
+    case("a namespace of an identity that is not top-level matches not its siblings", one(&member_ns), 12, Some(10), &[], call(ASK), false);
+    let identity = p(vec![call_all("allow", ids([11]))]);
+    case("an identity rule matches the identity", one(&identity), 11, Some(10), &[], call(ASK), true);
+    case("an identity rule does not match its owner", one(&identity), 10, None, &[], call(ASK), false);
+    case("an identity rule does not match a sibling", one(&identity), 12, Some(10), &[], call(ASK), false);
+    let named_event = p(vec![rule("allow", anyone(), false, N::No, names(&[EVENT]))]);
+    case("subscribing to a named event", one(&named_event), 40, None, &[], subscribe(EVENT), true);
+    case("subscribing to another event", one(&named_event), 40, None, &[], subscribe(&format!("{EVENT}2")), false);
+    case("subscribing to all events", vec![p(vec![rule("allow", anyone(), false, N::No, N::All)])], 40, None, &[], subscribe(EVENT), true);
+    case(
+        "a call is not a subscription to a name alike",
+        vec![p(vec![rule("allow", anyone(), false, N::No, names(&["xboards.opiekun.v1.Ask"]))])],
+        40, None, &[], call(ASK), false,
+    );
+    case(
+        "a method is compared byte by byte",
+        vec![p(vec![rule("allow", anyone(), false, names(&[ASK]), N::No)])],
+        40, None, &[], call(&ASK.to_lowercase()), false,
+    );
+    case(
+        "a deny for anyone wins over an allow for an identity",
+        vec![p(vec![call_all("allow", ids([40])), call_all("deny", anyone())])],
+        40, None, &[], call(ASK), false,
+    );
+    case(
+        "a deny for a role wins",
+        vec![p(vec![call_all("allow", anyone()), call_all("deny", roles(&["blocked"]))])],
+        40, None, &["client", "blocked"], call(ASK), false,
+    );
+    cases
+}
+
+/// Wartość z kluczami w porządku bajtów, niezależnie od cech `serde_json` w grafie budowania.
+fn sorted(value: Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            Value::Object(entries.into_iter().map(|(k, v)| (k, sorted(v))).collect())
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(sorted).collect()),
+        other => other,
+    }
+}
+
+/// Plik wektorów: opis, potem wektory kształtu i decyzji, każdy w jednej linii.
+fn written() -> String {
+    let lines = |cases: Vec<Value>| {
+        cases
+            .into_iter()
+            .map(|case| format!("    {}", serde_json::to_string(&sorted(case)).unwrap()))
+            .collect::<Vec<_>>()
+            .join(",\n")
+    };
+    format!(
+        "{{\n  \"description\": {},\n  \"shape\": [\n{}\n  ],\n  \"decide\": [\n{}\n  ]\n}}\n",
+        serde_json::to_string(DESCRIPTION).unwrap(),
+        lines(shape_cases()),
+        lines(decide_cases()),
+    )
+}
+
+#[test]
+fn the_vectors_file_is_what_the_cases_write() {
+    let want = written();
+    if std::env::var_os("AURA_POLICY_UPDATE_VECTORS").is_some() {
+        std::fs::write(VECTORS, &want).unwrap();
+    }
+    let got = std::fs::read_to_string(VECTORS).unwrap();
+    assert!(got == want, "run AURA_POLICY_UPDATE_VECTORS=1 cargo test -p aura-policy --test vectors");
+}
 
 #[test]
 fn every_shape_vector_decodes_to_its_error() {
@@ -12,7 +595,7 @@ fn every_shape_vector_decodes_to_its_error() {
     assert!(vectors.shape.iter().any(|v| v.error.is_some()));
 
     for vector in &vectors.shape {
-        let got = Policy::decode(&bytes_of(vector)).err().map(|error| error.code());
+        let got = Policy::decode(&vector.bytes()).err().map(|error| error.code());
         assert_eq!(got, vector.error.as_deref(), "{}", vector.name);
     }
 }
@@ -24,14 +607,13 @@ fn every_decide_vector_has_its_decision() {
     assert!(vectors.decide.iter().any(|v| !v.allow));
 
     for vector in &vectors.decide {
-        let policies: Vec<Policy> = vector.policies.iter().map(policy_of).collect();
-        let caller = caller_of(&vector.caller);
-        let act: Act<'_> = (&vector.act).into();
-        let want = if vector.allow {
+        let want = vector.want();
+        let got = decide(&vector.policies(), &vector.facts().caller(), want.act());
+        let expected = if vector.allow {
             Decision::Allow
         } else {
             Decision::Deny
         };
-        assert_eq!(decide(&policies, &caller, act), want, "{}", vector.name);
+        assert_eq!(got, expected, "{}", vector.name);
     }
 }
