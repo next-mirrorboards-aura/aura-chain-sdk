@@ -1,0 +1,19 @@
+[package]
+name = "aura-policy-cedar-diff"
+description = "Testy różnicowe silnika polityk aura-policy z Cedarem jako wyrocznią (FW-257); poza grafem produktu, nic od tej kratki nie zależy."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+aura-policy = { workspace = true }
+buffa = { workspace = true }
+cedar-policy = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

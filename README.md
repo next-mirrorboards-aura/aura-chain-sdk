@@ -3,7 +3,7 @@
 Reguły aura chaina w jednym miejscu, dla Go i Rust, z jednym zestawem wektorów (FW-71). Usługi
 i moduły importują te reguły i czytają wektory stąd; nie kopiują ich.
 
-SDK ma tylko nasze pakiety `aura.*.v1`: katalog i mirrorlink, oraz klasy najmów (bez proto). Węzeł (`aura-node`,
+SDK ma tylko nasze pakiety `aura.*.v1`: katalog, mirrorlink i politykę akcji, oraz klasy najmów (bez proto). Węzeł (`aura-node`,
 fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
 
 ## Układ
@@ -14,6 +14,9 @@ fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
 - `aura/`: kod Go z proto (gocosmos, `buf.gen.yaml`) i kod obok niego: codec, błędy, reguły.
 - `aura-chain-sdk/`: crate Rust z typami proto aura chaina i klientami connectrpc, generowanymi
   z grafu buf (`build.rs`, FW-225), z tymi samymi stałymi i z klientem węzła (`chain`).
+- `aura-policy/`: crate Rust silnika polityki akcji, jedna kratka dla bramy i strażnika (FW-256).
+- `aura-policy-cedar-diff/`: testy różnicowe silnika z Cedarem jako wyrocznią (FW-257); poza
+  grafem produktu.
 - `testdata/`: wektory, czytane przez testy obu języków.
 - `generate` i `tool/`: deepcopy typów API komórek; `tool/` to osobny moduł Go poza `go.work`
   z `controller-gen` jako dyrektywą `tool`, w tej samej wersji co w `tool/` operatora aury.
@@ -118,6 +121,33 @@ jednej klasy: CPU, pamięć, jeden wolumen tymczasowy klasy domyślnej, a w klas
 z jednym atrybutem `vendor/nvidia/model/<model>`, bez pamięci i interfejsu karty. `ResourcesOf` daje
 odwrotnie zasoby, które opisują klasę.
 
+## Polityka akcji
+
+Polityka akcji (`aura.policy.v1.ActionPolicy`, FW-249…FW-262) mówi, kto wchodzi do usługi, która
+ją wskazuje. Reguła ma skutek (zgoda albo zakaz), dokładnie jeden rodzaj podmiotu (tożsamości,
+przestrzenie, uczestnicy w rolach albo każdy) i czynności (`wake`, `call` wszystkich albo
+wybranych akcji, `subscribe` wszystkich albo wybranych zdarzeń). Reguły nie mają warunków.
+
+- `Policy::decode` czyta bajty w granicach z komentarzy proto: najwyżej 64 KiB, 1–64 reguły,
+  1–256 wpisów w liście bez zera i bez powtórzeń, nazwy metod (`/pakiet.Usługa/Metoda`)
+  i zdarzeń (`pakiet.Zdarzenie`) do 256 bajtów, role w składni etykiety bez `anyone`, co
+  najmniej jedna czynność; pole nieznane formatowi `v1` czyni politykę nieczytelną. Kod błędu
+  (`PolicyError::code`) jest wspólny z wektorami.
+- `decide`: zakaz zawsze wygrywa, bez pasującej zgody odmowa, bez polityk odmowa; kolejność reguł
+  i podział na polityki nie mają znaczenia. Obudzenie wymaga zgody na `wake` i na wołaną akcję
+  naraz (FW-248). Przestrzeń dzwoniącego to jego właściciel albo, dla tożsamości najwyższego
+  poziomu, on sam; dopasowanie idzie tylko po numerach (FW-258).
+- `explain` daje pasujące reguły każdej czynności (dla `x policy explain`); dzwoniącemu odmowa
+  ich nie zdradza.
+- `Pinned` przyjmuje u bramy i strażnika tylko wyższą wersję polityki tego samego właściciela;
+  ta sama wersja z inną treścią to błąd (FW-256).
+
+Wektory kształtu i decyzji są w `testdata/policy/vectors.json`. Testy kratki: wektory,
+wyczerpujący mały świat porównany z oceną wzorcową, własności na losowych politykach, losowe
+i zmutowane bajty dla dekodera. `aura-policy-cedar-diff` przekłada politykę jeden do jednego na
+zasady Cedara bez warunków i porównuje decyzje na wektorach i losowych politykach; jego test
+grafu sprawdza, że od `cedar-policy` zależą tylko jego testy.
+
 ## Komórki
 
 `aura/cell/v1alpha1` (tylko Go) to API komórek najmów: zasób `Cell` w grupie
@@ -157,5 +187,5 @@ Z korzenia workspace'u:
 
 ```
 go test github.com/next-mirrorboards-aura/aura-chain-sdk/...
-cargo test -p aura-chain-sdk
+cargo test -p aura-chain-sdk -p aura-policy -p aura-policy-cedar-diff
 ```

@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+// Polityka akcji (FW-249…FW-262): kto wchodzi do usługi, która ją wskazuje. Reguły nie mają
+// warunków, zakaz zawsze wygrywa, bez pasującej zgody wynik to odmowa. Pakiet `v1` to numer
+// formatu polityki (FW-251). Brama i strażnik czytają ją jedną kratką Rust `aura-policy`
+// (FW-256), która odrzuca każdą politykę spoza granic opisanych przy polach: taka polityka
+// oznacza odmowę.
+package aura.policy.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/policy/v1;policyv1";
+
+// Polityka akcji jednej przestrzeni. Zakodowana ma najwyżej 65536 bajtów; dłuższej dekoder nie
+// czyta. Pola nieznane formatowi `v1` czynią politykę nieczytelną.
+message ActionPolicy {
+  // Numer tożsamości najwyższego poziomu, do której należy polityka; nie zero.
+  uint64 owner = 1;
+  // Wersja polityki: rośnie ściśle przy każdym zapisie i nigdy się nie cofa (FW-256); nie zero.
+  uint64 version = 2;
+  // Reguły, od 1 do 64. Kolejność nie ma znaczenia (FW-252).
+  repeated Rule rules = 3;
+}
+
+// Reguła: skutek, podmiot i czynności (FW-250). Pasuje, gdy pasują naraz podmiot i czynność.
+message Rule {
+  // Skutek reguły; `EFFECT_UNSPECIFIED` czyni politykę nieczytelną.
+  Effect effect = 1;
+  // Podmiot: dokładnie jeden rodzaj; reguła bez podmiotu czyni politykę nieczytelną.
+  oneof who {
+    // Tożsamości wskazane numerami.
+    Identities identities = 2;
+    // Przestrzenie tożsamości wskazane numerami tożsamości najwyższego poziomu.
+    Namespaces namespaces = 3;
+    // Uczestnicy obiektów usługi w danych rolach.
+    Participants participants = 4;
+    // Każdy dzwoniący, którego wpuściło sprawdzenie podpisu i delegacji.
+    Anyone anyone = 5;
+  }
+  // Czynności reguły; co najmniej jedna.
+  What what = 6;
+}
+
+// Skutek reguły.
+enum Effect {
+  // Brak skutku: polityka z nim jest nieczytelna.
+  EFFECT_UNSPECIFIED = 0;
+  // Zgoda.
+  EFFECT_ALLOW = 1;
+  // Zakaz; wygrywa z każdą zgodą (FW-252).
+  EFFECT_DENY = 2;
+}
+
+// Tożsamości wskazane stałymi numerami (nigdy nazwami).
+message Identities {
+  // Numery tożsamości, od 1 do 256, bez zera i bez powtórzeń.
+  repeated uint64 ids = 1;
+}
+
+// Przestrzenie tożsamości. Przestrzeń to tożsamość najwyższego poziomu i każda tożsamość, której
+// właścicielem jest ta tożsamość (FW-258). Dopasowanie idzie tylko po numerze, nigdy po nazwie.
+message Namespaces {
+  // Numery tożsamości najwyższego poziomu, od 1 do 256, bez zera i bez powtórzeń.
+  repeated uint64 ids = 1;
+}
+
+// Uczestnicy obiektów usługi, która wskazuje politykę, w danych rolach (FW-104). Pasuje
+// dzwoniący, który ma którąś z ról w którymkolwiek obiekcie tej usługi.
+message Participants {
+  // Role, od 1 do 256, bez powtórzeń. Rola ma od 1 do 32 znaków a-z, 0-9 i '-', zaczyna się
+  // literą, nie kończy się '-' i nie ma "--" (FW-277). Rola wbudowana `anyone` tu nie występuje:
+  // każdego dzwoniącego wskazuje podmiot `Anyone`.
+  repeated string roles = 1;
+}
+
+// Każdy dzwoniący, którego wpuściło sprawdzenie podpisu i delegacji.
+message Anyone {}
+
+// Czynności reguły (FW-250). Reguła bez żadnej czynności czyni politykę nieczytelną.
+message What {
+  // Budzenie usługi. Obudzenie wymaga zgody na `wake` i na wołaną akcję naraz (FW-248).
+  bool wake = 1;
+  // Wywołanie akcji; brak pola znaczy, że reguła nie dotyczy wywołań.
+  oneof call {
+    // Wszystkie akcje usługi.
+    All call_all = 2;
+    // Wybrane akcje.
+    Methods call_methods = 3;
+  }
+  // Subskrypcja zdarzeń; brak pola znaczy, że reguła nie dotyczy subskrypcji.
+  oneof subscribe {
+    // Wszystkie zdarzenia usługi.
+    All subscribe_all = 4;
+    // Wybrane zdarzenia.
+    Events subscribe_events = 5;
+  }
+}
+
+// Wszystkie akcje albo wszystkie zdarzenia usługi.
+message All {}
+
+// Wybrane akcje usługi.
+message Methods {
+  // Pełne nazwy metod w postaci ścieżki gRPC `/pakiet.Usługa/Metoda` (FW-277), porównywane bajt
+  // po bajcie, od 1 do 256, bez powtórzeń; każda ma od 1 do 256 bajtów.
+  repeated string names = 1;
+}
+
+// Wybrane zdarzenia usługi.
+message Events {
+  // Pełne nazwy zdarzeń z proto (`pakiet.Zdarzenie`, FW-277), porównywane bajt po bajcie, od 1
+  // do 256, bez powtórzeń; każda ma od 1 do 256 bajtów.
+  repeated string names = 1;
+}

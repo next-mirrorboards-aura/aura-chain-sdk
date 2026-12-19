@@ -1,0 +1,21 @@
+[package]
+name = "aura-policy"
+description = "Silnik polityki akcji (FW-249…FW-262): dekoder aura.policy.v1 z granicami kształtu i ocena bez warunków, jedna kratka dla bramy i strażnika."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+buffa = { workspace = true, features = ["json"] }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[build-dependencies]
+korea-build = { workspace = true }
+
+[lints]
+workspace = true
