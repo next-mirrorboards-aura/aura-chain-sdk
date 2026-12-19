@@ -3,7 +3,7 @@
 Reguły aura chaina w jednym miejscu, dla Go i Rust, z jednym zestawem wektorów (FW-71). Usługi
 i moduły importują te reguły i czytają wektory stąd; nie kopiują ich.
 
-SDK ma tylko nasze pakiety `aura.*.v1`: katalog i mirrorlink. Węzeł (`aura-node`,
+SDK ma tylko nasze pakiety `aura.*.v1`: katalog i mirrorlink, oraz klasy najmów (bez proto). Węzeł (`aura-node`,
 fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
 
 ## Układ
@@ -87,6 +87,23 @@ których strażnik sprawdza dowody wpisów tożsamości (`mirrorboards-chain-sdk
 - Gaz transakcji `aura-mirrorlink` jest w `aura/mirrorlink/v1/gas.go`: zapas symulacji 1,5,
   domyślny limit jednej transakcji 4 mln, domyślny odstęp updatera 5 s i budżet aktualizacji
   1 mld gazu na godzinę; wartości sprawdza test gazu w `aura-node`.
+
+## Klasy
+
+Klasa najmu to granica zasobów jednej komórki (FW-240…FW-243). Lista jest zamknięta: rozmiary
+z AF-Q202, dysk i klasy GPU z AF-Q217, w jednej tabeli w każdym języku (`aura/class/table.go`,
+`class.rs`).
+
+- Rodziny CPU `s`, `c`, `g`, `m`: nazwa `<rodzina>-<vCPU>vcpu-<pamięć>`, pamięć 1, 2, 4 i 8 GiB
+  na vCPU, CPU współdzielony tylko w `s`; dysk tymczasowy 2 GiB na vCPU, najmniej 1 GiB.
+- Klasy GPU: nazwa `gpu-<model>x<karty>-<pamięć kart>`, rodzina `gpu-<model>`; modele `l4`
+  i `h100`, 1, 2, 4 albo 8 kart, a vCPU, pamięć i dysk na kartę zależą od modelu.
+- Jednostki w nazwach są binarne: `256mb` to 256 MiB, `4gb` to 4 GiB.
+
+`Parse` (Rust `class::parse`) zwraca klasę o nazwie z listy, a każdą inną nazwę odrzuca.
+`Smallest` to klasa, w której budzi się komórka rodziny, a `Within` mówi, czy klasa mieści się
+w granicy: ta sama rodzina, nie więcej zasobów. Wektory `testdata/class/vectors.json` zapisuje
+Go (`go test ./aura/class -update`).
 
 ## Generowanie
 

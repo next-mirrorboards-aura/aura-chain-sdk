@@ -1,0 +1,95 @@
+use aura_chain_sdk::class::{self, Class, Gpu, UnknownClass};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+#[derive(Deserialize)]
+struct Vectors {
+    classes: Vec<VectorClass>,
+    smallest: BTreeMap<String, String>,
+    refused: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct VectorClass {
+    name: String,
+    family: String,
+    milli_cpu: u64,
+    memory: u64,
+    ephemeral: u64,
+    dedicated_cpu: bool,
+    gpu: Option<VectorGpu>,
+}
+
+#[derive(Deserialize)]
+struct VectorGpu {
+    model: String,
+    cards: u64,
+    card_memory: u64,
+}
+
+fn vectors() -> Vectors {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../testdata/class/vectors.json"
+    );
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn the_classes_are_the_vectors_in_order() {
+    let want: Vec<Class> = vectors()
+        .classes
+        .into_iter()
+        .map(|c| Class {
+            name: c.name,
+            family: c.family,
+            milli_cpu: c.milli_cpu,
+            memory: c.memory,
+            ephemeral: c.ephemeral,
+            dedicated_cpu: c.dedicated_cpu,
+            gpu: c.gpu.map(|g| Gpu {
+                model: g.model,
+                cards: g.cards,
+                card_memory: g.card_memory,
+            }),
+        })
+        .collect();
+
+    assert_eq!(class::all(), want.as_slice());
+    for c in &want {
+        assert_eq!(class::parse(&c.name), Ok(c));
+    }
+}
+
+#[test]
+fn names_outside_the_list_are_refused() {
+    let refused = vectors().refused;
+    assert!(!refused.is_empty());
+
+    for name in refused {
+        assert_eq!(class::parse(&name), Err(UnknownClass(name.clone())));
+    }
+}
+
+#[test]
+fn each_family_wakes_in_its_smallest_class_and_grows_within_it() {
+    let smallest = vectors().smallest;
+    assert_eq!(smallest.len(), 6);
+
+    for (family, name) in &smallest {
+        assert_eq!(class::smallest(family).map(|c| &c.name), Some(name));
+    }
+    assert_eq!(class::smallest("x"), None);
+
+    for c in class::all() {
+        for other in class::all() {
+            assert_eq!(
+                class::within(other, c),
+                other.family == c.family && other.milli_cpu <= c.milli_cpu,
+                "{} within {}",
+                other.name,
+                c.name
+            );
+        }
+    }
+}

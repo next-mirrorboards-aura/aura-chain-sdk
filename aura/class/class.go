@@ -1,0 +1,171 @@
+// Package class to klasy najmów (FW-240…FW-243): zamknięta lista klas standardu z nazwą, rodziną
+// i zasobami. Te same klasy ma moduł class kratki Rust, a obie implementacje czytają wektory
+// z testdata/class/vectors.json.
+package class
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+)
+
+// ErrUnknownClass to nazwa spoza listy klas.
+var ErrUnknownClass = errors.New("unknown class")
+
+// Class to klasa najmu: granica zasobów jednej komórki (FW-242).
+type Class struct {
+	// Name to nazwa klasy, np. c-2vcpu-4gb albo gpu-h100x1-80gb.
+	Name string `json:"name"`
+	// Family to rodzina: s, c, g, m albo gpu-<model>. Komórka rośnie tylko w obrębie rodziny.
+	Family string `json:"family"`
+	// MilliCPU to vCPU w tysięcznych.
+	MilliCPU int64 `json:"milli_cpu"`
+	// Memory to pamięć w bajtach.
+	Memory int64 `json:"memory"`
+	// Ephemeral to dysk tymczasowy w bajtach (FW-241).
+	Ephemeral int64 `json:"ephemeral"`
+	// DedicatedCPU mówi, czy CPU jest dedykowany (fałsz tylko w rodzinie s).
+	DedicatedCPU bool `json:"dedicated_cpu"`
+	// GPU to karty klasy GPU, nil w klasie CPU.
+	GPU *GPU `json:"gpu,omitempty"`
+}
+
+// GPU to karty klasy GPU.
+type GPU struct {
+	// Model to model kart, np. h100.
+	Model string `json:"model"`
+	// Cards to liczba kart.
+	Cards int64 `json:"cards"`
+	// CardMemory to pamięć jednej karty w bajtach.
+	CardMemory int64 `json:"card_memory"`
+}
+
+type cpuFamily struct {
+	Family       string
+	MemoryPerCPU int64
+	DedicatedCPU bool
+	MilliCPU     []int64
+}
+
+type gpuModel struct {
+	Model            string
+	CardMemory       int64
+	MilliCPUPerCard  int64
+	MemoryPerCard    int64
+	EphemeralPerCard int64
+}
+
+// all to wszystkie klasy w kolejności: rodziny CPU, potem modele GPU, w rodzinie rosnąco.
+var all = build()
+
+var byName = func() map[string]Class {
+	m := make(map[string]Class, len(all))
+	for _, c := range all {
+		if _, dup := m[c.Name]; dup {
+			panic("two classes named " + c.Name)
+		}
+		m[c.Name] = c
+	}
+
+	return m
+}()
+
+func build() []Class {
+	var classes []Class
+
+	for _, f := range families {
+		for _, milli := range f.MilliCPU {
+			memory := milli * f.MemoryPerCPU / 1000
+			classes = append(classes, Class{
+				Name:         fmt.Sprintf("%s-%svcpu-%s", f.Family, cpus(milli), size(memory)),
+				Family:       f.Family,
+				MilliCPU:     milli,
+				Memory:       memory,
+				Ephemeral:    max(milli*ephemeralPerCPU/1000, minEphemeral),
+				DedicatedCPU: f.DedicatedCPU,
+			})
+		}
+	}
+
+	for _, g := range gpuModels {
+		for _, cards := range gpuCards {
+			classes = append(classes, Class{
+				Name:         fmt.Sprintf("gpu-%sx%d-%s", g.Model, cards, size(cards*g.CardMemory)),
+				Family:       "gpu-" + g.Model,
+				MilliCPU:     cards * g.MilliCPUPerCard,
+				Memory:       cards * g.MemoryPerCard,
+				Ephemeral:    cards * g.EphemeralPerCard,
+				DedicatedCPU: true,
+				GPU:          &GPU{Model: g.Model, Cards: cards, CardMemory: g.CardMemory},
+			})
+		}
+	}
+
+	return classes
+}
+
+// cpus to vCPU w nazwie: 0.25, 0.5, 1, 16.
+func cpus(milli int64) string {
+	return strconv.FormatFloat(float64(milli)/1000, 'f', -1, 64)
+}
+
+// size to pamięć w nazwie: pełne GiB jako <n>gb, mniej niż GiB jako <n>mb (FW-240, jednostki
+// binarne).
+func size(bytes int64) string {
+	if bytes >= gib && bytes%gib == 0 {
+		return strconv.FormatInt(bytes/gib, 10) + "gb"
+	}
+
+	if bytes%mib != 0 {
+		panic(fmt.Sprintf("a class size of %d bytes is not whole MiB", bytes))
+	}
+
+	return strconv.FormatInt(bytes/mib, 10) + "mb"
+}
+
+// All zwraca wszystkie klasy: rodziny CPU s, c, g, m, potem modele GPU, w rodzinie rosnąco.
+func All() []Class {
+	out := make([]Class, len(all))
+	for i, c := range all {
+		out[i] = c.clone()
+	}
+
+	return out
+}
+
+// Parse zwraca klasę o tej nazwie albo ErrUnknownClass.
+func Parse(name string) (Class, error) {
+	c, ok := byName[name]
+	if !ok {
+		return Class{}, fmt.Errorf("%w: %q", ErrUnknownClass, name)
+	}
+
+	return c.clone(), nil
+}
+
+// Smallest zwraca najmniejszą klasę rodziny, w której budzi się komórka (FW-242), i fałsz dla
+// nieznanej rodziny.
+func Smallest(family string) (Class, bool) {
+	for _, c := range all {
+		if c.Family == family {
+			return c.clone(), true
+		}
+	}
+
+	return Class{}, false
+}
+
+// Within mówi, czy komórka w klasie c mieści się w granicy bound: ta sama rodzina i nie więcej
+// zasobów (FW-242).
+func Within(c, bound Class) bool {
+	return c.Family == bound.Family && c.MilliCPU <= bound.MilliCPU && c.Memory <= bound.Memory
+}
+
+func (c Class) clone() Class {
+	if c.GPU != nil {
+		g := *c.GPU
+		c.GPU = &g
+	}
+
+	return c
+}
