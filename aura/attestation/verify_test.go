@@ -2,6 +2,7 @@ package attestation
 
 import (
 	"bytes"
+	"crypto/sha512"
 	"encoding/base64"
 	"errors"
 	"testing"
@@ -19,7 +20,7 @@ func nonceOf(b byte) [64]byte {
 }
 
 // devQuote is the quote aura-cell gives on the localnet (AURA_CELL_DEV) for report_data; for a
-// nonce that is NonceData(nonce).
+// nonce that is NonceData(lease, nonce).
 func devQuote(reportData [64]byte) *leasev1.AttestationQuoteResponse {
 	return &leasev1.AttestationQuoteResponse{
 		Report:      base64.StdEncoding.EncodeToString(append([]byte("DEV\x00"), reportData[:]...)),
@@ -27,11 +28,47 @@ func devQuote(reportData [64]byte) *leasev1.AttestationQuoteResponse {
 	}
 }
 
-// A dev quote for the nonce sent is taken on the localnet chain.
+// must takes the report data of a lease and a nonce the test knows good.
+func must(t *testing.T) func([64]byte, error) [64]byte {
+	return func(data [64]byte, err error) [64]byte {
+		t.Helper()
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return data
+	}
+}
+
+// A dev quote for the lease asked about and the nonce sent is taken on the localnet chain.
 func TestADevQuoteIsTakenOnTheLocalnet(t *testing.T) {
-	nonce := nonceOf(1)
-	if err := Verify(devQuote(NonceData(nonce)), LocalnetChainID, nonce); err != nil {
+	lease, nonce := testLease(t), nonceOf(1)
+	if err := Verify(devQuote(must(t)(NonceData(lease, nonce))), LocalnetChainID, lease, nonce); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The report of the cell of one lease is no proof for another: a tenant that passes the request
+// on to the cell of another lease gets a report the verifier refuses. A lease that is not one of
+// the chain is refused before any quote.
+func TestAReportOfTheCellOfAnotherLeaseIsRefused(t *testing.T) {
+	lease, nonce := testLease(t), nonceOf(1)
+	other := lease
+	other.DSeq++
+	quote := devQuote(must(t)(NonceData(other, nonce)))
+
+	if err := Verify(quote, LocalnetChainID, lease, nonce); !errors.Is(err, ErrNonce) {
+		t.Errorf("the report of another lease: %v", err)
+	}
+	if err := Verify(quote, LocalnetChainID, other, nonce); err != nil {
+		t.Errorf("the report of its own lease: %v", err)
+	}
+
+	off := lease
+	off.BSeq = 1
+	if err := Verify(devQuote(must(t)(NonceData(lease, nonce))), LocalnetChainID, off, nonce); !errors.Is(err, ErrLease) {
+		t.Errorf("a lease off the chain: %v", err)
 	}
 }
 
@@ -40,9 +77,10 @@ func TestADevQuoteIsTakenOnTheLocalnet(t *testing.T) {
 // carries (also the MOCK report of the upstream mock, which posed as SNP or TDX), and a platform
 // no one knows as unknown.
 func TestEveryOtherQuoteIsRefused(t *testing.T) {
-	nonce := nonceOf(1)
-	good := NonceData(nonce)
+	lease, nonce := testLease(t), nonceOf(1)
+	good := must(t)(NonceData(lease, nonce))
 	spki := bytes.Repeat([]byte{7}, 120)
+	bareTag := sha512.Sum512(append([]byte(NonceTag), nonce[:]...))
 
 	mock := make([]byte, 144)
 	copy(mock, "MOCK")
@@ -71,13 +109,15 @@ func TestEveryOtherQuoteIsRefused(t *testing.T) {
 	}{
 		{"another chain", devQuote(good), "aura-1", ErrDevOffLocalnet},
 		{"no chain", devQuote(good), "", ErrDevOffLocalnet},
-		{"another nonce", devQuote(NonceData(nonceOf(2))), LocalnetChainID, ErrNonce},
+		{"another nonce", devQuote(must(t)(NonceData(lease, nonceOf(2)))), LocalnetChainID, ErrNonce},
 		// The nonce without its tag, as the Go sidecar gave it (protocol 4).
 		{"the bare nonce", devQuote(nonce), LocalnetChainID, ErrNonce},
-		{"the TLS data of the nonce", devQuote(TLSData(spki, nonce)), LocalnetChainID, ErrNonce},
+		// The report data without a lease, as aura-cell gave it before the lease (protocol 5).
+		{"no lease", devQuote(bareTag), LocalnetChainID, ErrNonce},
+		{"the TLS data of the nonce", devQuote(must(t)(TLSData(lease, spki, nonce))), LocalnetChainID, ErrNonce},
 		// H1 (FW-279): a caller passes the binding of its key to the nonce as its own nonce; the
 		// report carries it under the nonce tag and is not the binding.
-		{"a binding passed as a nonce", devQuote(NonceData(TLSData(spki, nonce))), LocalnetChainID, ErrNonce},
+		{"a binding passed as a nonce", devQuote(must(t)(NonceData(lease, must(t)(TLSData(lease, spki, nonce))))), LocalnetChainID, ErrNonce},
 		{"a certificate chain", withChain, LocalnetChainID, ErrMalformed},
 		{"an aux blob", withAux, LocalnetChainID, ErrMalformed},
 		{"a GPU report", withGPU, LocalnetChainID, ErrMalformed},
@@ -94,7 +134,7 @@ func TestEveryOtherQuoteIsRefused(t *testing.T) {
 		{"no platform", &leasev1.AttestationQuoteResponse{Report: devQuote(good).Report}, LocalnetChainID, ErrUnknownPlatform},
 		{"DEV", &leasev1.AttestationQuoteResponse{TeePlatform: "DEV", Report: devQuote(good).Report}, LocalnetChainID, ErrUnknownPlatform},
 	} {
-		if err := Verify(c.quote, c.chainID, nonce); !errors.Is(err, c.want) {
+		if err := Verify(c.quote, c.chainID, lease, nonce); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, err, c.want)
 		}
 	}
