@@ -1,5 +1,7 @@
 //! Cedar nie jest częścią produktu (FW-257): w grafie zależności workspace'u od `cedar-policy`
 //! zależy tylko ta kratka, i to tylko w testach, a od tej kratki nie zależy nic.
+//!
+//! Pełny resolve potrzebuje każdego crate'a z `Cargo.lock`; heavy pobiera je krokiem `cargo-lock`.
 
 use std::process::Command;
 
@@ -13,6 +15,7 @@ fn only_the_tests_of_this_crate_depend_on_cedar() {
     let output = Command::new(env!("CARGO"))
         .args([
             "metadata",
+            "--locked",
             "--offline",
             "--format-version",
             "1",
