@@ -28,13 +28,13 @@ pub const ANYONE_ROLE: &str = "anyone";
 /// zagnieżdżone grupy w polach nieznanych, a te dekoder odrzuca, zanim w nie zejdzie; wyższa
 /// granica niczego by więc nie zmieniła, a niższa odrzuca poprawne polityki.
 const RECURSION_LIMIT: u32 = 3;
-/// Pamięć elementów list, jaką może zająć dekodowanie. Najwięcej zajmują listy najkrótszych
-/// wpisów: 64 KiB numerów jednobajtowych albo ról jednoznakowych to ok. 0,5 MiB, więc każda
-/// polityka w granicach rozmiaru, której listy da się przeczytać, się mieści; przekraczają ją
-/// tylko listy dużych elementów, np. ok. 9400 pustych reguł (po 112 bajtów w pamięci, 2 na
-/// wejściu), które i tak nie przejdą granic kształtu (najwyżej 64 reguły). Pól nieznanych
-/// dekoder nie przechowuje wcale.
-const ELEMENT_MEMORY_LIMIT: usize = 1 << 20;
+/// Pamięć elementów list, jaką może zająć dekodowanie. Element zajmuje na wejściu co najmniej
+/// 2 bajty (tag i długość), a w pamięci najwyżej 112 (`Rule`; rola, metoda i zdarzenie po 24),
+/// więc 65536 bajtów to najwyżej 32768 elementów × 112 B ≈ 3,5 MiB. Granica 4 MiB leży nad tym:
+/// żadne wejście w granicy rozmiaru jej nie przekracza, `memory` nie zachodzi, a dekoder Go
+/// (który go nie zna) daje na każdym wejściu ten sam kod (FW-71). Zostaje jako zabezpieczenie,
+/// gdyby zmieniły się typy. Pól nieznanych dekoder nie przechowuje wcale.
+const ELEMENT_MEMORY_LIMIT: usize = 4 << 20;
 
 /// Polityka akcji z kształtem w granicach formatu `v1`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,7 +100,8 @@ pub enum PolicyError {
     /// Zakodowana polityka ma więcej niż [`MAX_POLICY_BYTES`] bajtów.
     #[error("the policy is larger than {MAX_POLICY_BYTES} bytes")]
     TooLarge,
-    /// Listy polityki zajęłyby więcej pamięci niż listy każdej polityki w granicach.
+    /// Listy polityki zajęłyby więcej pamięci niż listy każdego wejścia w granicy rozmiaru: nie
+    /// zachodzi, dopóki typy elementów nie urosną (zabezpieczenie, `ELEMENT_MEMORY_LIMIT`).
     #[error("the lists of the policy take more memory than those of any policy within the bounds")]
     Memory,
     /// Bajty nie są wiadomością `ActionPolicy`.

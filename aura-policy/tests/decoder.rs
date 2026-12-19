@@ -214,14 +214,18 @@ fn quick(bytes: &[u8]) -> Result<Policy, PolicyError> {
     result
 }
 
+/// `memory` nie zachodzi w granicy rozmiaru: najwięcej pamięci na bajt wejścia biorą puste
+/// reguły, a 32 765 z nich w 64 KiB dostaje kod kształtu jak w Go, szybko.
 #[test]
-fn many_empty_rules_within_the_size_take_too_much_memory_and_little_time() {
-    // 32 766 pustych reguł mieści się w 64 KiB, ale zajęłoby wielokrotność ich bajtów w pamięci.
+fn the_most_empty_rules_within_the_size_take_no_more_memory_than_allowed_and_little_time() {
     let mut bytes = vec![0x08, 0x01, 0x10, 0x01, 0x18, 0x01];
     while bytes.len() + 2 <= MAX_POLICY_BYTES {
         bytes.extend([0x22, 0x00]);
     }
-    assert_eq!(quick(&bytes), Err(PolicyError::Memory));
+    assert_eq!(quick(&bytes), Err(PolicyError::RuleCount));
+    // Bez nagłówka pustych reguł mieści się jedna więcej.
+    let rules = [0x22, 0x00].repeat(MAX_POLICY_BYTES / 2);
+    assert_eq!(quick(&rules), Err(PolicyError::Zero("id")));
     assert!(quick(&largest_roles_policy()).is_ok());
 }
 

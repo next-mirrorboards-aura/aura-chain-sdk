@@ -981,6 +981,13 @@ fn limit_cases() -> Vec<Value> {
         exactly_the_largest(),
         None,
     );
+    // Najwięcej elementów w 65536 bajtach: same puste reguły. Pamięć ich dekodowania mieści się
+    // w granicy dekodera Rust, więc oba dekodery dają kod kształtu.
+    cases.push(json!({
+        "name": "the most empty rules in 65536 bytes",
+        "hex": hex(&[0x22, 0x00].repeat(MAX_POLICY_BYTES / 2)),
+        "error": "zero",
+    }));
     cases
 }
 

@@ -25,7 +25,8 @@ const (
 )
 
 // The codes of PolicyError, the same as those of aura-policy and of the vectors
-// (testdata/policy/vectors.json). Go has no "memory": only the decoder of Rust knows it.
+// (testdata/policy/vectors.json). Go has no "memory": the decoder of Rust keeps it as a guard that
+// no input within MaxPolicyBytes reaches.
 const (
 	CodeTooLarge     = "too_large"
 	CodeMalformed    = "malformed"
