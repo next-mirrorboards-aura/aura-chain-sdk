@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/websocket"
@@ -370,6 +372,43 @@ func (err ClientResponseError) Error() string {
 
 func (err ClientResponseError) ClientError() string {
 	return fmt.Sprintf("Remote Server returned %d\n%s", err.Status, err.Message)
+}
+
+// errorMessageLimit is the most of a provider's error answer the client keeps as its message.
+const errorMessageLimit = 4 << 10
+
+// responseError is the error of a provider's answer status with body. Its message goes to the
+// user's terminal (provider-services prints it), and the provider writes it: the client keeps
+// errorMessageLimit bytes of it, without control characters but new lines and tabs, without
+// bidi controls and without bytes that are not UTF-8, so that an answer cannot drive the terminal
+// (escape sequences, carriage returns) nor show text other than it holds.
+func responseError(status int, body []byte) ClientResponseError {
+	truncated := len(body) > errorMessageLimit
+	if truncated {
+		body = body[:errorMessageLimit]
+	}
+
+	// A byte that is not UTF-8 decodes as utf8.RuneError, which the message keeps.
+	var message strings.Builder
+	for len(body) > 0 {
+		r, size := utf8.DecodeRune(body)
+		body = body[size:]
+
+		switch {
+		case r == '\n' || r == '\t':
+			message.WriteRune(r)
+		case unicode.IsControl(r), unicode.Is(unicode.Bidi_Control, r):
+			message.WriteRune(utf8.RuneError)
+		default:
+			message.WriteRune(r)
+		}
+	}
+
+	if truncated {
+		message.WriteString("\n[the rest of the provider's answer is cut]")
+	}
+
+	return ClientResponseError{Status: status, Message: message.String()}
 }
 
 func (c *client) Status(ctx context.Context) (*ProviderStatus, error) {
@@ -857,10 +896,7 @@ func createClientResponseErrorIfNotOK(resp *http.Response, responseBuf *bytes.Bu
 		return nil
 	}
 
-	return ClientResponseError{
-		Status:  resp.StatusCode,
-		Message: responseBuf.String(),
-	}
+	return responseError(resp.StatusCode, responseBuf.Bytes())
 }
 
 // MakeURI

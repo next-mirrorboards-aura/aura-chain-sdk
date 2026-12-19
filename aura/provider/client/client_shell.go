@@ -81,14 +81,11 @@ func (c *client) LeaseShell(
 	conn, response, err := rCl.DialContext(subctx, endpoint.String(), hdr)
 	if err != nil {
 		if errors.Is(err, websocket.ErrBadHandshake) {
-			buf := &bytes.Buffer{}
-			_, _ = io.Copy(buf, response.Body)
+			// gorilla/websocket keeps 1024 bytes of the body of a refused handshake.
+			body, _ := io.ReadAll(response.Body)
 
 			subcancel()
-			return ClientResponseError{
-				Status:  response.StatusCode,
-				Message: buf.String(),
-			}
+			return responseError(response.StatusCode, body)
 		}
 		subcancel()
 		return err
