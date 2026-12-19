@@ -9,9 +9,6 @@ import (
 const (
 	DeploymentPathPrefix = "/deployment/{dseq}"
 	LeasePathPrefix      = "/lease/{dseq}/{gseq}/{oseq}"
-	HostnamePrefix       = "/hostname"
-	EndpointPrefix       = "/endpoint"
-	MigratePathPrefix    = "/migrate"
 )
 
 func VersionPath() string {

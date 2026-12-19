@@ -109,22 +109,6 @@ type LeaseEvent struct {
 	Object              LeaseEventObject `json:"object" yaml:"object"`
 }
 
-// MigrateRequestBody represents a request to migrate hostnames to a new deployment,
-// including the list of hostnames and destination deployment/group sequence numbers.
-type MigrateRequestBody struct {
-	HostnamesToMigrate []string `json:"hostnames_to_migrate"`
-	DestinationDSeq    uint64   `json:"destination_dseq"`
-	DestinationGSeq    uint32   `json:"destination_gseq"`
-}
-
-// EndpointMigrateRequestBody represents a request to migrate endpoints to a new deployment,
-// including the list of endpoints and destination deployment/group sequence numbers.
-type EndpointMigrateRequestBody struct {
-	EndpointsToMigrate []string `json:"endpoints_to_migrate"`
-	DestinationDSeq    uint64   `json:"destination_dseq"`
-	DestinationGSeq    uint32   `json:"destination_gseq"`
-}
-
 // LeaseShellResponse represents the response from a lease shell operation,
 // including the exit code and any message.
 type LeaseShellResponse struct {

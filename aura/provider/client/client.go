@@ -81,8 +81,6 @@ type Client interface {
 		stderr io.Writer,
 		tty bool,
 		tsq <-chan remotecommand.TerminalSize) error
-	MigrateHostnames(ctx context.Context, hostnames []string, dseq uint64, gseq uint32) error
-	MigrateEndpoints(ctx context.Context, endpoints []string, dseq uint64, gseq uint32) error
 	AttestationQuote(ctx context.Context, id mtypes.LeaseID, nonce [64]byte) (*leasev1.AttestationQuoteResponse, error)
 }
 
@@ -560,96 +558,6 @@ func (c *client) GetManifest(ctx context.Context, lid mtypes.LeaseID) (manifest.
 	}
 
 	return mani, nil
-}
-
-func (c *client) MigrateEndpoints(ctx context.Context, endpoints []string, dseq uint64, gseq uint32) error {
-	uri, err := MakeURI(c.host, "endpoint/migrate")
-	if err != nil {
-		return err
-	}
-
-	body := EndpointMigrateRequestBody{
-		EndpointsToMigrate: endpoints,
-		DestinationDSeq:    dseq,
-		DestinationGSeq:    gseq,
-	}
-
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, uri, bytes.NewReader(buf))
-	if err != nil {
-		return err
-	}
-
-	req.Header.Set("Content-Type", contentTypeJSON)
-	if err = c.setAuth(req.Header); err != nil {
-		return err
-	}
-
-	rCl := c.NewReqClient(ctx)
-	resp, err := rCl.Do(req)
-	if err != nil {
-		return err
-	}
-	responseBuf := &bytes.Buffer{}
-	_, err = io.Copy(responseBuf, resp.Body)
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if err != nil {
-		return err
-	}
-
-	return createClientResponseErrorIfNotOK(resp, responseBuf)
-}
-
-func (c *client) MigrateHostnames(ctx context.Context, hostnames []string, dseq uint64, gseq uint32) error {
-	uri, err := MakeURI(c.host, "hostname/migrate")
-	if err != nil {
-		return err
-	}
-
-	body := MigrateRequestBody{
-		HostnamesToMigrate: hostnames,
-		DestinationDSeq:    dseq,
-		DestinationGSeq:    gseq,
-	}
-
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, uri, bytes.NewReader(buf))
-	if err != nil {
-		return err
-	}
-
-	req.Header.Set("Content-Type", contentTypeJSON)
-	if err = c.setAuth(req.Header); err != nil {
-		return err
-	}
-
-	rCl := c.NewReqClient(ctx)
-	resp, err := rCl.Do(req)
-	if err != nil {
-		return err
-	}
-	responseBuf := &bytes.Buffer{}
-	_, err = io.Copy(responseBuf, resp.Body)
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if err != nil {
-		return err
-	}
-
-	return createClientResponseErrorIfNotOK(resp, responseBuf)
 }
 
 // attestationQuoteLimit is the most of a quote the client reads: an SNP or TDX report with its
