@@ -108,6 +108,11 @@ zasobów, a zasoby spoza klas nie są żadną klasą.
 w granicy: ta sama rodzina, nie więcej zasobów. Wektory `testdata/class/vectors.json` zapisuje
 Go (`go test ./aura/class -update`).
 
+`aura/class/akash` (tylko Go) przekłada jednostkę zasobów grupy Akash na klasę. Provider licytuje
+grupę i stawia jej usługę tylko wtedy, gdy każda jednostka to jedna replika o zasobach dokładnie
+jednej klasy: CPU, pamięć, jeden wolumen tymczasowy klasy domyślnej, a w klasie GPU karty
+z jednym atrybutem `vendor/nvidia/model/<model>`, bez pamięci i interfejsu karty.
+
 ## Generowanie
 
 Kod Go z proto, z korzenia workspace'u:
