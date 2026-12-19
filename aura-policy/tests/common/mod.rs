@@ -387,10 +387,19 @@ impl Vectors {
 }
 
 impl ShapeVector {
-    /// Bajty polityki wektora: z JSON proto, z hex albo same zera.
+    /// Bajty polityki wektora: z hex, przy JSON proto równe jego kodowaniu, albo same zera.
     pub fn bytes(&self) -> Vec<u8> {
         match (&self.policy, &self.hex, self.zeros) {
-            (Some(policy), None, None) => policy.encode_to_vec(),
+            (Some(policy), Some(hex), None) => {
+                let bytes = decode_hex(hex);
+                assert_eq!(
+                    policy.encode_to_vec(),
+                    bytes,
+                    "{}: canonical bytes",
+                    self.name
+                );
+                bytes
+            }
             (None, Some(hex), None) => decode_hex(hex),
             (None, None, Some(zeros)) => vec![0; zeros],
             _ => panic!("{}: a shape vector has exactly one form", self.name),

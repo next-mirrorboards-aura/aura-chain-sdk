@@ -44,7 +44,8 @@ pub enum CallerError {
 
 impl Caller {
     /// Dzwoniący `identity` z rolami `roles` w obiektach usługi, która wskazuje oceniane
-    /// polityki.
+    /// polityki. Wbudowanej roli kitu `anyone` się tu nie podaje: każdego dzwoniącego obejmuje
+    /// podmiot `Anyone`, a rola `anyone` w zbiorze to [`CallerError::Role`].
     pub fn new(identity: Identity, roles: BTreeSet<String>) -> Result<Self, CallerError> {
         match identity {
             Identity::TopLevel(0) | Identity::Member { id: 0, .. } => {

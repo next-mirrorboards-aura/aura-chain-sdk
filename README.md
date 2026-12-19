@@ -151,11 +151,17 @@ wybranych akcji, `subscribe` wszystkich albo wybranych zdarzeń). Reguły nie ma
   działa wtedy u strażnika. Oba wymagania opisuje dokumentacja kratki.
 
 Wektory kształtu i decyzji są w `testdata/policy/vectors.json`; plik piszą przypadki testu
-`vectors` (`AURA_POLICY_UPDATE_VECTORS=1 cargo test --offline -p aura-policy --test vectors`),
-a test pilnuje, że plik się z nimi zgadza. Testy kratki: wektory; mały świat, w którym każda
-reguła i każda para reguł z węższego zbioru daje decyzję oceny wzorcowej; własności na losowych
-politykach; losowe i zmutowane bajty dla dekodera, który przyjmuje tylko kodowanie kanoniczne
-i mieści się w czasie. `aura-policy-cedar-diff` przekłada reguły testu jeden do jednego na
+`vectors`, a test pilnuje, że plik się z nimi zgadza. Polityka w JSON proto ma przy sobie swoje
+bajty kanoniczne, zapisane w teście ręcznie, więc koder każdej implementacji musi dać dokładnie
+je. Zapis pliku:
+
+```
+AURA_POLICY_UPDATE_VECTORS=1 cargo test --offline -p aura-policy --test vectors the_vectors_file
+```
+
+Testy kratki: wektory; mały świat, w którym każda reguła i każda para reguł z węższego zbioru
+daje decyzję oceny wzorcowej; własności na losowych politykach; losowe i zmutowane bajty dla
+dekodera, który przyjmuje tylko kodowanie kanoniczne i mieści się w czasie. `aura-policy-cedar-diff` przekłada reguły testu jeden do jednego na
 zasady Cedara bez warunków i porównuje decyzje na wektorach i losowych politykach; przestrzeń
 dzwoniącego i rozbicie obudzenia liczy z faktów testu, nie z silnika. Jego test grafu sprawdza,
 że od `cedar-policy` zależą tylko jego testy.

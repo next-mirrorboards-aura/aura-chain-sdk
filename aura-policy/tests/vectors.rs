@@ -1,5 +1,5 @@
 //! Wektory silnika w `testdata/policy/vectors.json`: plik piszą przypadki z tego testu
-//! (`AURA_POLICY_UPDATE_VECTORS=1 cargo test -p aura-policy --test vectors`), a testy tu i w Go
+//! (`AURA_POLICY_UPDATE_VECTORS=1 cargo test -p aura-policy --test vectors the_vectors_file`), a testy tu i w Go
 //! sprawdzają na nim kształt polityk z bajtów i decyzje.
 
 mod common;
@@ -13,9 +13,10 @@ const WATCH: &str = "/xboards.opiekun.v1.Opiekun/Watch";
 const EVENT: &str = "xboards.opiekun.v1.CaseChanged";
 
 const DESCRIPTION: &str = "The action policy engine aura.policy.v1 (FW-249...FW-262, FW-277). \
-shape: a policy as proto JSON (policy), as bytes (hex) or as that many zero bytes (zeros), and \
-the code of its shape error or null; every policy given as proto JSON is canonical, and bytes \
-are read only when they are the canonical encoding of what they decode to. decide: the policies \
+shape: a policy as proto JSON (policy) with its canonical bytes (hex), as bytes alone (hex) or \
+as that many zero bytes (zeros), and the code of its shape error or null; the bytes of a policy \
+in proto JSON are written by hand, so every encoder must give exactly them, and bytes are read \
+only when they are the canonical encoding of what they decode to. decide: the policies \
 of a service as proto JSON, the caller (owner null for a top-level identity, roles in the objects \
 of the service) and the act: wake and call with the full gRPC path of a method, subscribe with \
 the full proto name of an event. The numbers stand for mania 10, mania/opiekun 11, \
@@ -164,6 +165,89 @@ fn anyone_all() -> Vec<u8> {
     wire_rule(&ld(5, b""), &ld(2, b""))
 }
 
+/// Kanoniczne bajty polityki z JSON proto, zapisane tu ręcznie, niezależnie od kodera buffa: pola
+/// w kolejności numerów, bez wartości domyślnych, listy liczb spakowane.
+fn encode_policy(policy: &Value) -> Vec<u8> {
+    let number = |key: &str| {
+        policy
+            .get(key)
+            .map_or(0, |n| n.as_str().unwrap().parse::<u64>().unwrap())
+    };
+    let mut out = Vec::new();
+    for (field, key) in [(1, "id"), (2, "owner"), (3, "version")] {
+        if number(key) != 0 {
+            out.extend(vi(field, number(key)));
+        }
+    }
+    for rule in policy["rules"].as_array().unwrap() {
+        out.extend(ld(4, &encode_rule(rule)));
+    }
+    out
+}
+
+fn encode_rule(rule: &Value) -> Vec<u8> {
+    let strings = |list: &Value| -> Vec<u8> {
+        list.as_array()
+            .map(|list| {
+                list.iter()
+                    .flat_map(|name| ld(1, name.as_str().unwrap().as_bytes()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let numbers = |list: &Value| -> Vec<u8> {
+        let ids: Vec<u8> = list
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .flat_map(|id| varint(id.as_str().unwrap().parse().unwrap()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if ids.is_empty() { ids } else { ld(1, &ids) }
+    };
+
+    let mut out = Vec::new();
+    match rule["effect"].as_str().unwrap() {
+        "EFFECT_UNSPECIFIED" => {}
+        "EFFECT_ALLOW" => out.extend(vi(1, 1)),
+        "EFFECT_DENY" => out.extend(vi(1, 2)),
+        effect => panic!("{effect}"),
+    }
+    if let Some(list) = rule.get("identities") {
+        out.extend(ld(2, &numbers(&list["ids"])));
+    }
+    if let Some(list) = rule.get("namespaces") {
+        out.extend(ld(3, &numbers(&list["ids"])));
+    }
+    if let Some(list) = rule.get("participants") {
+        out.extend(ld(4, &strings(&list["roles"])));
+    }
+    if rule.get("anyone").is_some() {
+        out.extend(ld(5, b""));
+    }
+    if let Some(what) = rule.get("what") {
+        let mut inner = Vec::new();
+        if what.get("wake") == Some(&Value::Bool(true)) {
+            inner.extend(vi(1, 1));
+        }
+        if what.get("callAll").is_some() {
+            inner.extend(ld(2, b""));
+        }
+        if let Some(methods) = what.get("callMethods") {
+            inner.extend(ld(3, &strings(&methods["names"])));
+        }
+        if what.get("subscribeAll").is_some() {
+            inner.extend(ld(4, b""));
+        }
+        if let Some(events) = what.get("subscribeEvents") {
+            inner.extend(ld(5, &strings(&events["names"])));
+        }
+        out.extend(ld(6, &inner));
+    }
+    out
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -171,7 +255,8 @@ fn hex(bytes: &[u8]) -> String {
 fn shape_cases() -> Vec<Value> {
     let mut cases = Vec::new();
     let mut policy = |name: &str, policy: Value, error: Option<&str>| {
-        cases.push(json!({ "name": name, "policy": policy, "error": error }));
+        let hex = hex(&encode_policy(&policy));
+        cases.push(json!({ "name": name, "policy": policy, "hex": hex, "error": error }));
     };
 
     policy(
@@ -648,11 +733,68 @@ fn shape_cases() -> Vec<Value> {
         wire_policy(&[wire_rule(&ld(5, b""), &ld(3, &ld(1, b"/a.S/\xff")))], b""),
         Some("malformed"),
     );
+    // Pole znane z innym typem zapisu jest dla protobuf-go polem nieznanym.
     bytes(
         "a field of the wrong wire type",
         [tag(1, 2), varint(1), vec![0], vi(2, 1)].concat(),
-        Some("malformed"),
+        Some("unknown_field"),
     );
+    bytes(
+        "a group under the number of the rules",
+        wire_policy(&[], &[tag(4, 3), tag(4, 4)].concat()),
+        Some("unknown_field"),
+    );
+    bytes(
+        "a group in an unknown field",
+        wire_policy(&[anyone_all()], &[tag(15, 3), tag(15, 4)].concat()),
+        Some("unknown_field"),
+    );
+    let depth = 10_001;
+    bytes(
+        "groups in an unknown field nested deeper than the protobuf-go limit",
+        wire_policy(
+            &[anyone_all()],
+            &[tag(15, 3).repeat(depth), tag(15, 4).repeat(depth)].concat(),
+        ),
+        Some("unknown_field"),
+    );
+
+    // Liczby w dłuższym zapisie niż trzeba: numer pola, długość i wpis listy spakowanej.
+    let rule = anyone_all();
+    for (name, encoded) in [
+        (
+            "the number of a field in a longer form than needed",
+            [
+                vec![0x88, 0x00],
+                varint(1),
+                vi(2, 10),
+                vi(3, 1),
+                ld(4, &rule),
+            ]
+            .concat(),
+        ),
+        (
+            "a length in a longer form than needed",
+            [
+                vi(1, 1),
+                vi(2, 10),
+                vi(3, 1),
+                tag(4, 2),
+                vec![rule.len() as u8 | 0x80, 0x00],
+                rule.clone(),
+            ]
+            .concat(),
+        ),
+        (
+            "an identity in a longer form than needed",
+            wire_policy(
+                &[wire_rule(&ld(2, &ld(1, &[0x85, 0x00])), &ld(2, b""))],
+                b"",
+            ),
+        ),
+    ] {
+        bytes(name, encoded, Some("non_canonical"));
+    }
 
     cases.push(json!({ "name": "65536 zero bytes are read and are no policy", "zeros": 65536, "error": "malformed" }));
     cases.push(json!({ "name": "65537 bytes", "zeros": 65537, "error": "too_large" }));
@@ -1113,7 +1255,7 @@ fn the_vectors_file_is_what_the_cases_write() {
     let got = std::fs::read_to_string(VECTORS).unwrap();
     assert!(
         got == want,
-        "run AURA_POLICY_UPDATE_VECTORS=1 cargo test -p aura-policy --test vectors"
+        "run AURA_POLICY_UPDATE_VECTORS=1 cargo test -p aura-policy --test vectors the_vectors_file"
     );
 }
 

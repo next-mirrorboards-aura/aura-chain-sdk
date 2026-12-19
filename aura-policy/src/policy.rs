@@ -28,9 +28,11 @@ pub const ANYONE_ROLE: &str = "anyone";
 /// zagnieżdżone grupy w polach nieznanych, a te dekoder odrzuca, zanim w nie zejdzie; wyższa
 /// granica niczego by więc nie zmieniła, a niższa odrzuca poprawne polityki.
 const RECURSION_LIMIT: u32 = 3;
-/// Pamięć elementów list, jaką może zająć dekodowanie. Polityka w granicach kształtu zajmuje
-/// najwyżej ok. 0,8 MiB (64 KiB samych nazw jednobajtowych i 64 reguły); więcej zajmuje tylko
-/// polityka, która i tak nie przejdzie granic. Pól nieznanych dekoder nie przechowuje wcale.
+/// Pamięć elementów list, jaką może zająć dekodowanie. Najwięcej zajmują listy najkrótszych
+/// wpisów: 64 KiB numerów jednobajtowych albo ról jednoznakowych to ok. 0,5 MiB, więc każda
+/// polityka w granicach rozmiaru, której listy da się przeczytać, się mieści; przekraczają ją
+/// tylko listy dużych elementów, np. dziesiątki tysięcy pustych reguł, które i tak nie przejdą
+/// granic kształtu. Pól nieznanych dekoder nie przechowuje wcale.
 const ELEMENT_MEMORY_LIMIT: usize = 1 << 20;
 
 /// Polityka akcji z kształtem w granicach formatu `v1`.
@@ -114,8 +116,8 @@ pub enum PolicyError {
     #[error("the {0} of the policy is zero")]
     Zero(&'static str),
     /// Polityka nie ma reguł albo ma ich więcej niż [`MAX_RULES`].
-    #[error("the policy has {0} rules, not 1 to {MAX_RULES}")]
-    RuleCount(usize),
+    #[error("the policy does not have 1 to {MAX_RULES} rules")]
+    RuleCount,
     /// Reguła nie ma skutku albo ma skutek spoza formatu.
     #[error("rule {0} has no effect of aura.policy.v1")]
     Effect(usize),
@@ -123,8 +125,8 @@ pub enum PolicyError {
     #[error("rule {0} has no subject")]
     NoSubject(usize),
     /// Lista reguły jest pusta albo ma więcej niż [`MAX_ENTRIES`] wpisów.
-    #[error("a list of rule {0} has {1} entries, not 1 to {MAX_ENTRIES}")]
-    EntryCount(usize, usize),
+    #[error("a list of rule {0} does not have 1 to {MAX_ENTRIES} entries")]
+    EntryCount(usize),
     /// Lista tożsamości albo przestrzeni ma numer zero.
     #[error("rule {0} names the identity zero")]
     ZeroIdentity(usize),
@@ -155,10 +157,10 @@ impl PolicyError {
             Self::UnknownField => "unknown_field",
             Self::NonCanonical => "non_canonical",
             Self::Zero(_) => "zero",
-            Self::RuleCount(_) => "rule_count",
+            Self::RuleCount => "rule_count",
             Self::Effect(_) => "effect",
             Self::NoSubject(_) => "no_subject",
-            Self::EntryCount(..) => "entry_count",
+            Self::EntryCount(_) => "entry_count",
             Self::ZeroIdentity(_) => "zero_identity",
             Self::Duplicate(_) => "duplicate",
             Self::Role(_) => "role",
@@ -182,7 +184,11 @@ impl Policy {
             .with_unknown_field_limit(0)
             .decode_from_slice::<pb::ActionPolicy>(bytes)
             .map_err(|error| match error {
-                DecodeError::UnknownFieldLimitExceeded => PolicyError::UnknownField,
+                // Pole znane z innym typem zapisu protobuf-go czyta jako pole nieznane; tak samo
+                // tutaj, żeby kod błędu był wspólny z Go.
+                DecodeError::UnknownFieldLimitExceeded | DecodeError::WireTypeMismatch { .. } => {
+                    PolicyError::UnknownField
+                }
                 DecodeError::ElementMemoryLimitExceeded => PolicyError::Memory,
                 error => PolicyError::Malformed(error),
             })?;
@@ -207,7 +213,7 @@ impl Policy {
             return Err(PolicyError::Zero("version"));
         }
         if message.rules.is_empty() || message.rules.len() > MAX_RULES {
-            return Err(PolicyError::RuleCount(message.rules.len()));
+            return Err(PolicyError::RuleCount);
         }
 
         let rules = message
@@ -390,7 +396,7 @@ fn names(
 
 fn entries(index: usize, count: usize) -> Result<(), PolicyError> {
     if count == 0 || count > MAX_ENTRIES {
-        return Err(PolicyError::EntryCount(index, count));
+        return Err(PolicyError::EntryCount(index));
     }
     Ok(())
 }
