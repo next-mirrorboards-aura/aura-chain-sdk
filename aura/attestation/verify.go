@@ -42,7 +42,10 @@ var (
 )
 
 // Verify takes quote as proof for nonce, the 64 random bytes the caller sent with its request,
-// on the chain chainID of the caller's client configuration, or says why not.
+// on the chain chainID, or says why not. chainID is the chain the caller's node reports (its
+// NodeInfo.Network), checked to be the chain the caller expects: never a chain id from the
+// caller's configuration alone, which a client left configured for the localnet would carry to
+// another chain, where a dev quote proves nothing.
 func Verify(quote *leasev1.AttestationQuoteResponse, chainID string, nonce [64]byte) error {
 	if quote == nil {
 		return fmt.Errorf("%w: no quote", ErrMalformed)

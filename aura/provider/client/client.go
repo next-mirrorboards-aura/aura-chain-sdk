@@ -617,11 +617,22 @@ func (c *client) MigrateHostnames(ctx context.Context, hostnames []string, dseq 
 // certificate chain and the reports of its GPUs are tens of KiB.
 const attestationQuoteLimit = 4 << 20
 
+// attestationQuoteTimeout bounds the quote of a caller that gave no deadline: the provider called
+// could otherwise hold it without end. A quote comes from a sidecar next to the lease in well
+// under a second.
+var attestationQuoteTimeout = 30 * time.Second
+
 // AttestationQuote asks the provider, through its REST gateway, for an attestation quote of the
 // lease id for nonce, the 64 random bytes of the caller: the provider passes the nonce to the
 // attestation sidecar of the lease and gives back its quote unchanged. The quote proves nothing
 // until aura/attestation takes it.
 func (c *client) AttestationQuote(ctx context.Context, id mtypes.LeaseID, nonce [64]byte) (*leasev1.AttestationQuoteResponse, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, attestationQuoteTimeout)
+		defer cancel()
+	}
+
 	uri, err := MakeURI(c.host, AttestationQuotePath(id))
 	if err != nil {
 		return nil, err

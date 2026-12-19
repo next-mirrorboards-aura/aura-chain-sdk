@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	mtypes "pkg.akt.dev/go/node/market/v1"
 )
@@ -153,5 +154,46 @@ func TestAttestationQuoteGoesOnlyToTheProviderItCalls(t *testing.T) {
 		if !c.ok && (err == nil || reached.Load() != 0) {
 			t.Errorf("%s: err = %v, reached %d, want a failed handshake and no request", c.name, err, reached.Load())
 		}
+	}
+}
+
+// A caller with no deadline does not wait without end for a provider that holds the quote.
+func TestAttestationQuoteDoesNotWaitWithoutEnd(t *testing.T) {
+	provider := account(1)
+	own := selfIssued(t, provider.String(), 7)
+	chain := onChain{provider.String() + "/7": own.Leaf}
+	lease := mtypes.LeaseID{Owner: account(3).String(), DSeq: 12, GSeq: 2, OSeq: 3, Provider: provider.String()}
+
+	held := make(chan struct{})
+	server, _ := quoteServer(t, own, func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-held:
+		}
+	})
+	defer close(held)
+
+	timeout := attestationQuoteTimeout
+	attestationQuoteTimeout = 200 * time.Millisecond
+	defer func() { attestationQuoteTimeout = timeout }()
+
+	client, err := NewClient(context.Background(), provider, WithProviderURL(server.URL), WithCertQuerier(chain), WithAuthToken("token of the tenant"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := client.AttestationQuote(context.Background(), lease, quoteNonce())
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("a held quote: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the client waits without end for a held quote")
 	}
 }
