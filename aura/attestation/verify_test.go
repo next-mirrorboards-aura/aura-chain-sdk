@@ -17,7 +17,7 @@ func nonceOf(b byte) [64]byte {
 	return nonce
 }
 
-// devQuote is the quote the dev sidecar gives for report_data.
+// devQuote is the quote aura-cell gives on the localnet (AURA_CELL_DEV) for report_data.
 func devQuote(reportData [64]byte) *leasev1.AttestationQuoteResponse {
 	return &leasev1.AttestationQuoteResponse{
 		Report:      base64.StdEncoding.EncodeToString(append([]byte("DEV\x00"), reportData[:]...)),
@@ -78,8 +78,9 @@ func TestEveryOtherQuoteIsRefused(t *testing.T) {
 		{"no quote", nil, LocalnetChainID, ErrMalformed},
 		{"SNP", &leasev1.AttestationQuoteResponse{TeePlatform: "snp", Report: base64.StdEncoding.EncodeToString(mock)}, LocalnetChainID, ErrUnsupported},
 		{"TDX", &leasev1.AttestationQuoteResponse{TeePlatform: "tdx", Report: base64.StdEncoding.EncodeToString(mock)}, "aura-1", ErrUnsupported},
-		{"SNP GPU", &leasev1.AttestationQuoteResponse{TeePlatform: "snp-gpu"}, LocalnetChainID, ErrUnsupported},
-		{"TDX GPU", &leasev1.AttestationQuoteResponse{TeePlatform: "tdx-gpu"}, LocalnetChainID, ErrUnsupported},
+		// Confidential cells with GPUs are refused (FW-271): their platforms are no platforms.
+		{"SNP GPU", &leasev1.AttestationQuoteResponse{TeePlatform: "snp-gpu"}, LocalnetChainID, ErrUnknownPlatform},
+		{"TDX GPU", &leasev1.AttestationQuoteResponse{TeePlatform: "tdx-gpu"}, LocalnetChainID, ErrUnknownPlatform},
 		{"no platform", &leasev1.AttestationQuoteResponse{Report: devQuote(nonce).Report}, LocalnetChainID, ErrUnknownPlatform},
 		{"DEV", &leasev1.AttestationQuoteResponse{TeePlatform: "DEV", Report: devQuote(nonce).Report}, LocalnetChainID, ErrUnknownPlatform},
 	} {

@@ -54,7 +54,7 @@ func Verify(quote *leasev1.AttestationQuoteResponse, chainID string, nonce [64]b
 	switch quote.TeePlatform {
 	case PlatformDev:
 		return verifyDev(quote, chainID, nonce)
-	case "snp", "tdx", "snp-gpu", "tdx-gpu":
+	case "snp", "tdx":
 		return fmt.Errorf("%w: %s", ErrUnsupported, quote.TeePlatform)
 	default:
 		return fmt.Errorf("%w: %q", ErrUnknownPlatform, quote.TeePlatform)

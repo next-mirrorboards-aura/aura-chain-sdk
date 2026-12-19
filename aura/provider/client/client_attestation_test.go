@@ -43,7 +43,7 @@ func quoteNonce() [64]byte {
 }
 
 // The client asks the lease's quote with a POST of the nonce, with its token, and takes the
-// quote of the sidecar as the provider gives it; an answer that is not 200 is an error.
+// quote of aura-cell as the provider gives it; an answer that is not 200 is an error.
 func TestAttestationQuoteAsksTheLeasesQuoteForTheNonce(t *testing.T) {
 	provider := account(1)
 	own := selfIssued(t, provider.String(), 7)
@@ -65,7 +65,7 @@ func TestAttestationQuoteAsksTheLeasesQuoteForTheNonce(t *testing.T) {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"report":"UkVQT1JU","cert_chain":"Q0hBSU4=","tee_platform":"snp-gpu","auxblob":"","gpu_reports":[{"device_index":2,"report":"R1BV"}],"tls_bound":true}`))
+		_, _ = w.Write([]byte(`{"report":"UkVQT1JU","cert_chain":"Q0hBSU4=","tee_platform":"snp","auxblob":"QVVY","tls_bound":true}`))
 	})
 
 	client, err := NewClient(context.Background(), provider, WithProviderURL(server.URL), WithCertQuerier(chain), WithAuthToken("token of the tenant"))
@@ -78,8 +78,8 @@ func TestAttestationQuoteAsksTheLeasesQuoteForTheNonce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if quote.Report != "UkVQT1JU" || quote.CertChain != "Q0hBSU4=" || quote.TeePlatform != "snp-gpu" || !quote.TlsBound ||
-		len(quote.GpuReports) != 1 || quote.GpuReports[0].DeviceIndex != 2 || quote.GpuReports[0].Report != "R1BV" {
+	if quote.Report != "UkVQT1JU" || quote.CertChain != "Q0hBSU4=" || quote.TeePlatform != "snp" || quote.Auxblob != "QVVY" || !quote.TlsBound ||
+		len(quote.GpuReports) != 0 {
 		t.Fatalf("quote %+v", quote)
 	}
 
