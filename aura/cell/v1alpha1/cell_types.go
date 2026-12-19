@@ -12,6 +12,11 @@ const (
 	CellName = "aura-cell"
 	// CellPort to port, na którym aura-cell podaje raporty (stała PORT kratki aura-cell).
 	CellPort int32 = 8790
+	// CellMilliCPU, CellMemory i CellEphemeral to zasoby aura-cell, z prośbami równymi limitom
+	// (QoS Guaranteed): operator je stawia, a spis providera rezerwuje je ponad klasą komórki.
+	CellMilliCPU  int64 = 100
+	CellMemory    int64 = 64 << 20
+	CellEphemeral int64 = 64 << 20
 )
 
 // CellSpec to komórka, którą provider zakłada dla usługi najmu. Poufność komórki jest stała: wynika
