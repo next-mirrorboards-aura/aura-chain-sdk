@@ -56,6 +56,10 @@ pub const VERSION_CONFLICT: u32 = 5;
 /// Kod odmowy: admin ma już najwięcej wpisów, ile moduł przyjmuje (`policyv1.ErrTooManyPolicies`).
 pub const TOO_MANY_POLICIES: u32 = 7;
 
+/// Najwięcej wpisów jednego admina (`MaxPoliciesPerAdmin` modułu Go, wektor
+/// `testdata/policy/keys.json`).
+pub const MAX_POLICIES_PER_ADMIN: usize = 64;
+
 /// Kod odmowy: wpis ma ostatnią wersję (`policyv1.ErrLastVersion`).
 pub const LAST_VERSION: u32 = 12;
 

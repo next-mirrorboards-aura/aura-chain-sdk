@@ -13,6 +13,7 @@ struct Keys {
     contents_prefix: u8,
     contents: Vec<Content>,
     undecodable: Vec<String>,
+    max_policies_per_admin: usize,
 }
 
 #[derive(serde::Deserialize)]
@@ -76,6 +77,7 @@ fn the_heads_follow_the_vectors() {
     for bad in &keys.undecodable {
         assert!(policy::decode_head(&unhex(bad)).is_none(), "{bad}");
     }
+    assert_eq!(policy::MAX_POLICIES_PER_ADMIN, keys.max_policies_per_admin);
 }
 
 #[derive(serde::Deserialize)]

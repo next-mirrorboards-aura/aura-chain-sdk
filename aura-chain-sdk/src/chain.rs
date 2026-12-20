@@ -19,8 +19,10 @@ use crate::proto::aura::mirrorlink::v1::{
     Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
 };
 use crate::proto::aura::policy::v1::{
-    PolicyHead, QueryClient as PolicyClient, QueryPolicyHeadRequest, QueryPolicyRequest,
+    PolicyHead, QueryClient as PolicyClient, QueryPoliciesRequest, QueryPolicyHeadRequest,
+    QueryPolicyRequest,
 };
+use crate::proto::cosmos::base::query::v1beta1::PageRequest;
 
 /// Klient węzła aura chaina.
 pub struct Chain<T> {
@@ -281,6 +283,55 @@ where
             ))
     }
 
+    /// Liczba wpisów, których adminem jest `admin`, najwyżej `most`: strony `Query/Policies`
+    /// po kolei, aż do ostatniej albo do `most` wpisów. Węzeł podaje co najmniej jeden wpis na
+    /// stronie z następnym kluczem, inaczej to odpowiedź nie do przeczytania (pusta strona
+    /// z kluczem nie kończyłaby pętli); tak samo wpis innego admina albo numer nie większy niż
+    /// poprzedni (strona powtórzona liczyłaby wpisy kilka razy).
+    pub async fn policy_count(&self, admin: &str, most: usize) -> Result<usize, ChainError> {
+        let mut count = 0;
+        let mut last = 0;
+        let mut key = Vec::new();
+        while count < most {
+            let request = QueryPoliciesRequest {
+                admin: admin.to_owned(),
+                pagination: PageRequest {
+                    key: key.clone(),
+                    ..Default::default()
+                }
+                .into(),
+                ..Default::default()
+            };
+            let response = self.policy.policies(request).await?.into_owned();
+            // Strona, która powtarza wpisy albo podaje cudze, liczyłaby je kilka razy.
+            for entry in &response.policies {
+                let admin_of = entry.head.as_option().map(|head| head.admin.as_str());
+                if entry.id <= last || admin_of != Some(admin) {
+                    return Err(ChainError::Unreadable(
+                        "a page of policies out of order or of another admin",
+                    ));
+                }
+                last = entry.id;
+            }
+            let next = response
+                .pagination
+                .into_option()
+                .map(|page| page.next_key)
+                .unwrap_or_default();
+            if next.is_empty() {
+                return Ok((count + response.policies.len()).min(most));
+            }
+            if response.policies.is_empty() {
+                return Err(ChainError::Unreadable(
+                    "an empty page of policies with a next key",
+                ));
+            }
+            count += response.policies.len();
+            key = next;
+        }
+        Ok(most)
+    }
+
     /// Wpis polityki `id` albo `None`, gdy wpisu nie ma. Bajty, których SHA-256 nie jest skrótem
     /// z głowy, to odpowiedź nie do przeczytania: węzeł podaje treść innej wersji.
     pub async fn policy(&self, id: u64) -> Result<Option<StoredPolicy>, ChainError> {
@@ -299,8 +350,12 @@ where
             .head
             .into_option()
             .ok_or(ChainError::Unreadable("a policy answer without a head"))?;
-        let hashed = head.version == 0 && response.policy.is_empty() && head.hash.is_empty()
-            || sha2::Sha256::digest(&response.policy)[..] == head.hash[..];
+        // Wersja 0 to wpis bez treści i z pustym skrótem (keeper), także bez skrótu pustych bajtów.
+        let hashed = if head.version == 0 {
+            response.policy.is_empty() && head.hash.is_empty()
+        } else {
+            sha2::Sha256::digest(&response.policy)[..] == head.hash[..]
+        };
         if !hashed {
             return Err(ChainError::Unreadable(
                 "a policy whose bytes do not have the hash of its head",

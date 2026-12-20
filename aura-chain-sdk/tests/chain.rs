@@ -138,6 +138,13 @@ impl PolicyQuery for FakePolicy {
             ),
             2 => return Err(ConnectError::not_found("policy 2: policy not found")),
             4 => (head(0, Vec::new()).into(), Vec::new(), String::new()),
+            // Wersja 0 z treścią albo ze skrótem: treść, której nie ma.
+            6 => (head(0, Vec::new()).into(), b"bytes".to_vec(), String::new()),
+            7 => (
+                head(0, sha2::Sha256::digest(b"").to_vec()).into(),
+                Vec::new(),
+                String::new(),
+            ),
             5 => (
                 head(2, sha2::Sha256::digest(b"older").to_vec()).into(),
                 b"bytes".to_vec(),
@@ -177,12 +184,68 @@ impl PolicyQuery for FakePolicy {
         .into())
     }
 
+    /// `akash1many`: 25 wpisów po 10 na stronie, kluczem strony jest numer pierwszego wpisu;
+    /// `akash1few`: 3 wpisy na jednej stronie; `akash1empty`: pusta strona z następnym kluczem;
+    /// `akash1again`: zawsze pierwsza strona `akash1many` (węzeł bez klucza strony);
+    /// `akash1other`: wpisy innego admina.
     async fn policies(
         &self,
         _: RequestContext,
-        _: ServiceRequest<'_, QueryPoliciesRequest>,
+        request: ServiceRequest<'_, QueryPoliciesRequest>,
     ) -> ServiceResult<QueryPoliciesResponse> {
-        Err(ConnectError::unimplemented("not in the fake"))
+        use aura_chain_sdk::proto::aura::policy::v1::PolicyEntry;
+        use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
+
+        let request = request.to_owned_message();
+        let first = request
+            .pagination
+            .as_option()
+            .and_then(|page| page.key.first().copied())
+            .unwrap_or(0) as u64;
+        let first = if request.admin == "akash1again" {
+            0
+        } else {
+            first
+        };
+        let (total, next): (u64, Vec<u8>) = match request.admin.as_str() {
+            "akash1many" => (
+                25,
+                if first + 10 < 25 {
+                    vec![(first + 10) as u8]
+                } else {
+                    Vec::new()
+                },
+            ),
+            "akash1few" | "akash1other" => (3, Vec::new()),
+            "akash1again" => (25, vec![10]),
+            "akash1empty" => (0, vec![1]),
+            _ => (0, Vec::new()),
+        };
+        let policies = (first..total.min(first + 10))
+            .map(|id| PolicyEntry {
+                id: id + 1,
+                head: PolicyHead {
+                    admin: if request.admin == "akash1other" {
+                        "akash1admin".to_owned()
+                    } else {
+                        request.admin.clone()
+                    },
+                    ..Default::default()
+                }
+                .into(),
+                ..Default::default()
+            })
+            .collect();
+        Ok(QueryPoliciesResponse {
+            policies,
+            pagination: PageResponse {
+                next_key: next,
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        }
+        .into())
     }
 }
 
@@ -420,10 +483,28 @@ async fn the_pin_and_the_policy_head_are_present_absent_or_unreadable() {
     let empty = chain.policy(4).await.unwrap().expect("policy 4 is there");
     assert_eq!((empty.head.version, empty.policy.len()), (0, 0));
     assert_eq!(chain.policy(2).await.unwrap(), None);
-    for id in [3, 5] {
+    for id in [3, 5, 6, 7] {
         assert!(
             matches!(chain.policy(id).await, Err(ChainError::Unreadable(_))),
             "policy {id}"
+        );
+    }
+
+    // Liczba wpisów admina po stronach, najwyżej `most`; pusta strona z kluczem, strona
+    // powtórzona i wpisy innego admina to błąd.
+    assert_eq!(chain.policy_count("akash1many", 64).await.unwrap(), 25);
+    assert_eq!(chain.policy_count("akash1many", 12).await.unwrap(), 12);
+    assert_eq!(chain.policy_count("akash1many", 20).await.unwrap(), 20);
+    assert_eq!(chain.policy_count("akash1many", 22).await.unwrap(), 22);
+    assert_eq!(chain.policy_count("akash1few", 64).await.unwrap(), 3);
+    assert_eq!(chain.policy_count("akash1none", 64).await.unwrap(), 0);
+    for admin in ["akash1empty", "akash1again", "akash1other"] {
+        assert!(
+            matches!(
+                chain.policy_count(admin, 64).await,
+                Err(ChainError::Unreadable(_))
+            ),
+            "{admin}"
         );
     }
 

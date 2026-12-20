@@ -1,5 +1,5 @@
 {
-  "description": "Keys and values of the heads of the policy module of aura: the raw key of the head of each id in the store policy and the encoded PolicyHead, and the raw key of the content of each id, whose value is the written bytes. Written by go test -run TestKeyVectors -update-keys in aura/policy/v1.",
+  "description": "Keys and values of the heads of the policy module of aura: the raw key of the head of each id in the store policy and the encoded PolicyHead, and the raw key of the content of each id, whose value is the written bytes, and the most policy entries of one admin. Written by go test -run TestKeyVectors -update-keys in aura/policy/v1.",
   "store_key": "policy",
   "heads_prefix": 1,
   "heads": [
@@ -53,5 +53,6 @@
   "undecodable": [
     "0807",
     "0a07616b617368"
-  ]
+  ],
+  "max_policies_per_admin": 64
 }

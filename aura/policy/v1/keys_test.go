@@ -33,6 +33,9 @@ type Keys struct {
 	Contents       []Content `json:"contents"`
 	// Undecodable to bajty, które nie są głową.
 	Undecodable []string `json:"undecodable"`
+	// MaxPoliciesPerAdmin to najwięcej wpisów jednego admina: `x policy` nazywa po nim
+	// przyczynę odmowy założenia w symulacji.
+	MaxPoliciesPerAdmin int `json:"max_policies_per_admin"`
 }
 
 // Content to surowy klucz treści wpisu id.
@@ -92,14 +95,15 @@ func buildKeys(t *testing.T) Keys {
 	return Keys{
 		Description: "Keys and values of the heads of the policy module of aura: the raw key of the head of each id in the " +
 			"store policy and the encoded PolicyHead, and the raw key of the content of each id, whose value is the written " +
-			"bytes. Written by go test -run TestKeyVectors -update-keys in aura/policy/v1.",
+			"bytes, and the most policy entries of one admin. Written by go test -run TestKeyVectors -update-keys in aura/policy/v1.",
 		StoreKey:       policyv1.StoreKey,
 		HeadsPrefix:    policyv1.HeadsPrefix,
 		Heads:          out,
 		ContentsPrefix: policyv1.ContentsPrefix,
 		Contents:       contents,
 		// Typ zapisu pola 1 to varint zamiast bajtów; pole urwane w połowie.
-		Undecodable: []string{"0807", "0a07616b617368"},
+		Undecodable:         []string{"0807", "0a07616b617368"},
+		MaxPoliciesPerAdmin: policyv1.MaxPoliciesPerAdmin,
 	}
 }
 
