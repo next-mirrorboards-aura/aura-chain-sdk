@@ -27,7 +27,8 @@ message ViewResponse {
   uint64 aura_height = 2;
   // Chain-id łańcucha Mirrorboards.
   string mirrorboards_chain_id = 3;
-  // Wysokość stanu Mirrorboards, który strażnik czyta (nagłówek korzenia − 1).
+  // Wysokość stanu Mirrorboards, który strażnik czyta (nagłówek korzenia − 1). Rośnie, dopóki aura
+  // przypina tego samego klienta; po odpięciu i przypięciu nowego klienta może spaść.
   uint64 mirrorboards_height = 4;
   // Czas nagłówka Mirrorboards korzenia, w nanosekundach od epoki Unix.
   uint64 mirrorboards_time = 5;

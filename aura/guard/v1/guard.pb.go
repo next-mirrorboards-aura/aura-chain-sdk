@@ -76,7 +76,8 @@ type ViewResponse struct {
 	AuraHeight uint64 `protobuf:"varint,2,opt,name=aura_height,json=auraHeight,proto3" json:"aura_height,omitempty"`
 	// Chain-id łańcucha Mirrorboards.
 	MirrorboardsChainId string `protobuf:"bytes,3,opt,name=mirrorboards_chain_id,json=mirrorboardsChainId,proto3" json:"mirrorboards_chain_id,omitempty"`
-	// Wysokość stanu Mirrorboards, który strażnik czyta (nagłówek korzenia − 1).
+	// Wysokość stanu Mirrorboards, który strażnik czyta (nagłówek korzenia − 1). Rośnie, dopóki aura
+	// przypina tego samego klienta; po odpięciu i przypięciu nowego klienta może spaść.
 	MirrorboardsHeight uint64 `protobuf:"varint,4,opt,name=mirrorboards_height,json=mirrorboardsHeight,proto3" json:"mirrorboards_height,omitempty"`
 	// Czas nagłówka Mirrorboards korzenia, w nanosekundach od epoki Unix.
 	MirrorboardsTime uint64 `protobuf:"varint,5,opt,name=mirrorboards_time,json=mirrorboardsTime,proto3" json:"mirrorboards_time,omitempty"`
