@@ -48,3 +48,18 @@ message Root {
   // AppHash nagłówka.
   bytes root = 4;
 }
+
+// Bieżący korzeń: rekord, który moduł trzyma w swoim magazynie pod kluczem `CurrentRootKey`, gdy
+// przypięty klient jest aktywny w bloku, i usuwa, gdy nie jest. Strażnik dowodzi go względem nagłówka
+// aury (dowód z wysokości L−1 korzeniem nagłówka L) zamiast pytać o korzeń bez dowodu. Rekord mówi
+// „klient aktywny w bloku”, nie „korzeń świeży teraz”: limit wieku stosuje strażnik (FW-11).
+message CurrentRoot {
+  // Identyfikator przypiętego klienta.
+  string client_id = 1;
+  // Chain-id Mirrorboards przypięcia.
+  string chain_id = 2;
+  // Limit wieku korzenia z parametrów, w sekundach.
+  uint64 max_age_seconds = 3;
+  // Korzeń z najnowszego nagłówka klienta.
+  Root root = 4;
+}

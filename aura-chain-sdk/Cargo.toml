@@ -18,6 +18,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 connectrpc = { workspace = true, features = ["client", "server"] }
+hex = { workspace = true }
 http = { workspace = true }
 korea = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
