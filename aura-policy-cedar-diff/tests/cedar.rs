@@ -18,7 +18,7 @@ use aura_policy::{Decision, decide};
 use cedar_policy::{
     Authorizer, Context, Decision as CedarDecision, Entities, Entity, EntityUid, PolicySet, Request,
 };
-use common::{Facts, Names, One, Spec, Subject, Want};
+use common::{FactRoles, Facts, Names, One, Spec, Subject, Want};
 
 /// Usługa, która wskazuje oceniane polityki.
 const SERVICE: &str = r#"Aura::Service::"service""#;
@@ -117,9 +117,9 @@ fn cedar_policies(policies: &[Vec<Spec>]) -> PolicySet {
 
 /// Encje żądania: dzwoniący w swojej przestrzeni (FW-258) i w zbiorach uczestników swoich ról,
 /// akcje metod i zdarzeń w swoich grupach.
-fn entities(facts: &Facts, ones: &[One]) -> Entities {
+fn entities(facts: &Facts, roles: &[String], ones: &[One]) -> Entities {
     let mut parents: HashSet<EntityUid> = HashSet::from([uid(&namespace(facts.namespace()))]);
-    parents.extend(facts.roles.iter().map(|role| uid(&participants(role))));
+    parents.extend(roles.iter().map(|role| uid(&participants(role))));
 
     let mut all = vec![Entity::new_no_attrs(uid(&identity(facts.id)), parents)];
     for one in ones {
@@ -136,14 +136,36 @@ fn entities(facts: &Facts, ones: &[One]) -> Entities {
     Entities::from_entities(all, None).unwrap()
 }
 
-/// Decyzja Cedara: każda czynność żądania musi mieć zgodę, a pusty zbiór polityk odmawia.
+/// Decyzja Cedara: każda czynność żądania musi mieć zgodę, a pusty zbiór polityk odmawia. Przy
+/// rolach nieznanych zgoda tylko wtedy, gdy Cedar zgadza się przy każdym zbiorze ról z polityk.
 fn cedar_decide(policies: &[Vec<Spec>], facts: &Facts, want: &Want) -> Decision {
+    let sets = match &facts.roles {
+        FactRoles::Complete(roles) => vec![roles.clone()],
+        FactRoles::Unknown => common::role_sets(policies),
+    };
+    if sets
+        .iter()
+        .all(|roles| cedar_decide_with(policies, facts, roles, want) == Decision::Allow)
+    {
+        Decision::Allow
+    } else {
+        Decision::Deny
+    }
+}
+
+/// Decyzja Cedara dla dzwoniącego `facts` z rolami `roles`.
+fn cedar_decide_with(
+    policies: &[Vec<Spec>],
+    facts: &Facts,
+    roles: &[String],
+    want: &Want,
+) -> Decision {
     if policies.is_empty() {
         return Decision::Deny;
     }
     let set = cedar_policies(policies);
     let ones = want.ones();
-    let entities = entities(facts, &ones);
+    let entities = entities(facts, roles, &ones);
     let authorizer = Authorizer::new();
 
     let allowed = ones.iter().all(|one| {

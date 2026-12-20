@@ -10,7 +10,16 @@ struct Keys {
     store_key: String,
     heads_prefix: u8,
     heads: Vec<Head>,
+    contents_prefix: u8,
+    contents: Vec<Content>,
     undecodable: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Content {
+    id: String,
+    key: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -36,6 +45,17 @@ fn keys() -> Keys {
 }
 
 #[test]
+fn the_content_keys_follow_the_vectors() {
+    let keys = keys();
+    assert_eq!(keys.contents_prefix, policy::CONTENTS_PREFIX);
+    assert!(!keys.contents.is_empty());
+    for vector in &keys.contents {
+        let id: u64 = vector.id.parse().unwrap();
+        assert_eq!(policy::content_key(id).to_vec(), unhex(&vector.key), "{id}");
+    }
+}
+
+#[test]
 fn the_heads_follow_the_vectors() {
     let keys = keys();
     assert_eq!(keys.store_key, policy::STORE_KEY);
@@ -56,4 +76,147 @@ fn the_heads_follow_the_vectors() {
     for bad in &keys.undecodable {
         assert!(policy::decode_head(&unhex(bad)).is_none(), "{bad}");
     }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Proofs {
+    #[allow(dead_code)]
+    description: String,
+    largest: Largest,
+    cases: Vec<ProofCase>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Largest {
+    value_bytes: usize,
+    proof_bytes: usize,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProofCase {
+    name: String,
+    kind: String,
+    store: String,
+    key: String,
+    #[allow(dead_code)]
+    height: i64,
+    root: String,
+    ops: Vec<ProofOp>,
+    value: Option<String>,
+    valid: bool,
+    reason: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProofOp {
+    #[serde(rename = "type")]
+    kind: String,
+    key: String,
+    data: String,
+}
+
+/// Prawdziwe dowody przypięcia, głowy i treści polityki (`testdata/policy/proofs.json`, KP3):
+/// weryfikator Mirrorboards przyjmuje i odrzuca je jak Go, klucze to klucze SDK, a dowiedzione
+/// wartości czytają czytelnicy SDK.
+#[test]
+fn the_proofs_of_the_gate_follow_the_vectors() {
+    use aura_chain_sdk::catalog;
+    use mirrorboards_chain_sdk::proof::{self, Op};
+
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../testdata/policy/proofs.json"
+    );
+    let vectors: Proofs =
+        serde_json::from_slice(&std::fs::read(path).expect("wektory dowodów polityk"))
+            .expect("wektory w ścisłym kształcie");
+    assert!(vectors.cases.iter().any(|case| case.valid));
+    assert!(vectors.cases.iter().any(|case| !case.valid));
+
+    for case in &vectors.cases {
+        let ops: Vec<Op> = case
+            .ops
+            .iter()
+            .map(|op| Op {
+                kind: op.kind.clone(),
+                key: unhex(&op.key),
+                data: unhex(&op.data),
+            })
+            .collect();
+        let (root, key) = (unhex(&case.root), unhex(&case.key));
+        let result = match &case.value {
+            Some(value) => proof::verify_membership(&root, &case.store, &ops, &key, &unhex(value)),
+            None => proof::verify_non_membership(&root, &case.store, &ops, &key),
+        };
+        assert_eq!(
+            result.is_ok(),
+            case.valid,
+            "{}: {:?}",
+            case.name,
+            result.err()
+        );
+        assert_eq!(
+            result.err().map(|invalid| invalid.reason.as_str()),
+            case.reason.as_deref(),
+            "{}: the reason of the refusal",
+            case.name
+        );
+        if !case.valid {
+            continue;
+        }
+
+        let value = case.value.as_deref().map(unhex);
+        match case.kind.as_str() {
+            "pin" => {
+                assert_eq!(case.store, catalog::STORE_KEY, "{}", case.name);
+                let id = u64::from_be_bytes(key[1..].try_into().unwrap());
+                assert_eq!(key, catalog::pin_key(id), "{}", case.name);
+                if let Some(value) = value {
+                    let pin = catalog::decode_pin(&value).expect("a proven pin");
+                    assert!(pin.sequence > 0, "{}", case.name);
+                }
+            }
+            "head" => {
+                assert_eq!(case.store, policy::STORE_KEY, "{}", case.name);
+                let id = u64::from_be_bytes(key[1..].try_into().unwrap());
+                assert_eq!(key, policy::head_key(id), "{}", case.name);
+                if let Some(value) = value {
+                    let head = policy::decode_head(&value).expect("a proven head");
+                    assert!(head.version > 0, "{}", case.name);
+                }
+            }
+            "content" => {
+                assert_eq!(case.store, policy::STORE_KEY, "{}", case.name);
+                let id = u64::from_be_bytes(key[1..].try_into().unwrap());
+                assert_eq!(key, policy::content_key(id), "{}", case.name);
+            }
+            other => panic!("{}: a case of kind {other}", case.name),
+        }
+    }
+
+    // Największa treść: jej wartość ma tyle bajtów, co w wektorach, a dowód niesie ją drugi raz.
+    let largest = vectors
+        .cases
+        .iter()
+        .filter(|case| case.valid && case.kind == "content")
+        .filter_map(|case| {
+            case.value
+                .as_deref()
+                .map(|value| (unhex(value).len(), case))
+        })
+        .max_by_key(|(length, _)| *length)
+        .expect("a proven content");
+    assert_eq!(largest.0, vectors.largest.value_bytes);
+    let proof_bytes: usize = largest
+        .1
+        .ops
+        .iter()
+        .map(|op| op.kind.len() + unhex(&op.key).len() + unhex(&op.data).len())
+        .sum();
+    assert_eq!(proof_bytes, vectors.largest.proof_bytes);
+    assert!(proof_bytes > vectors.largest.value_bytes);
 }

@@ -195,6 +195,11 @@ wybranych akcji, `subscribe` wszystkich albo wybranych zdarzeń). Reguły nie ma
   poziomu, on sam; dopasowanie idzie tylko po numerach (FW-258).
 - `explain` daje pasujące reguły każdej czynności (dla `x policy explain`); dzwoniącemu odmowa
   ich nie zdradza.
+- Role dzwoniącego to `Roles::Complete` (pełny zbiór ról w obiektach usługi) albo
+  `Roles::Unknown`: strażnik do KP6 ich nie zna i ocenia dolnym oszacowaniem, zgodą tylko taką,
+  jaka byłaby przy każdym zbiorze ról. Zgoda dla roli nie obejmuje wtedy nikogo, a zakaz dla roli
+  każdego; `explain` mówi to w `roles_unknown`. Niepełna lista ról (np. lista budzenia bramy) to
+  nie `Complete`.
 - Przypięcie wersji (KP3) idzie po wpisie polityki z łańcucha ze sprawdzonym dowodem: numer,
   właściciel, wersja i skrót bajtów; wersja się nie cofa, a nowsza nieczytelna to odmowa.
   Brama bez ról dzwoniącego (KP6) daje zgodę na obudzenie jako górne oszacowanie; zakaz dla roli
@@ -213,7 +218,8 @@ Testy kratki: wektory; mały świat, w którym każda reguła i każda para regu
 daje decyzję oceny wzorcowej; własności na losowych politykach; losowe i zmutowane bajty dla
 dekodera, który przyjmuje tylko kodowanie kanoniczne i mieści się w czasie. `aura-policy-cedar-diff` przekłada reguły testu jeden do jednego na
 zasady Cedara bez warunków i porównuje decyzje na wektorach i losowych politykach; przestrzeń
-dzwoniącego i rozbicie obudzenia liczy z faktów testu, nie z silnika. Jego test grafu sprawdza,
+dzwoniącego i rozbicie obudzenia liczy z faktów testu, nie z silnika. Przy rolach nieznanych
+ocena wzorcowa i Cedar wyliczają każdy zbiór ról wymienionych w politykach. Jego test grafu sprawdza,
 że od `cedar-policy` zależą tylko jego testy.
 
 ### Moduł polityk na łańcuchu
@@ -223,11 +229,22 @@ Moduł `policy` aury (`aura.policy.v1`: `tx.proto`, `query.proto`, `genesis.prot
 bieżącej wersji. Wpis zakłada dowolne konto aury i zostaje jego adminem; zapisuje admin z oczekiwaną
 wersją, a wpis przechodzi na inne konto, gdy admin go zaoferuje, a konto przyjmie; `owner` jest
 deklaracją (FW-281). `hash` to SHA-256 zapisanych bajtów (`ContentHash`).
-Kontrakt magazynu dla strażnika (FW-71): magazyn `policy`, głowy pod przedrostkiem 1 z kluczem
-`id` u64 BE (`HeadKey`, `policy::head_key`), z wektorami `testdata/policy/keys.json`, które pisze
+Kontrakt magazynu dla strażnika (FW-71): magazyn `policy`, głowy pod przedrostkiem 1 i treści
+(dokładnie zapisane bajty) pod przedrostkiem 2, oba z kluczem `id` u64 BE (`HeadKey`,
+`ContentKey`, `policy::head_key`, `policy::content_key`), z wektorami `testdata/policy/keys.json`,
+które pisze
 
 ```
 go test -run TestKeyVectors -update-keys ./aura/policy/v1
+```
+
+Prawdziwe dowody tego, co strażnik czyta przy bramce polityki (przypięcie w `catalog`, głowa
+i treść w `policy`, także odrzucane przeróbki, i rozmiar dowodu treści największej polityki: dowód
+niesie wartość drugi raz) są w `testdata/policy/proofs.json`; Go i Rust sprawdzają je swoim
+weryfikatorem. Zapis:
+
+```
+go test ./aura/policy/v1 -run TestProofVectors -args -update-proofs
 ```
 
 Kody błędów modułu mają codespace `policy` (`errors.go`); konflikt wersji ma kod gRPC `Aborted`

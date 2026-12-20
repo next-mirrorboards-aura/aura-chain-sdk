@@ -6,11 +6,12 @@ mod common;
 use std::collections::BTreeSet;
 
 use aura_policy::{
-    Act, ActError, Caller, CallerError, Decision, Identity, Match, Need, Policies, decide, explain,
+    Act, ActError, Caller, CallerError, Decision, Identity, Match, Need, Policies, Roles, decide,
+    explain,
 };
 use common::{
-    Facts, Names, Rng, Spec, Subject, Want, bytes, policies, random_facts, random_policies,
-    random_spec, random_want, reference,
+    FactRoles, Facts, Names, Rng, Spec, Subject, Want, bytes, policies, random_facts,
+    random_policies, random_spec, random_want, reference,
 };
 
 const M1: &str = "/a.v1.S/One";
@@ -18,16 +19,23 @@ const M2: &str = "/a.v1.S/Two";
 const E1: &str = "a.v1.Changed";
 const E2: &str = "a.v1.Closed";
 
-/// Mały świat: przestrzeń 1 z tożsamością 2, przestrzeń 3 z tożsamością 4, role r1 i r2.
+/// Mały świat: przestrzeń 1 z tożsamością 2, przestrzeń 3 z tożsamością 4, role r1 i r2 albo
+/// role nieznane.
 fn callers() -> Vec<Facts> {
-    let roles: [&[&str]; 4] = [&[], &["r1"], &["r2"], &["r1", "r2"]];
+    let roles = [
+        FactRoles::of(&[]),
+        FactRoles::of(&["r1"]),
+        FactRoles::of(&["r2"]),
+        FactRoles::of(&["r1", "r2"]),
+        FactRoles::Unknown,
+    ];
     let mut callers = Vec::new();
     for (id, owner) in [(1, None), (2, Some(1)), (3, None), (4, Some(3))] {
-        for set in roles {
+        for set in &roles {
             callers.push(Facts {
                 id,
                 owner,
-                roles: set.iter().map(|r| r.to_string()).collect(),
+                roles: set.clone(),
             });
         }
     }
@@ -264,7 +272,7 @@ fn no_policies_and_a_policy_without_a_matching_allow_deny() {
     let facts = Facts {
         id: 1,
         owner: None,
-        roles: vec!["r1".into()],
+        roles: FactRoles::of(&["r1"]),
     };
     let none = Policies::decode(&[]).unwrap();
     for want in wants() {
@@ -334,7 +342,11 @@ fn explain_names_the_matching_rules_of_each_need() {
     ]);
     let at = |policy, rule| Match { policy, rule };
 
-    let member = Caller::new(Identity::Member { id: 2, owner: 1 }, BTreeSet::new()).unwrap();
+    let member = Caller::new(
+        Identity::Member { id: 2, owner: 1 },
+        Roles::Complete(BTreeSet::new()),
+    )
+    .unwrap();
     let explanation = explain(&service, &member, Act::wake(M1).unwrap());
     assert_eq!(explanation.steps.len(), 2);
     assert_eq!(explanation.steps[0].need, Need::Wake);
@@ -347,15 +359,44 @@ fn explain_names_the_matching_rules_of_each_need() {
     assert!(!explanation.steps[1].allowed());
     assert_eq!(explanation.decision(), Decision::Deny);
 
-    let top = Caller::new(Identity::TopLevel(1), BTreeSet::new()).unwrap();
+    let top = Caller::new(Identity::TopLevel(1), Roles::Complete(BTreeSet::new())).unwrap();
     let explanation = explain(&service, &top, Act::wake(M1).unwrap());
     assert!(explanation.steps.iter().all(|step| step.allowed()));
     assert_eq!(explanation.decision(), Decision::Allow);
+    assert!(!explanation.roles_unknown);
+
+    // Przy rolach nieznanych wyjaśnienie mówi, że dopasowania reguł dla ról są założeniem:
+    // zakaz dla roli stoi w denies, a zgoda dla roli nie stoi w allows.
+    let by_role = policies(&[vec![
+        spec(
+            true,
+            Subject::Roles(vec!["r1".into()]),
+            false,
+            Names::All,
+            Names::None,
+        ),
+        spec(true, Subject::Anyone, false, Names::All, Names::None),
+        spec(
+            false,
+            Subject::Roles(vec!["r2".into()]),
+            false,
+            Names::All,
+            Names::None,
+        ),
+    ]]);
+    let unknown = Caller::new(Identity::TopLevel(1), Roles::Unknown).unwrap();
+    let explanation = explain(&by_role, &unknown, Act::call(M1).unwrap());
+    assert!(explanation.roles_unknown);
+    assert_eq!(explanation.steps[0].allows, vec![at(0, 1)]);
+    assert_eq!(explanation.steps[0].denies, vec![at(0, 2)]);
+    assert_eq!(explanation.decision(), Decision::Deny);
+    let none = Policies::decode(&[]).unwrap();
+    assert!(explain(&none, &unknown, Act::call(M1).unwrap()).roles_unknown);
 }
 
 #[test]
 fn a_caller_has_facts_the_chain_gives() {
-    let none = BTreeSet::new;
+    let none = || Roles::Complete(BTreeSet::new());
     let member = |id, owner| Identity::Member { id, owner };
     assert_eq!(
         Caller::new(Identity::TopLevel(0), none()),
@@ -369,17 +410,28 @@ fn a_caller_has_facts_the_chain_gives() {
     );
     for role in ["anyone", "Client", "client ", ""] {
         assert_eq!(
-            Caller::new(Identity::TopLevel(1), [role.to_string()].into()),
+            Caller::new(
+                Identity::TopLevel(1),
+                Roles::Complete([role.to_string()].into())
+            ),
             Err(CallerError::Role),
             "{role:?}"
         );
     }
 
-    let caller = Caller::new(member(2, 1), ["r1".to_string()].into()).unwrap();
+    let caller = Caller::new(member(2, 1), Roles::Complete(["r1".to_string()].into())).unwrap();
     assert_eq!(caller.id(), 2);
     assert_eq!(caller.namespace(), 1);
     assert_eq!(caller.identity(), member(2, 1));
-    assert!(caller.roles().contains("r1"));
+    assert_eq!(caller.roles(), &Roles::Complete(["r1".to_string()].into()));
+
+    // Role nieznane nie mają składni do sprawdzenia, a fakty o tożsamości dalej obowiązują.
+    let unknown = Caller::new(member(2, 1), Roles::Unknown).unwrap();
+    assert_eq!(unknown.roles(), &Roles::Unknown);
+    assert_eq!(
+        Caller::new(member(2, 2), Roles::Unknown),
+        Err(CallerError::OwnsItself)
+    );
 
     let top = Caller::new(Identity::TopLevel(3), none()).unwrap();
     assert_eq!((top.id(), top.namespace()), (3, 3));

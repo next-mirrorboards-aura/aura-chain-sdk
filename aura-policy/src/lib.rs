@@ -21,6 +21,9 @@
 //! - Brama (KP6) nie zna ról dzwoniącego w obiektach poza listą budzenia, więc jej zgoda na
 //!   obudzenie jest górnym oszacowaniem: zakaz dla roli, której brama nie widzi, działa dopiero
 //!   u strażnika. Skutkiem jest co najwyżej zbędne obudzenie, które liczy limit budzeń (FW-247).
+//! - Strażnik (do KP6) nie zna ról dzwoniącego w obiektach, więc ocenia z [`Roles::Unknown`]:
+//!   dolne oszacowanie, zgoda tylko taka, jaka byłaby przy każdym zbiorze ról. Reguła zgody dla
+//!   roli do KP6 nikogo u strażnika nie wpuszcza, a zakaz dla roli zatrzymuje każdego.
 //! - [`Caller`] buduje się z rekordu tożsamości łańcucha: przestrzeń dzwoniącego to właściciel
 //!   z tego rekordu, a nie domysł.
 
@@ -30,7 +33,7 @@ pub mod proto;
 
 pub use decide::{
     Act, ActError, Caller, CallerError, Decision, Explanation, Identity, Match, Need, Policies,
-    PoliciesError, Step, decide, explain,
+    PoliciesError, Roles, Step, decide, explain,
 };
 pub use policy::{
     ANYONE_ROLE, Effect, MAX_ENTRIES, MAX_NAME_BYTES, MAX_POLICY_BYTES, MAX_ROLE_LENGTH, MAX_RULES,

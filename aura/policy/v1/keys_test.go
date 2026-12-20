@@ -28,8 +28,17 @@ type Keys struct {
 	StoreKey    string `json:"store_key"`
 	HeadsPrefix int    `json:"heads_prefix"`
 	Heads       []Head `json:"heads"`
+	// ContentsPrefix i Contents: surowe klucze treści; wartość to same zapisane bajty.
+	ContentsPrefix int       `json:"contents_prefix"`
+	Contents       []Content `json:"contents"`
 	// Undecodable to bajty, które nie są głową.
 	Undecodable []string `json:"undecodable"`
+}
+
+// Content to surowy klucz treści wpisu id.
+type Content struct {
+	ID  uint64 `json:"id,string"`
+	Key string `json:"key"`
 }
 
 // Head to głowa wpisu id: surowy klucz i zakodowana wartość.
@@ -75,12 +84,20 @@ func buildKeys(t *testing.T) Keys {
 		})
 	}
 
+	var contents []Content
+	for _, id := range []uint64{0, 1, 256, math.MaxUint64} {
+		contents = append(contents, Content{ID: id, Key: hex.EncodeToString(policyv1.ContentKey(id))})
+	}
+
 	return Keys{
 		Description: "Keys and values of the heads of the policy module of aura: the raw key of the head of each id in the " +
-			"store policy and the encoded PolicyHead. Written by go test -run TestKeyVectors -update-keys in aura/policy/v1.",
-		StoreKey:    policyv1.StoreKey,
-		HeadsPrefix: policyv1.HeadsPrefix,
-		Heads:       out,
+			"store policy and the encoded PolicyHead, and the raw key of the content of each id, whose value is the written " +
+			"bytes. Written by go test -run TestKeyVectors -update-keys in aura/policy/v1.",
+		StoreKey:       policyv1.StoreKey,
+		HeadsPrefix:    policyv1.HeadsPrefix,
+		Heads:          out,
+		ContentsPrefix: policyv1.ContentsPrefix,
+		Contents:       contents,
 		// Typ zapisu pola 1 to varint zamiast bajtów; pole urwane w połowie.
 		Undecodable: []string{"0807", "0a07616b617368"},
 	}
@@ -130,6 +147,30 @@ func TestTheKeyOfAHeadIsTheKeyOfItsCollection(t *testing.T) {
 		if got := policyv1.HeadKey(id); !bytes.Equal(got, want) {
 			t.Errorf("HeadKey(%d) = %x, the collection writes %x", id, got, want)
 		}
+	}
+}
+
+// Klucz treści to klucz, który keeper pisze kolekcją collections.Map z Uint64Key pod
+// ContentsPrefix, a wartość to same bajty (collections.BytesValue).
+func TestTheKeyOfAContentIsTheKeyOfItsCollection(t *testing.T) {
+	prefix := collections.NewPrefix(policyv1.ContentsPrefix)
+	for _, id := range []uint64{0, 1, 256, math.MaxUint64} {
+		want, err := collections.EncodeKeyWithPrefix(prefix.Bytes(), collections.Uint64Key, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := policyv1.ContentKey(id); !bytes.Equal(got, want) {
+			t.Errorf("ContentKey(%d) = %x, the collection writes %x", id, got, want)
+		}
+	}
+
+	written := []byte("policy bytes")
+	value, err := collections.BytesValue.Encode(written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(value, written) {
+		t.Errorf("the collection writes %x for the bytes %x", value, written)
 	}
 
 }

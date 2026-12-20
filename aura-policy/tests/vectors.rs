@@ -20,7 +20,9 @@ as that many zero bytes (zeros), and the code of its shape error or null; the by
 in proto JSON are written by hand, so every encoder must give exactly them, and bytes are read \
 only when they are the canonical encoding of what they decode to. decide: the policies \
 of a service as proto JSON, the caller (owner null for a top-level identity, roles in the objects \
-of the service) and the act: wake and call with the full gRPC path of a method, subscribe with \
+of the service, or the text unknown when the guard does not know them until KP6: then only what every \
+set of roles allows is allowed, an allow for a role covers no caller and a deny for a role every \
+caller) and the act: wake and call with the full gRPC path of a method, subscribe with \
 the full proto name of an event. The numbers stand for mania 10, mania/opiekun 11, \
 zamienmieszkanie 20, zamienmieszkanie/stazysta 21, zamienmieszkanie/agent 22, mania-x 30, \
 jan 40. The aura-policy test vectors writes this file (AURA_POLICY_UPDATE_VECTORS=1); the Rust \
@@ -1402,6 +1404,126 @@ fn decide_cases() -> Vec<Value> {
         &["client", "blocked"],
         call(ASK),
         false,
+    );
+
+    // Role nieznane (strażnik do KP6): zgoda tylko taka, jaka byłaby przy każdym zbiorze ról.
+    let mut unknown =
+        |name: &str, policies: Vec<Value>, id: u64, owner: Option<u64>, act: Value, allow: bool| {
+            cases.push(json!({
+                "name": name,
+                "policies": policies,
+                "caller": {
+                    "identity": id.to_string(),
+                    "owner": owner.map(|owner| owner.to_string()),
+                    "roles": "unknown",
+                },
+                "act": act,
+                "allow": allow,
+            }));
+        };
+    unknown(
+        "an allow for a role lets no caller of unknown roles in",
+        vec![p(vec![call_all("allow", roles(&["client"]))])],
+        40,
+        None,
+        call(ASK),
+        false,
+    );
+    unknown(
+        "a deny for a role stops every caller of unknown roles",
+        vec![p(vec![
+            call_all("allow", namespaces([20])),
+            call_all("deny", roles(&["blocked"])),
+        ])],
+        22,
+        Some(20),
+        call(ASK),
+        false,
+    );
+    unknown(
+        "a deny for a role of another method does not stop a caller of unknown roles",
+        vec![p(vec![
+            call_all("allow", namespaces([20])),
+            rule("deny", roles(&["blocked"]), false, names(&[WATCH]), N::No),
+        ])],
+        22,
+        Some(20),
+        call(ASK),
+        true,
+    );
+    unknown(
+        "an allow for anyone lets a caller of unknown roles in",
+        vec![p(vec![call_all("allow", anyone())])],
+        40,
+        None,
+        call(ASK),
+        true,
+    );
+    unknown(
+        "a wake allowed for a namespace and a call allowed for a role stop a caller of unknown roles",
+        vec![p(vec![
+            rule("allow", namespaces([20]), true, N::No, N::No),
+            call_all("allow", roles(&["client"])),
+        ])],
+        22,
+        Some(20),
+        wake(ASK),
+        false,
+    );
+    unknown(
+        "a wake and a call allowed for a namespace let a caller of unknown roles wake",
+        vec![p(vec![
+            rule("allow", namespaces([20]), true, N::All, N::No),
+            rule("deny", roles(&["blocked"]), false, N::No, N::All),
+        ])],
+        22,
+        Some(20),
+        wake(ASK),
+        true,
+    );
+    unknown(
+        "a deny of the subscription for a role stops a caller of unknown roles",
+        vec![p(vec![
+            rule("allow", anyone(), false, N::No, N::All),
+            rule("deny", roles(&["blocked"]), false, N::No, names(&[EVENT])),
+        ])],
+        40,
+        None,
+        subscribe(EVENT),
+        false,
+    );
+    unknown(
+        "a deny for another identity does not stop a caller of unknown roles",
+        vec![p(vec![
+            call_all("allow", anyone()),
+            call_all("deny", ids([21])),
+        ])],
+        40,
+        None,
+        call(ASK),
+        true,
+    );
+    unknown(
+        "a deny for anyone stops a caller of unknown roles",
+        vec![p(vec![
+            call_all("allow", namespaces([40])),
+            call_all("deny", anyone()),
+        ])],
+        40,
+        None,
+        call(ASK),
+        false,
+    );
+    unknown(
+        "an allow for a namespace beside an allow for a role lets a caller of unknown roles in",
+        vec![p(vec![
+            call_all("allow", roles(&["client"])),
+            call_all("allow", namespaces([20])),
+        ])],
+        21,
+        Some(20),
+        call(ASK),
+        true,
     );
     cases
 }

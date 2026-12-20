@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use aura_policy::proto::aura::policy::v1::ActionPolicy;
-use aura_policy::{Act, Caller, Identity, Policies, Policy};
+use aura_policy::{Act, Caller, Identity, Policies, Policy, Roles};
 use buffa::Message;
 use serde::Deserialize;
 
@@ -128,7 +128,54 @@ pub fn policies(all: &[Vec<Spec>]) -> Policies {
 pub struct Facts {
     pub id: u64,
     pub owner: Option<u64>,
-    pub roles: Vec<String>,
+    pub roles: FactRoles,
+}
+
+/// Role dzwoniącego w modelu testu: pełny zbiór albo nieznane (strażnik do KP6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FactRoles {
+    Complete(Vec<String>),
+    Unknown,
+}
+
+impl FactRoles {
+    /// Pełny zbiór ról z listy.
+    pub fn of(list: &[&str]) -> Self {
+        Self::Complete(list.iter().map(|role| role.to_string()).collect())
+    }
+}
+
+/// Najwięcej ról w politykach, przy których model wylicza wszystkie zbiory ról.
+const MAX_ENUMERATED_ROLES: usize = 12;
+
+/// Każdy zbiór ról z ról, które wymieniają polityki `policies`: przy rolach nieznanych zgoda
+/// jest zgodą przy każdym z nich, a role spoza polityk niczego nie zmieniają.
+pub fn role_sets(policies: &[Vec<Spec>]) -> Vec<Vec<String>> {
+    let mut named: Vec<String> = policies
+        .iter()
+        .flatten()
+        .filter_map(|spec| match &spec.who {
+            Subject::Roles(roles) => Some(roles.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    named.sort();
+    named.dedup();
+    assert!(
+        named.len() <= MAX_ENUMERATED_ROLES,
+        "too many roles to enumerate"
+    );
+    (0..1u32 << named.len())
+        .map(|mask| {
+            named
+                .iter()
+                .enumerate()
+                .filter(|(bit, _)| mask & (1 << bit) != 0)
+                .map(|(_, role)| role.clone())
+                .collect()
+        })
+        .collect()
 }
 
 impl Facts {
@@ -137,7 +184,11 @@ impl Facts {
             None => Identity::TopLevel(self.id),
             Some(owner) => Identity::Member { id: self.id, owner },
         };
-        Caller::new(identity, self.roles.iter().cloned().collect()).unwrap()
+        let roles = match &self.roles {
+            FactRoles::Complete(roles) => Roles::Complete(roles.iter().cloned().collect()),
+            FactRoles::Unknown => Roles::Unknown,
+        };
+        Caller::new(identity, roles).unwrap()
     }
 
     /// Przestrzeń dzwoniącego według FW-258, liczona tu niezależnie od silnika.
@@ -185,8 +236,18 @@ impl Want {
     }
 }
 
-/// Wzorcowa ocena z rozpoznania (rozdz. 4.1), napisana niezależnie od silnika.
+/// Wzorcowa ocena z rozpoznania (rozdz. 4.1), napisana niezależnie od silnika. Przy rolach
+/// nieznanych zgoda tylko wtedy, gdy jest zgodą przy każdym zbiorze ról ([`role_sets`]).
 pub fn reference(policies: &[Vec<Spec>], facts: &Facts, want: &Want) -> bool {
+    let FactRoles::Complete(known) = &facts.roles else {
+        return role_sets(policies).into_iter().all(|roles| {
+            let facts = Facts {
+                roles: FactRoles::Complete(roles),
+                ..facts.clone()
+            };
+            reference(policies, &facts, want)
+        });
+    };
     let names = |names: &Names, name: &str| match names {
         Names::None => false,
         Names::All => true,
@@ -196,7 +257,7 @@ pub fn reference(policies: &[Vec<Spec>], facts: &Facts, want: &Want) -> bool {
         let subject = match &spec.who {
             Subject::Identities(ids) => ids.contains(&facts.id),
             Subject::Namespaces(ids) => ids.contains(&facts.namespace()),
-            Subject::Roles(roles) => roles.iter().any(|r| facts.roles.contains(r)),
+            Subject::Roles(roles) => roles.iter().any(|r| known.contains(r)),
             Subject::Anyone => true,
         };
         let action = match one {
@@ -309,6 +370,14 @@ pub fn random_spec(rng: &mut Rng) -> Spec {
 pub fn random_facts(rng: &mut Rng) -> Facts {
     let id = 1 + rng.below(8) as u64;
     let owner = (id > 4).then(|| id - 4);
+    // Co piąty dzwoniący ma role nieznane (strażnik do KP6).
+    if rng.below(5) == 0 {
+        return Facts {
+            id,
+            owner,
+            roles: FactRoles::Unknown,
+        };
+    }
     let mut roles = BTreeSet::new();
     for _ in 0..rng.below(3) {
         roles.insert(rng.pick(ROLES).to_string());
@@ -316,7 +385,7 @@ pub fn random_facts(rng: &mut Rng) -> Facts {
     Facts {
         id,
         owner,
-        roles: roles.into_iter().collect(),
+        roles: FactRoles::Complete(roles.into_iter().collect()),
     }
 }
 
@@ -391,7 +460,22 @@ pub struct DecideVector {
 pub struct CallerVector {
     pub identity: String,
     pub owner: Option<String>,
-    pub roles: Vec<String>,
+    pub roles: RolesVector,
+}
+
+/// Role dzwoniącego w wektorze: lista albo napis `unknown` (role nieznane, strażnik do KP6).
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum RolesVector {
+    Complete(Vec<String>),
+    Unknown(UnknownRoles),
+}
+
+/// Napis `unknown` w polu ról wektora.
+#[derive(Debug, Deserialize)]
+pub enum UnknownRoles {
+    #[serde(rename = "unknown")]
+    Unknown,
 }
 
 #[derive(Debug, Deserialize)]
@@ -449,7 +533,10 @@ impl DecideVector {
                 .owner
                 .as_ref()
                 .map(|owner| owner.parse().unwrap()),
-            roles: self.caller.roles.clone(),
+            roles: match &self.caller.roles {
+                RolesVector::Complete(roles) => FactRoles::Complete(roles.clone()),
+                RolesVector::Unknown(UnknownRoles::Unknown) => FactRoles::Unknown,
+            },
         }
     }
 

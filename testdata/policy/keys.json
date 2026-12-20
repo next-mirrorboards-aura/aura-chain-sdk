@@ -1,5 +1,5 @@
 {
-  "description": "Keys and values of the heads of the policy module of aura: the raw key of the head of each id in the store policy and the encoded PolicyHead. Written by go test -run TestKeyVectors -update-keys in aura/policy/v1.",
+  "description": "Keys and values of the heads of the policy module of aura: the raw key of the head of each id in the store policy and the encoded PolicyHead, and the raw key of the content of each id, whose value is the written bytes. Written by go test -run TestKeyVectors -update-keys in aura/policy/v1.",
   "store_key": "policy",
   "heads_prefix": 1,
   "heads": [
@@ -29,6 +29,25 @@
       "version": "18446744073709551615",
       "hash": "5c03b910b231b823c172f571b37df4bfac46f83a5691fe724bcbe6485a76418f",
       "value": "0a40616b61736831716770717971737a716770717971737a716770717971737a716770717971737a716770717971737a716770717971737a71677071366a7468683410ffffffffffffffffff0118ffffffffffffffffff0122205c03b910b231b823c172f571b37df4bfac46f83a5691fe724bcbe6485a76418f"
+    }
+  ],
+  "contents_prefix": 2,
+  "contents": [
+    {
+      "id": "0",
+      "key": "020000000000000000"
+    },
+    {
+      "id": "1",
+      "key": "020000000000000001"
+    },
+    {
+      "id": "256",
+      "key": "020000000000000100"
+    },
+    {
+      "id": "18446744073709551615",
+      "key": "02ffffffffffffffff"
     }
   ],
   "undecodable": [

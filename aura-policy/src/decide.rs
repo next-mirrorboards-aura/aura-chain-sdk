@@ -21,11 +21,24 @@ pub enum Identity {
     },
 }
 
+/// Role dzwoniącego w obiektach usługi.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Roles {
+    /// Pełny zbiór ról dzwoniącego w obiektach usługi. Niepełna lista (np. lista budzenia bramy)
+    /// to nie ten wariant: zakaz dla roli spoza niej by go ominął.
+    Complete(BTreeSet<String>),
+    /// Role nieznane: strażnik do KP6 nie widzi ról dzwoniącego w obiektach. Ocena jest wtedy
+    /// dolnym oszacowaniem, zgodą tylko wtedy, gdy byłaby zgodą przy każdym zbiorze ról: zgoda
+    /// dla roli nie obejmuje dzwoniącego, a zakaz dla roli obejmuje każdego. Brama, której
+    /// zgoda na obudzenie jest górnym oszacowaniem, tego trybu nie używa.
+    Unknown,
+}
+
 /// Dzwoniący, jak go widzą brama i strażnik po sprawdzeniu podpisu i delegacji.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Caller {
     identity: Identity,
-    roles: BTreeSet<String>,
+    roles: Roles,
 }
 
 /// Błąd faktów o dzwoniącym: takich faktów łańcuch ani usługa nie dają.
@@ -45,8 +58,9 @@ pub enum CallerError {
 impl Caller {
     /// Dzwoniący `identity` z rolami `roles` w obiektach usługi, która wskazuje oceniane
     /// polityki. Wbudowanej roli kitu `anyone` się tu nie podaje: każdego dzwoniącego obejmuje
-    /// podmiot `Anyone`, a rola `anyone` w zbiorze to [`CallerError::Role`].
-    pub fn new(identity: Identity, roles: BTreeSet<String>) -> Result<Self, CallerError> {
+    /// podmiot `Anyone`, a rola `anyone` w pełnym zbiorze to [`CallerError::Role`]. Role
+    /// nieznane ([`Roles::Unknown`]) nie mają składni do sprawdzenia.
+    pub fn new(identity: Identity, roles: Roles) -> Result<Self, CallerError> {
         match identity {
             Identity::TopLevel(0) | Identity::Member { id: 0, .. } => {
                 return Err(CallerError::Zero);
@@ -55,7 +69,9 @@ impl Caller {
             Identity::Member { id, owner } if id == owner => return Err(CallerError::OwnsItself),
             Identity::TopLevel(_) | Identity::Member { .. } => {}
         }
-        if !roles.iter().all(|role| is_role(role)) {
+        if let Roles::Complete(known) = &roles
+            && !known.iter().all(|role| is_role(role))
+        {
             return Err(CallerError::Role);
         }
         Ok(Self { identity, roles })
@@ -83,19 +99,24 @@ impl Caller {
     }
 
     /// Role dzwoniącego w obiektach usługi.
-    pub fn roles(&self) -> &BTreeSet<String> {
+    pub fn roles(&self) -> &Roles {
         &self.roles
     }
 
-    /// Czy podmiot reguły obejmuje dzwoniącego. Przestrzeń obejmuje dzwoniącego, gdy jest jego
-    /// przestrzenią; numer tożsamości, która nie jest najwyższego poziomu, nie wskazuje więc
-    /// żadnej przestrzeni. Porównanie idzie po numerach, nigdy po nazwach.
-    fn is(&self, who: &Who) -> bool {
-        match who {
-            Who::Identities(ids) => ids.contains(&self.id()),
-            Who::Namespaces(ids) => ids.contains(&self.namespace()),
-            Who::Participants(roles) => !roles.is_disjoint(&self.roles),
-            Who::Anyone => true,
+    /// Czy podmiot reguły o skutku `effect` obejmuje dzwoniącego. Przestrzeń obejmuje
+    /// dzwoniącego, gdy jest jego przestrzenią; numer tożsamości, która nie jest najwyższego
+    /// poziomu, nie wskazuje więc żadnej przestrzeni. Porównanie idzie po numerach, nigdy po
+    /// nazwach. Przy rolach nieznanych zgoda dla ról liczy się jak przy pustym zbiorze ról,
+    /// a zakaz jak przy zbiorze wszystkich ról ([`Roles::Unknown`]).
+    fn is(&self, who: &Who, effect: Effect) -> bool {
+        match (who, &self.roles) {
+            (Who::Identities(ids), _) => ids.contains(&self.id()),
+            (Who::Namespaces(ids), _) => ids.contains(&self.namespace()),
+            (Who::Participants(roles), Roles::Complete(known)) => !roles.is_disjoint(known),
+            // Polityka nie ma pustego zbioru ról (dekoder: `entry_count`), więc zakaz dla ról
+            // obejmuje dzwoniącego przy zbiorze wszystkich ról.
+            (Who::Participants(_), Roles::Unknown) => effect == Effect::Deny,
+            (Who::Anyone, _) => true,
         }
     }
 }
@@ -248,6 +269,10 @@ impl Step<'_> {
 pub struct Explanation<'a> {
     /// Oceny kolejnych czynności żądania; puste, gdy usługa nie wskazuje polityk.
     pub steps: Vec<Step<'a>>,
+    /// Ocena przy rolach nieznanych ([`Roles::Unknown`]): dopasowania reguł dla ról są wtedy
+    /// założeniem, nie faktem. Zakaz dla roli stoi w `denies`, jakby dzwoniący miał każdą rolę,
+    /// a zgoda dla roli nie stoi w `allows`, jakby nie miał żadnej.
+    pub roles_unknown: bool,
 }
 
 impl Explanation<'_> {
@@ -272,7 +297,10 @@ pub fn decide(policies: &Policies, caller: &Caller, act: Act<'_>) -> Decision {
 /// odmowa (FW-249).
 pub fn explain<'a>(policies: &Policies, caller: &Caller, act: Act<'a>) -> Explanation<'a> {
     if policies.0.is_empty() {
-        return Explanation { steps: Vec::new() };
+        return Explanation {
+            steps: Vec::new(),
+            roles_unknown: caller.roles == Roles::Unknown,
+        };
     }
 
     let steps = act
@@ -286,7 +314,7 @@ pub fn explain<'a>(policies: &Policies, caller: &Caller, act: Act<'a>) -> Explan
             };
             for (policy_index, policy) in policies.0.iter().enumerate() {
                 for (rule_index, rule) in policy.rules().iter().enumerate() {
-                    if !(caller.is(rule.who()) && rule.covers(need)) {
+                    if !(caller.is(rule.who(), rule.effect()) && rule.covers(need)) {
                         continue;
                     }
                     let found = Match {
@@ -303,5 +331,8 @@ pub fn explain<'a>(policies: &Policies, caller: &Caller, act: Act<'a>) -> Explan
         })
         .collect();
 
-    Explanation { steps }
+    Explanation {
+        steps,
+        roles_unknown: caller.roles == Roles::Unknown,
+    }
 }

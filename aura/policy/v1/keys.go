@@ -6,7 +6,7 @@ import (
 )
 
 // Magazyn modułu policy: nazwa i przedrostki kolekcji. Keeper zapisuje nimi stan, a strażnik (Rust,
-// `aura_chain_sdk::policy`) czyta nimi głowę polityki z dowodem, więc to kontrakt obu stron
+// `aura_chain_sdk::policy`) czyta nimi głowę i treść polityki z dowodem, więc to kontrakt obu stron
 // (FW-71), z wektorami `testdata/policy/keys.json`.
 const (
 	// StoreKey to nazwa magazynu modułu w drzewie magazynów aury.
@@ -35,6 +35,12 @@ const (
 // collections.Map z Uint64Key.
 func HeadKey(id uint64) []byte {
 	return binary.BigEndian.AppendUint64([]byte{HeadsPrefix}, id)
+}
+
+// ContentKey zwraca surowy klucz treści wpisu id w magazynie modułu: przedrostek i id u64 BE, jak
+// klucz collections.Map z Uint64Key; wartość to dokładnie zapisane bajty (collections.BytesValue).
+func ContentKey(id uint64) []byte {
+	return binary.BigEndian.AppendUint64([]byte{ContentsPrefix}, id)
 }
 
 // ContentHash to skrót treści w głowie: SHA-256 dokładnie zapisanych bajtów.
