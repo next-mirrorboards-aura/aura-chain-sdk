@@ -19,7 +19,7 @@ use crate::proto::aura::mirrorlink::v1::{
     Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
 };
 use crate::proto::aura::policy::v1::{
-    PolicyHead, QueryClient as PolicyClient, QueryPolicyHeadRequest,
+    PolicyHead, QueryClient as PolicyClient, QueryPolicyHeadRequest, QueryPolicyRequest,
 };
 
 /// Klient węzła aura chaina.
@@ -64,6 +64,18 @@ pub enum ChainError {
     /// łańcuch odrzucił transakcję (klienci wspólni z łańcuchem Mirrorboards).
     #[error(transparent)]
     Node(#[from] mirrorboards_chain_sdk::chain::ChainError),
+}
+
+/// Wpis polityki z jednej odpowiedzi węzła, czyli z jednego stanu aury: głowa, bajty bieżącej
+/// wersji (ze skrótem z głowy) i oczekująca oferta admina.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredPolicy {
+    /// Głowa: admin, właściciel, wersja i skrót bajtów.
+    pub head: PolicyHead,
+    /// Bajty bieżącej wersji; puste przy wersji 0.
+    pub policy: Vec<u8>,
+    /// Konto, któremu admin zaoferował wpis; puste, gdy oferty nie ma.
+    pub offered_admin: String,
 }
 
 /// Błąd jednej próby dowodu tożsamości usługi ([`Chain::service_proof`]).
@@ -267,6 +279,38 @@ where
             .ok_or(ChainError::Unreadable(
                 "a policy head answer without a head",
             ))
+    }
+
+    /// Wpis polityki `id` albo `None`, gdy wpisu nie ma. Bajty, których SHA-256 nie jest skrótem
+    /// z głowy, to odpowiedź nie do przeczytania: węzeł podaje treść innej wersji.
+    pub async fn policy(&self, id: u64) -> Result<Option<StoredPolicy>, ChainError> {
+        use sha2::Digest as _;
+
+        let request = QueryPolicyRequest {
+            id,
+            ..Default::default()
+        };
+        let response = match self.policy.policy(request).await {
+            Ok(response) => response.into_owned(),
+            Err(error) if error.code == ErrorCode::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        let head = response
+            .head
+            .into_option()
+            .ok_or(ChainError::Unreadable("a policy answer without a head"))?;
+        let hashed = head.version == 0 && response.policy.is_empty() && head.hash.is_empty()
+            || sha2::Sha256::digest(&response.policy)[..] == head.hash[..];
+        if !hashed {
+            return Err(ChainError::Unreadable(
+                "a policy whose bytes do not have the hash of its head",
+            ));
+        }
+        Ok(Some(StoredPolicy {
+            head,
+            policy: response.policy,
+            offered_admin: response.offered_admin,
+        }))
     }
 
     /// Konto aury o adresie `address` albo `None`, gdy go nie ma.

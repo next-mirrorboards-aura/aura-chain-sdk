@@ -88,6 +88,9 @@ message MsgAcceptPolicyAdminRequest {
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // Numer wpisu.
   uint64 id = 2;
+  // Wersja wpisu, którą konto przyjmuje: inna wersja w bloku (stary admin zapisał wpis po
+  // ofercie) to odmowa ErrVersionConflict, więc konto nie przejmuje treści, której nie widziało.
+  uint64 expected_version = 3;
 }
 
 // Wpis przyjęty.

@@ -119,9 +119,39 @@ impl PolicyQuery for FakePolicy {
     async fn policy(
         &self,
         _: RequestContext,
-        _: ServiceRequest<'_, QueryPolicyRequest>,
+        request: ServiceRequest<'_, QueryPolicyRequest>,
     ) -> ServiceResult<QueryPolicyResponse> {
-        Err(ConnectError::unimplemented("not in the fake"))
+        use sha2::Digest as _;
+
+        let head = |version: u64, hash: Vec<u8>| PolicyHead {
+            admin: "akash1admin".to_owned(),
+            owner: 7,
+            version,
+            hash,
+            ..Default::default()
+        };
+        let (head, policy, offered_admin) = match request.id {
+            1 => (
+                head(2, sha2::Sha256::digest(b"bytes").to_vec()).into(),
+                b"bytes".to_vec(),
+                "akash1next".to_owned(),
+            ),
+            2 => return Err(ConnectError::not_found("policy 2: policy not found")),
+            4 => (head(0, Vec::new()).into(), Vec::new(), String::new()),
+            5 => (
+                head(2, sha2::Sha256::digest(b"older").to_vec()).into(),
+                b"bytes".to_vec(),
+                String::new(),
+            ),
+            _ => (Default::default(), Vec::new(), String::new()),
+        };
+        Ok(QueryPolicyResponse {
+            head,
+            policy,
+            offered_admin,
+            ..Default::default()
+        }
+        .into())
     }
 
     async fn policy_head(
@@ -376,6 +406,26 @@ async fn the_pin_and_the_policy_head_are_present_absent_or_unreadable() {
         chain.policy_head(3).await,
         Err(ChainError::Unreadable(_))
     ));
+
+    // Wpis z treścią i ofertą z jednej odpowiedzi; bajty muszą mieć skrót z głowy.
+    let stored = chain.policy(1).await.unwrap().expect("policy 1 is there");
+    assert_eq!(
+        (
+            stored.head.version,
+            stored.policy.as_slice(),
+            stored.offered_admin.as_str()
+        ),
+        (2, &b"bytes"[..], "akash1next")
+    );
+    let empty = chain.policy(4).await.unwrap().expect("policy 4 is there");
+    assert_eq!((empty.head.version, empty.policy.len()), (0, 0));
+    assert_eq!(chain.policy(2).await.unwrap(), None);
+    for id in [3, 5] {
+        assert!(
+            matches!(chain.policy(id).await, Err(ChainError::Unreadable(_))),
+            "policy {id}"
+        );
+    }
 
     stop.send(()).unwrap();
     served.await.unwrap().unwrap();

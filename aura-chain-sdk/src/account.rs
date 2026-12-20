@@ -12,3 +12,8 @@ pub const PREFIX: &str = "akash";
 pub fn of_key(public_key: &[u8]) -> Result<String, NotAKey> {
     address::of_key_with(PREFIX, public_key)
 }
+
+/// Czy `text` to adres konta aury w zapisie, który tworzy [`of_key`].
+pub fn is_address(text: &str) -> bool {
+    address::is_account_with(PREFIX, text)
+}

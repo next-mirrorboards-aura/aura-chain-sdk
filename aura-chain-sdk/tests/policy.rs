@@ -220,3 +220,61 @@ fn the_proofs_of_the_gate_follow_the_vectors() {
     assert_eq!(proof_bytes, vectors.largest.proof_bytes);
     assert!(proof_bytes > vectors.largest.value_bytes);
 }
+
+#[test]
+fn the_gas_limit_of_a_policy_transaction_is_half_again_its_simulation() {
+    assert_eq!(policy::gas_limit(0), None);
+    assert_eq!(policy::gas_limit(1), Some(2));
+    assert_eq!(policy::gas_limit(100_001), Some(150_002));
+    // ⌈3 333 333 × 1,5⌉ = 5 000 000 to jeszcze limit; o jeden gaz więcej już nie.
+    assert_eq!(policy::MAX_GAS, 5_000_000);
+    assert_eq!(policy::gas_limit(3_333_333), Some(5_000_000));
+    assert_eq!(policy::gas_limit(3_333_334), None);
+    assert_eq!(policy::gas_limit(u64::MAX), None);
+}
+
+#[test]
+fn the_messages_of_the_module_carry_their_fields() {
+    use aura_chain_sdk::proto::aura::policy::v1::{
+        MsgAcceptPolicyAdminRequest, MsgCreatePolicyRequest, MsgOfferPolicyAdminRequest,
+        MsgWritePolicyRequest,
+    };
+    use mirrorboards_chain_sdk::tx;
+
+    let create = policy::create_message("akash1me", 7);
+    assert_eq!(create.type_url, "/aura.policy.v1.MsgCreatePolicyRequest");
+    let create = tx::response::<MsgCreatePolicyRequest>(&create).unwrap();
+    assert_eq!((create.signer.as_str(), create.owner), ("akash1me", 7));
+
+    let write = policy::write_message("akash1me", 3, 2, vec![1, 2]);
+    assert_eq!(write.type_url, "/aura.policy.v1.MsgWritePolicyRequest");
+    let write = tx::response::<MsgWritePolicyRequest>(&write).unwrap();
+    assert_eq!(
+        (
+            write.signer.as_str(),
+            write.id,
+            write.expected_version,
+            write.policy
+        ),
+        ("akash1me", 3, 2, vec![1, 2])
+    );
+
+    let offer = policy::offer_message("akash1me", 3, "akash1next");
+    assert_eq!(offer.type_url, "/aura.policy.v1.MsgOfferPolicyAdminRequest");
+    let offer = tx::response::<MsgOfferPolicyAdminRequest>(&offer).unwrap();
+    assert_eq!(
+        (offer.signer.as_str(), offer.id, offer.new_admin.as_str()),
+        ("akash1me", 3, "akash1next")
+    );
+
+    let accept = policy::accept_message("akash1next", 3, 4);
+    assert_eq!(
+        accept.type_url,
+        "/aura.policy.v1.MsgAcceptPolicyAdminRequest"
+    );
+    let accept = tx::response::<MsgAcceptPolicyAdminRequest>(&accept).unwrap();
+    assert_eq!(
+        (accept.signer.as_str(), accept.id, accept.expected_version),
+        ("akash1next", 3, 4)
+    );
+}

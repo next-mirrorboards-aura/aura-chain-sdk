@@ -110,7 +110,9 @@ z jednej odpowiedzi, czyli z tego samego stanu aury; `mirrorboards_root_at(heigh
 w stanie aury na wysokości `height` (nagłówek gRPC `x-cosmos-block-height`, `HEIGHT_HEADER`)
 i odrzuca odpowiedź, której nagłówek nie mówi, że pochodzi z tego stanu. `pin(service)` czyta przypięcie usługi
 (`None` przy liczniku 0), `policy_head(id)` głowę polityki (`None` przy `NotFound`),
-a `chain_id()` chain-id, który węzeł podaje o sobie. `latest_stored(store, key)` czyta wpis
+`policy(id)` cały wpis z jednej odpowiedzi `Query/Policy`, czyli z jednego stanu: głowę, bajty
+bieżącej wersji i oczekującą ofertę admina (`StoredPolicy`); bajty bez skrótu z głowy to
+odpowiedź nie do przeczytania, a `chain_id()` chain-id, który węzeł podaje o sobie. `latest_stored(store, key)` czyta wpis
 magazynu aury na najnowszej wysokości razem z nią (bez dowodu). Droga przypięcia jest tu cała,
 żeby `x service pin` i test strażnika przypinały tak samo: `catalog::pin_content` koduje treść
 z licznikiem zapisanego przypięcia (0 bez niego; łańcuch zapisuje następne z licznikiem o jeden
@@ -257,7 +259,9 @@ Moduł `policy` aury (`aura.policy.v1`: `tx.proto`, `query.proto`, `genesis.prot
 `head.proto`; Rust ma typy `head.proto`, `query.proto` i `tx.proto`, a `policy.proto` daje
 `aura-policy`) trzyma wpisy polityk: głowę `PolicyHead{admin, owner, version, hash}` i bajty
 bieżącej wersji. Wpis zakłada dowolne konto aury i zostaje jego adminem; zapisuje admin z oczekiwaną
-wersją, a wpis przechodzi na inne konto, gdy admin go zaoferuje, a konto przyjmie; `owner` jest
+wersją, a wpis przechodzi na inne konto, gdy admin go zaoferuje, a konto przyjmie z oczekiwaną
+wersją (`MsgAcceptPolicyAdmin.expected_version`: zapis starego admina po ofercie kończy
+przyjęcie konfliktem wersji, więc konto nie przejmuje treści, której nie widziało); `owner` jest
 deklaracją (FW-281). `hash` to SHA-256 zapisanych bajtów (`ContentHash`).
 Kontrakt magazynu dla strażnika (FW-71): magazyn `policy`, głowy pod przedrostkiem 1 i treści
 (dokładnie zapisane bajty) pod przedrostkiem 2, oba z kluczem `id` u64 BE (`HeadKey`,
@@ -279,6 +283,14 @@ go test ./aura/policy/v1 -run TestProofVectors -args -update-proofs
 
 Kody błędów modułu mają codespace `policy` (`errors.go`); konflikt wersji ma kod gRPC `Aborted`
 (warto ponowić z nową wersją), a ostatnia wersja i zmiana poza localnetem `FailedPrecondition`.
+Rust ma te kody, po których narzędzie mówi, co się stało (`policy::NOT_ADMIN`,
+`VERSION_CONFLICT`, `TOO_MANY_POLICIES`, `LAST_VERSION`, `NOT_OFFERED`), wiadomości modułu
+(`policy::create_message`, `write_message`, `offer_message`, `accept_message`) i limit gazu
+transakcji modułu w narzędziu (`policy::gas_limit`: ⌈gaz symulacji × 1,5⌉, najwyżej
+`policy::MAX_GAS` = 5 mln, w którym e2e `x` zapisuje politykę ponad 64 000 bajtów).
+Transakcji modułu CLI węzła (`akash tx policy`) nie ma: wpisy zakłada i zmienia `x policy`
+(KP4); zapytania (`akash query policy`) zostają do diagnostyki. Adres konta aury w zapisie
+`account::of_key` sprawdza `account::is_address`.
 
 ## Komórki
 
