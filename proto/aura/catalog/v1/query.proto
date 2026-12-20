@@ -4,6 +4,7 @@ syntax = "proto3";
 package aura.catalog.v1;
 
 import "aura/catalog/v1/catalog.proto";
+import "aura/catalog/v1/pin.proto";
 import "cosmos/base/query/v1beta1/pagination.proto";
 
 option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
@@ -19,6 +20,8 @@ service Query {
   rpc Entries(QueryEntriesRequest) returns (QueryEntriesResponse);
   // Params zwraca parametry modułu (FW-74).
   rpc Params(QueryParamsRequest) returns (QueryParamsResponse);
+  // Pin zwraca przypięcie usługi; usługa bez przypięcia ma pusty wpis z licznikiem 0.
+  rpc Pin(QueryPinRequest) returns (QueryPinResponse);
 }
 
 // Prośba o najnowszą wersję typu.
@@ -60,6 +63,18 @@ message QueryEntriesResponse {
   repeated Entry entries = 1;
   // Następna strona.
   cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// Prośba o przypięcie usługi.
+message QueryPinRequest {
+  // Numer tożsamości usługi.
+  uint64 service = 1;
+}
+
+// Przypięcie usługi.
+message QueryPinResponse {
+  // Przypięcie; licznik 0, gdy usługa nie ma przypięcia.
+  Pin pin = 1;
 }
 
 // Prośba o parametry modułu.

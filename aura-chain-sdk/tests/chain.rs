@@ -70,6 +70,14 @@ impl Query for FakeCatalog {
     ) -> ServiceResult<QueryParamsResponse> {
         Err(ConnectError::unimplemented("not in the fake"))
     }
+
+    async fn pin(
+        &self,
+        _: RequestContext,
+        _: ServiceRequest<'_, aura_chain_sdk::proto::aura::catalog::v1::QueryPinRequest>,
+    ) -> ServiceResult<aura_chain_sdk::proto::aura::catalog::v1::QueryPinResponse> {
+        Err(ConnectError::unimplemented("not in the fake"))
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

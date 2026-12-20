@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+// Przypięcie polityki usługi w katalogu (FW-282).
+package aura.catalog.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
+
+// Treść przypięcia, którą podpisuje klucz tożsamości usługi: secp256k1 nad SHA-256(
+// `aura/catalog/pin/v1` || bajty treści), 64 bajty r||s z niskim s. Łańcuch dekoduje treść dopiero
+// po sprawdzeniu podpisu nad jej bajtami.
+message PinContent {
+  // Chain-id łańcucha aury, na którym przypięcie obowiązuje.
+  string aura_chain_id = 1;
+  // Chain-id łańcucha Mirrorboards przypiętego w mirrorlink tej aury.
+  string mirrorboards_chain_id = 2;
+  // Numer tożsamości usługi na łańcuchu Mirrorboards.
+  uint64 service = 3;
+  // Numer wpisu polityki w module policy; 0 odpina politykę.
+  uint64 policy = 4;
+  // Liczba przyjętych wcześniej przypięć i odpięć tej usługi: każdy podpis przechodzi raz.
+  uint64 sequence = 5;
+  // Czas bloku aury w sekundach od epoki Unix, po którym podpis nie przechodzi; najwyżej godzinę
+  // po bloku, w którym przypięcie trafia na łańcuch. Zwykła liczba, nie Timestamp: wiadomość
+  // zagnieżdżona przenosiłaby nieznane pola przez sprawdzenie kanonicznych bajtów.
+  uint64 expires_at = 6;
+}
+
+// Przypięcie usługi w stanie katalogu, pod kluczem przedrostka 4 i numeru usługi u64 BE.
+// Strażnik czyta je z dowodem i przyjmuje tylko wtedy, gdy łańcuch, klient i klucz są te, które
+// widzi na swoim najnowszym korzeniu Mirrorboards.
+message Pin {
+  // Numer wpisu polityki; 0 po odpięciu.
+  uint64 policy = 1;
+  // Liczba przyjętych przypięć i odpięć usługi, od 1.
+  uint64 sequence = 2;
+  // Chain-id łańcucha Mirrorboards, z którego tożsamość usługi została udowodniona.
+  string mirrorboards_chain_id = 3;
+  // Klient mirrorlink, którego korzeń udowodnił tożsamość usługi.
+  string client_id = 4;
+  // Klucz tożsamości usługi (secp256k1, 33 bajty), który podpisał przypięcie.
+  bytes key = 5;
+}
+
+// Jedna operacja dowodu ICS23 wpisu z magazynu łańcucha Mirrorboards.
+message ProofOp {
+  // Rodzaj operacji: `ics23:iavl` albo `ics23:simple`.
+  string type = 1;
+  // Klucz operacji.
+  bytes key = 2;
+  // Zakodowany CommitmentProof ICS23, najwyżej 16 KiB.
+  bytes data = 3;
+}
+
+// Przypięcie usługi przyjęte w bloku: kto je wniósł i jakim kluczem i klientem udowodniono
+// tożsamość usługi.
+message EventPolicyPinned {
+  // Numer tożsamości usługi.
+  uint64 service = 1;
+  // Numer wpisu polityki; 0 to odpięcie.
+  uint64 policy = 2;
+  // Liczba przyjętych przypięć i odpięć usługi po tym.
+  uint64 sequence = 3;
+  // Konto aury, które wniosło przypięcie.
+  string signer = 4;
+  // Klucz tożsamości usługi, który podpisał.
+  bytes key = 5;
+  // Klient mirrorlink, którego korzeń udowodnił tożsamość.
+  string client_id = 6;
+}

@@ -234,47 +234,206 @@ func (m *MsgUpdateParamsResponse) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_MsgUpdateParamsResponse proto.InternalMessageInfo
 
+// Przypięcie polityki usługi.
+type MsgPinPolicyRequest struct {
+	// Konto aury, które wnosi przypięcie i płaci za nie (przekaźnik, CI).
+	Signer string `protobuf:"bytes,1,opt,name=signer,proto3" json:"signer,omitempty"`
+	// Numer tożsamości usługi; ten sam co w treści.
+	Service uint64 `protobuf:"varint,2,opt,name=service,proto3" json:"service,omitempty"`
+	// Zakodowana treść PinContent, najwyżej 1 KiB.
+	Content []byte `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
+	// Podpis treści kluczem tożsamości usługi: 64 bajty r||s z niskim s.
+	Signature []byte `protobuf:"bytes,4,opt,name=signature,proto3" json:"signature,omitempty"`
+	// Zakodowana tożsamość usługi (`mirrorboards.identity.v1.Identity`) z magazynu Mirrorboards.
+	Identity []byte `protobuf:"bytes,5,opt,name=identity,proto3" json:"identity,omitempty"`
+	// Wysokość Mirrorboards H zapytania o tożsamość; korzeń nagłówka H+1 to najnowszy korzeń
+	// przypiętego klienta.
+	IdentityHeight uint64 `protobuf:"varint,6,opt,name=identity_height,json=identityHeight,proto3" json:"identity_height,omitempty"`
+	// Dowód ICS23 tożsamości na wysokości H: dokładnie dwie operacje.
+	Proof []*ProofOp `protobuf:"bytes,7,rep,name=proof,proto3" json:"proof,omitempty"`
+}
+
+func (m *MsgPinPolicyRequest) Reset()         { *m = MsgPinPolicyRequest{} }
+func (m *MsgPinPolicyRequest) String() string { return proto.CompactTextString(m) }
+func (*MsgPinPolicyRequest) ProtoMessage()    {}
+func (*MsgPinPolicyRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_c56701c469ad1a6d, []int{4}
+}
+func (m *MsgPinPolicyRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgPinPolicyRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgPinPolicyRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgPinPolicyRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgPinPolicyRequest.Merge(m, src)
+}
+func (m *MsgPinPolicyRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgPinPolicyRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgPinPolicyRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgPinPolicyRequest proto.InternalMessageInfo
+
+func (m *MsgPinPolicyRequest) GetSigner() string {
+	if m != nil {
+		return m.Signer
+	}
+	return ""
+}
+
+func (m *MsgPinPolicyRequest) GetService() uint64 {
+	if m != nil {
+		return m.Service
+	}
+	return 0
+}
+
+func (m *MsgPinPolicyRequest) GetContent() []byte {
+	if m != nil {
+		return m.Content
+	}
+	return nil
+}
+
+func (m *MsgPinPolicyRequest) GetSignature() []byte {
+	if m != nil {
+		return m.Signature
+	}
+	return nil
+}
+
+func (m *MsgPinPolicyRequest) GetIdentity() []byte {
+	if m != nil {
+		return m.Identity
+	}
+	return nil
+}
+
+func (m *MsgPinPolicyRequest) GetIdentityHeight() uint64 {
+	if m != nil {
+		return m.IdentityHeight
+	}
+	return 0
+}
+
+func (m *MsgPinPolicyRequest) GetProof() []*ProofOp {
+	if m != nil {
+		return m.Proof
+	}
+	return nil
+}
+
+// Przyjęte przypięcie.
+type MsgPinPolicyResponse struct {
+	// Liczba przyjętych przypięć i odpięć usługi po tym.
+	Sequence uint64 `protobuf:"varint,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
+}
+
+func (m *MsgPinPolicyResponse) Reset()         { *m = MsgPinPolicyResponse{} }
+func (m *MsgPinPolicyResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgPinPolicyResponse) ProtoMessage()    {}
+func (*MsgPinPolicyResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_c56701c469ad1a6d, []int{5}
+}
+func (m *MsgPinPolicyResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgPinPolicyResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgPinPolicyResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgPinPolicyResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgPinPolicyResponse.Merge(m, src)
+}
+func (m *MsgPinPolicyResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgPinPolicyResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgPinPolicyResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgPinPolicyResponse proto.InternalMessageInfo
+
+func (m *MsgPinPolicyResponse) GetSequence() uint64 {
+	if m != nil {
+		return m.Sequence
+	}
+	return 0
+}
+
 func init() {
 	proto.RegisterType((*MsgPublishRequest)(nil), "aura.catalog.v1.MsgPublishRequest")
 	proto.RegisterType((*MsgPublishResponse)(nil), "aura.catalog.v1.MsgPublishResponse")
 	proto.RegisterType((*MsgUpdateParamsRequest)(nil), "aura.catalog.v1.MsgUpdateParamsRequest")
 	proto.RegisterType((*MsgUpdateParamsResponse)(nil), "aura.catalog.v1.MsgUpdateParamsResponse")
+	proto.RegisterType((*MsgPinPolicyRequest)(nil), "aura.catalog.v1.MsgPinPolicyRequest")
+	proto.RegisterType((*MsgPinPolicyResponse)(nil), "aura.catalog.v1.MsgPinPolicyResponse")
 }
 
 func init() { proto.RegisterFile("aura/catalog/v1/tx.proto", fileDescriptor_c56701c469ad1a6d) }
 
 var fileDescriptor_c56701c469ad1a6d = []byte{
-	// 474 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x84, 0x53, 0x31, 0x6f, 0xd3, 0x40,
-	0x14, 0xce, 0xd1, 0x36, 0x55, 0x8f, 0x02, 0xea, 0x09, 0x11, 0xd7, 0x02, 0xab, 0x32, 0x42, 0x8d,
-	0x22, 0xd9, 0x47, 0x8a, 0xd4, 0xa1, 0x4c, 0x64, 0x44, 0x8a, 0x54, 0xb9, 0x62, 0x61, 0xa9, 0x2e,
-	0xf6, 0xc9, 0x39, 0x51, 0xfb, 0xcc, 0xbd, 0x73, 0xd4, 0x6e, 0x88, 0x91, 0x89, 0x9f, 0x01, 0x5b,
-	0x06, 0x16, 0x66, 0x16, 0xc6, 0x8a, 0x89, 0x11, 0x25, 0x43, 0xfe, 0x06, 0xf2, 0xf9, 0xa2, 0x84,
-	0xa4, 0xa2, 0xcb, 0xe9, 0x5e, 0xbe, 0xef, 0xbd, 0xf7, 0x7d, 0xdf, 0xc5, 0xd8, 0x61, 0xa5, 0x62,
-	0x34, 0x66, 0x9a, 0x5d, 0xc8, 0x94, 0x8e, 0xba, 0x54, 0x5f, 0x86, 0x85, 0x92, 0x5a, 0x92, 0x07,
-	0x15, 0x12, 0x5a, 0x24, 0x1c, 0x75, 0xdd, 0x3d, 0x96, 0x89, 0x5c, 0x52, 0x73, 0xd6, 0x1c, 0xf7,
-	0xc9, 0x6a, 0xf7, 0x9c, 0x5e, 0xc3, 0xad, 0x58, 0x42, 0x26, 0x81, 0x66, 0x60, 0xc0, 0x0c, 0xe6,
-	0xc0, 0x7e, 0x0d, 0x9c, 0x9b, 0x8a, 0xd6, 0x45, 0x0d, 0xf9, 0x5f, 0x11, 0xde, 0xeb, 0x43, 0x7a,
-	0x5a, 0x0e, 0x2e, 0x04, 0x0c, 0x23, 0xfe, 0xbe, 0xe4, 0xa0, 0xc9, 0x73, 0xdc, 0x04, 0x91, 0xe6,
-	0x5c, 0x39, 0xe8, 0x00, 0xb5, 0x77, 0x7a, 0xce, 0xaf, 0x6f, 0xc1, 0x43, 0xdb, 0xf7, 0x2a, 0x49,
-	0x14, 0x07, 0x38, 0xd3, 0x4a, 0xe4, 0x69, 0x64, 0x79, 0x84, 0xe0, 0x4d, 0x7d, 0x55, 0x70, 0xe7,
-	0x4e, 0xc5, 0x8f, 0xcc, 0x9d, 0x3c, 0xc3, 0xf7, 0x13, 0x0e, 0xb1, 0x12, 0x85, 0x96, 0xea, 0x1c,
-	0xb8, 0x76, 0x36, 0x0e, 0x50, 0x7b, 0x37, 0xba, 0xb7, 0xf8, 0xf5, 0x8c, 0xeb, 0x93, 0xc3, 0x8f,
-	0xb3, 0x71, 0xc7, 0xce, 0xf9, 0x34, 0x1b, 0x77, 0x5a, 0xff, 0xb8, 0x5c, 0x88, 0xf3, 0x43, 0x4c,
-	0x96, 0xa5, 0x42, 0x21, 0x73, 0xe0, 0xc4, 0xc1, 0xdb, 0x23, 0xae, 0x40, 0xc8, 0xdc, 0x88, 0xdd,
-	0x8c, 0xe6, 0xa5, 0xff, 0x1d, 0xe1, 0x47, 0x7d, 0x48, 0xdf, 0x14, 0x09, 0xd3, 0xfc, 0x94, 0x29,
-	0x96, 0xc1, 0xdc, 0xe0, 0x31, 0xde, 0x61, 0xa5, 0x1e, 0x4a, 0x25, 0xf4, 0xd5, 0xad, 0x1e, 0x17,
-	0x54, 0x72, 0x8c, 0x9b, 0x85, 0x19, 0x64, 0x8c, 0xde, 0x3d, 0x6a, 0x85, 0x2b, 0xcf, 0x16, 0xd6,
-	0x7b, 0x7a, 0x5b, 0x5f, 0x66, 0xe3, 0x0e, 0x8a, 0x2c, 0xfb, 0x84, 0x56, 0x1e, 0x17, 0x73, 0x2a,
-	0x9b, 0x8f, 0x57, 0x6d, 0x2e, 0xeb, 0xf4, 0xf7, 0x71, 0x6b, 0x4d, 0x7a, 0x6d, 0xf8, 0xe8, 0x07,
-	0xc2, 0x1b, 0x7d, 0x48, 0x49, 0x84, 0xb7, 0x6d, 0x16, 0xc4, 0x5f, 0x93, 0xb1, 0xf6, 0xa6, 0xee,
-	0xd3, 0xff, 0x72, 0x6c, 0x98, 0x0c, 0xef, 0x2e, 0xef, 0x24, 0x87, 0x37, 0x35, 0xdd, 0x10, 0xa8,
-	0xdb, 0xbe, 0x9d, 0x58, 0xaf, 0x70, 0xb7, 0x3e, 0x54, 0xc9, 0xf4, 0x92, 0x9f, 0x13, 0x0f, 0x5d,
-	0x4f, 0x3c, 0xf4, 0x67, 0xe2, 0xa1, 0xcf, 0x53, 0xaf, 0x71, 0x3d, 0xf5, 0x1a, 0xbf, 0xa7, 0x5e,
-	0xe3, 0xed, 0xeb, 0x54, 0xe8, 0x61, 0x39, 0x08, 0x63, 0x99, 0xd1, 0x9c, 0x5f, 0xea, 0x20, 0x13,
-	0x4a, 0x49, 0x35, 0x90, 0x4c, 0x25, 0x10, 0x98, 0xd4, 0xaa, 0x23, 0x88, 0x87, 0x4c, 0xe4, 0x01,
-	0x24, 0xef, 0xe8, 0xca, 0x67, 0xf1, 0xd2, 0x5e, 0x47, 0xdd, 0x41, 0xd3, 0xfc, 0xcb, 0x5f, 0xfc,
-	0x1d, 0x00, 0x5e, 0xad, 0xf7, 0x71, 0x78, 0x03, 0x00, 0x00,
+	// 638 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0x9c, 0x54, 0x3f, 0x4f, 0xdc, 0x3e,
+	0x18, 0x26, 0x70, 0x7f, 0x38, 0xc3, 0x0f, 0x84, 0x7f, 0xa8, 0x17, 0x22, 0x7a, 0x42, 0x69, 0x11,
+	0x57, 0xa4, 0x4b, 0xca, 0x55, 0x62, 0xa0, 0x53, 0x99, 0xaa, 0x4a, 0xa8, 0x28, 0xa8, 0x52, 0xd5,
+	0x05, 0xf9, 0x12, 0x37, 0xb1, 0x4a, 0xec, 0xd4, 0x76, 0x4e, 0xb0, 0x55, 0x1d, 0x3b, 0xf5, 0x0b,
+	0x74, 0x6f, 0x37, 0x86, 0x2e, 0x7c, 0x83, 0x8e, 0xa8, 0x53, 0xc7, 0x0a, 0x06, 0xbe, 0x46, 0x65,
+	0xc7, 0xb9, 0x83, 0x1c, 0x2a, 0x52, 0x97, 0xc8, 0xaf, 0x9f, 0xe7, 0xb5, 0xdf, 0xe7, 0x7d, 0x9f,
+	0x18, 0xd8, 0x28, 0xe7, 0xc8, 0x0f, 0x91, 0x44, 0x47, 0x2c, 0xf6, 0x87, 0x5b, 0xbe, 0x3c, 0xf6,
+	0x32, 0xce, 0x24, 0x83, 0x8b, 0x0a, 0xf1, 0x0c, 0xe2, 0x0d, 0xb7, 0x9c, 0x25, 0x94, 0x12, 0xca,
+	0x7c, 0xfd, 0x2d, 0x38, 0xce, 0xfd, 0x6a, 0x76, 0x49, 0x2f, 0xe0, 0x95, 0x2a, 0x9c, 0x11, 0x6a,
+	0xa0, 0x76, 0xc8, 0x44, 0xca, 0x84, 0x9f, 0x0a, 0x0d, 0xa4, 0x62, 0x94, 0x53, 0x00, 0x87, 0x3a,
+	0xf2, 0x8b, 0xa0, 0x80, 0xdc, 0x6f, 0x16, 0x58, 0xda, 0x13, 0xf1, 0x7e, 0x3e, 0x38, 0x22, 0x22,
+	0x09, 0xf0, 0xfb, 0x1c, 0x0b, 0x09, 0x1f, 0x83, 0x86, 0x20, 0x31, 0xc5, 0xdc, 0xb6, 0xd6, 0xac,
+	0x6e, 0x6b, 0xd7, 0xfe, 0xf9, 0xbd, 0xb7, 0x6c, 0xf2, 0x9e, 0x45, 0x11, 0xc7, 0x42, 0x1c, 0x48,
+	0x4e, 0x68, 0x1c, 0x18, 0x1e, 0x84, 0xa0, 0x26, 0x4f, 0x32, 0x6c, 0x4f, 0x2b, 0x7e, 0xa0, 0xd7,
+	0x70, 0x1d, 0x2c, 0x44, 0x58, 0x84, 0x9c, 0x64, 0x92, 0xf1, 0x43, 0x81, 0xa5, 0x3d, 0xb3, 0x66,
+	0x75, 0xe7, 0x83, 0xff, 0xc6, 0xbb, 0x07, 0x58, 0xee, 0x6c, 0x7c, 0xbc, 0x3a, 0xdd, 0x34, 0xe7,
+	0x7c, 0xba, 0x3a, 0xdd, 0x6c, 0xdf, 0x50, 0x38, 0x2e, 0xce, 0xf5, 0x00, 0xbc, 0x5e, 0xaa, 0xc8,
+	0x18, 0x15, 0x18, 0xda, 0xa0, 0x39, 0xc4, 0x5c, 0x10, 0x46, 0x75, 0xb1, 0xb5, 0xa0, 0x0c, 0xdd,
+	0x33, 0x0b, 0xdc, 0xdb, 0x13, 0xf1, 0xab, 0x2c, 0x42, 0x12, 0xef, 0x23, 0x8e, 0x52, 0x51, 0x0a,
+	0xdc, 0x06, 0x2d, 0x94, 0xcb, 0x84, 0x71, 0x22, 0x4f, 0xee, 0xd4, 0x38, 0xa6, 0xc2, 0x6d, 0xd0,
+	0xc8, 0xf4, 0x41, 0x5a, 0xe8, 0x5c, 0xbf, 0xed, 0x55, 0x26, 0xea, 0x15, 0xf7, 0xec, 0xd6, 0xbf,
+	0x5e, 0x9d, 0x6e, 0x5a, 0x81, 0x61, 0xef, 0xf8, 0x4a, 0xe3, 0xf8, 0x1c, 0x25, 0x73, 0xb5, 0x2a,
+	0xf3, 0x7a, 0x9d, 0xee, 0x0a, 0x68, 0x4f, 0x94, 0x5e, 0x08, 0x76, 0xcf, 0xa6, 0xc1, 0xff, 0xaa,
+	0x0f, 0x84, 0xee, 0xb3, 0x23, 0x12, 0x9e, 0xfc, 0xfb, 0xd0, 0x6c, 0xd0, 0x14, 0x98, 0x0f, 0x49,
+	0x58, 0xcc, 0xad, 0x16, 0x94, 0xa1, 0x42, 0x42, 0x46, 0x25, 0xa6, 0xe5, 0xcc, 0xca, 0x10, 0xae,
+	0x82, 0x96, 0xca, 0x46, 0x32, 0xe7, 0xd8, 0xae, 0x69, 0x6c, 0xbc, 0x01, 0x1d, 0x30, 0x4b, 0x22,
+	0x4c, 0xa5, 0x6a, 0x6b, 0x5d, 0x83, 0xa3, 0x18, 0x6e, 0x80, 0xc5, 0x72, 0x7d, 0x98, 0x60, 0x12,
+	0x27, 0xd2, 0x6e, 0xe8, 0x5b, 0x17, 0xca, 0xed, 0xe7, 0x7a, 0x17, 0x7a, 0xa0, 0x9e, 0x71, 0xc6,
+	0xde, 0xda, 0xcd, 0xb5, 0x99, 0xee, 0x5c, 0xdf, 0x9e, 0xec, 0xb1, 0x42, 0x5f, 0x66, 0x41, 0x41,
+	0xdb, 0x79, 0x54, 0x31, 0xd0, 0xca, 0x84, 0x81, 0xca, 0x56, 0xb9, 0x7d, 0xb0, 0x7c, 0xb3, 0x75,
+	0xc6, 0x44, 0x0e, 0x98, 0x15, 0xaa, 0x8d, 0x34, 0xc4, 0xc6, 0x45, 0xa3, 0xb8, 0xff, 0x65, 0x1a,
+	0xcc, 0xec, 0x89, 0x18, 0x06, 0xa0, 0x69, 0xbc, 0x07, 0xdd, 0x89, 0x92, 0x26, 0xfe, 0x21, 0xe7,
+	0xc1, 0x5f, 0x39, 0xe6, 0x5e, 0x04, 0xe6, 0xaf, 0xcf, 0x18, 0x6e, 0xdc, 0x96, 0x74, 0x8b, 0x81,
+	0x9d, 0xee, 0xdd, 0x44, 0x73, 0xc5, 0x6b, 0xd0, 0x1a, 0xe9, 0x85, 0x0f, 0x6f, 0x2d, 0xaa, 0xe2,
+	0x24, 0x67, 0xfd, 0x0e, 0x56, 0x71, 0xb2, 0x53, 0xff, 0xa0, 0x3c, 0xbe, 0x1b, 0xfd, 0xb8, 0xe8,
+	0x58, 0xe7, 0x17, 0x1d, 0xeb, 0xf7, 0x45, 0xc7, 0xfa, 0x7c, 0xd9, 0x99, 0x3a, 0xbf, 0xec, 0x4c,
+	0xfd, 0xba, 0xec, 0x4c, 0xbd, 0x79, 0x11, 0x13, 0x99, 0xe4, 0x03, 0x2f, 0x64, 0xa9, 0x4f, 0xf1,
+	0xb1, 0xec, 0xa5, 0x84, 0x73, 0xc6, 0x07, 0x0c, 0xf1, 0x48, 0xf4, 0xf4, 0x94, 0xd4, 0xa7, 0x17,
+	0x26, 0x88, 0xd0, 0x9e, 0x88, 0xde, 0xf9, 0x95, 0xc7, 0xed, 0xa9, 0x59, 0x0e, 0xb7, 0x06, 0x0d,
+	0xfd, 0x5e, 0x3d, 0xf9, 0x33, 0x00, 0x3e, 0x89, 0xb2, 0x77, 0x5d, 0x05, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -293,6 +452,10 @@ type MsgClient interface {
 	Publish(ctx context.Context, in *MsgPublishRequest, opts ...grpc.CallOption) (*MsgPublishResponse, error)
 	// UpdateParams zmienia parametry modułu, np. wydawcę; tylko przez zarząd łańcucha.
 	UpdateParams(ctx context.Context, in *MsgUpdateParamsRequest, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error)
+	// PinPolicy przypina usłudze politykę (albo ją odpina) podpisem klucza jej tożsamości
+	// z Mirrorboards, udowodnionej najnowszym korzeniem przypiętego klienta mirrorlink (FW-282).
+	// Wnosi je dowolne konto aury.
+	PinPolicy(ctx context.Context, in *MsgPinPolicyRequest, opts ...grpc.CallOption) (*MsgPinPolicyResponse, error)
 }
 
 type msgClient struct {
@@ -321,12 +484,25 @@ func (c *msgClient) UpdateParams(ctx context.Context, in *MsgUpdateParamsRequest
 	return out, nil
 }
 
+func (c *msgClient) PinPolicy(ctx context.Context, in *MsgPinPolicyRequest, opts ...grpc.CallOption) (*MsgPinPolicyResponse, error) {
+	out := new(MsgPinPolicyResponse)
+	err := c.cc.Invoke(ctx, "/aura.catalog.v1.Msg/PinPolicy", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MsgServer is the server API for Msg service.
 type MsgServer interface {
 	// Publish dodaje do katalogu następną wersję typu.
 	Publish(context.Context, *MsgPublishRequest) (*MsgPublishResponse, error)
 	// UpdateParams zmienia parametry modułu, np. wydawcę; tylko przez zarząd łańcucha.
 	UpdateParams(context.Context, *MsgUpdateParamsRequest) (*MsgUpdateParamsResponse, error)
+	// PinPolicy przypina usłudze politykę (albo ją odpina) podpisem klucza jej tożsamości
+	// z Mirrorboards, udowodnionej najnowszym korzeniem przypiętego klienta mirrorlink (FW-282).
+	// Wnosi je dowolne konto aury.
+	PinPolicy(context.Context, *MsgPinPolicyRequest) (*MsgPinPolicyResponse, error)
 }
 
 // UnimplementedMsgServer can be embedded to have forward compatible implementations.
@@ -338,6 +514,9 @@ func (*UnimplementedMsgServer) Publish(ctx context.Context, req *MsgPublishReque
 }
 func (*UnimplementedMsgServer) UpdateParams(ctx context.Context, req *MsgUpdateParamsRequest) (*MsgUpdateParamsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UpdateParams not implemented")
+}
+func (*UnimplementedMsgServer) PinPolicy(ctx context.Context, req *MsgPinPolicyRequest) (*MsgPinPolicyResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PinPolicy not implemented")
 }
 
 func RegisterMsgServer(s grpc1.Server, srv MsgServer) {
@@ -380,6 +559,24 @@ func _Msg_UpdateParams_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Msg_PinPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgPinPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).PinPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/aura.catalog.v1.Msg/PinPolicy",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).PinPolicy(ctx, req.(*MsgPinPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 var Msg_serviceDesc = _Msg_serviceDesc
 var _Msg_serviceDesc = grpc.ServiceDesc{
 	ServiceName: "aura.catalog.v1.Msg",
@@ -392,6 +589,10 @@ var _Msg_serviceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateParams",
 			Handler:    _Msg_UpdateParams_Handler,
+		},
+		{
+			MethodName: "PinPolicy",
+			Handler:    _Msg_PinPolicy_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -535,6 +736,109 @@ func (m *MsgUpdateParamsResponse) MarshalToSizedBuffer(dAtA []byte) (int, error)
 	return len(dAtA) - i, nil
 }
 
+func (m *MsgPinPolicyRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgPinPolicyRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgPinPolicyRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.Proof) > 0 {
+		for iNdEx := len(m.Proof) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Proof[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintTx(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x3a
+		}
+	}
+	if m.IdentityHeight != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.IdentityHeight))
+		i--
+		dAtA[i] = 0x30
+	}
+	if len(m.Identity) > 0 {
+		i -= len(m.Identity)
+		copy(dAtA[i:], m.Identity)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Identity)))
+		i--
+		dAtA[i] = 0x2a
+	}
+	if len(m.Signature) > 0 {
+		i -= len(m.Signature)
+		copy(dAtA[i:], m.Signature)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Signature)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.Content) > 0 {
+		i -= len(m.Content)
+		copy(dAtA[i:], m.Content)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Content)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.Service != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.Service))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.Signer) > 0 {
+		i -= len(m.Signer)
+		copy(dAtA[i:], m.Signer)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Signer)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgPinPolicyResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgPinPolicyResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgPinPolicyResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Sequence != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.Sequence))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
 func encodeVarintTx(dAtA []byte, offset int, v uint64) int {
 	offset -= sovTx(v)
 	base := offset
@@ -602,6 +906,55 @@ func (m *MsgUpdateParamsResponse) Size() (n int) {
 	}
 	var l int
 	_ = l
+	return n
+}
+
+func (m *MsgPinPolicyRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Signer)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.Service != 0 {
+		n += 1 + sovTx(uint64(m.Service))
+	}
+	l = len(m.Content)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	l = len(m.Signature)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	l = len(m.Identity)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.IdentityHeight != 0 {
+		n += 1 + sovTx(uint64(m.IdentityHeight))
+	}
+	if len(m.Proof) > 0 {
+		for _, e := range m.Proof {
+			l = e.Size()
+			n += 1 + l + sovTx(uint64(l))
+		}
+	}
+	return n
+}
+
+func (m *MsgPinPolicyResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Sequence != 0 {
+		n += 1 + sovTx(uint64(m.Sequence))
+	}
 	return n
 }
 
@@ -975,6 +1328,331 @@ func (m *MsgUpdateParamsResponse) Unmarshal(dAtA []byte) error {
 			return fmt.Errorf("proto: MsgUpdateParamsResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgPinPolicyRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgPinPolicyRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgPinPolicyRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Signer", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Signer = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Service", wireType)
+			}
+			m.Service = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Service |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Content", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Content = append(m.Content[:0], dAtA[iNdEx:postIndex]...)
+			if m.Content == nil {
+				m.Content = []byte{}
+			}
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Signature", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Signature = append(m.Signature[:0], dAtA[iNdEx:postIndex]...)
+			if m.Signature == nil {
+				m.Signature = []byte{}
+			}
+			iNdEx = postIndex
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Identity", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Identity = append(m.Identity[:0], dAtA[iNdEx:postIndex]...)
+			if m.Identity == nil {
+				m.Identity = []byte{}
+			}
+			iNdEx = postIndex
+		case 6:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field IdentityHeight", wireType)
+			}
+			m.IdentityHeight = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.IdentityHeight |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 7:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Proof", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Proof = append(m.Proof, &ProofOp{})
+			if err := m.Proof[len(m.Proof)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgPinPolicyResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgPinPolicyResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgPinPolicyResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Sequence", wireType)
+			}
+			m.Sequence = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Sequence |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
 		default:
 			iNdEx = preIndex
 			skippy, err := skipTx(dAtA[iNdEx:])

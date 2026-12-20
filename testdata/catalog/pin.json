@@ -1,0 +1,88 @@
+{
+  "description": "The pin of a policy in the catalog of aura (FW-282). The identity key of a service signs SHA-256(domain || content), r || s with a low s from RFC 6979; private_key is a fixed test key from a public seed; refused holds signatures no verification takes. pins: the pins under their raw key in the catalog store, which the guard proves. go test -run TestPinVectors -update-pin ./aura/catalog/v1 writes this file.",
+  "domain": "aura/catalog/pin/v1",
+  "private_key": "387947365c820e3eb6ea44a955d0462c1f307559dac30b60bc7c755e13fd31d7",
+  "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+  "fields": {
+    "aura_chain_id": "aura-localnet",
+    "mirrorboards_chain_id": "mirrorboards-localnet",
+    "service": "12",
+    "policy": "1",
+    "sequence": "3",
+    "expires_at": "1797500000"
+  },
+  "content": "0a0d617572612d6c6f63616c6e657412156d6972726f72626f617264732d6c6f63616c6e6574180c2001280330e0d88ed906",
+  "sign_bytes": "617572612f636174616c6f672f70696e2f76310a0d617572612d6c6f63616c6e657412156d6972726f72626f617264732d6c6f63616c6e6574180c2001280330e0d88ed906",
+  "digest": "8c777e2385e2fbf6d7003a49e27536ce3c5b6def40faec1e6e9c961ec7d819a4",
+  "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa8171281f133356d8d9caa1aef1e3638ab96dff5a39bf07f9d6b5f4f7544d40ed63",
+  "refused": [
+    {
+      "name": "the same signature with a high s",
+      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+      "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa818ed7e0eccca92726355e510e1c9c75454caf82acf040a66509dd673882f553de"
+    },
+    {
+      "name": "r = 0",
+      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+      "signature": "000000000000000000000000000000000000000000000000000000000000000071281f133356d8d9caa1aef1e3638ab96dff5a39bf07f9d6b5f4f7544d40ed63"
+    },
+    {
+      "name": "r = N",
+      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+      "signature": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036414171281f133356d8d9caa1aef1e3638ab96dff5a39bf07f9d6b5f4f7544d40ed63"
+    },
+    {
+      "name": "s = 0",
+      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+      "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa810000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "s = N",
+      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+      "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa81fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+    },
+    {
+      "name": "a signature over the digest hashed twice",
+      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+      "signature": "282939aea9519edd588902a746aa1eae13f0965fd0d931706f38d960dca81fe63cabc4df6d1424319d2d6ac4e54d3297a4abc007bc0b219fd87680ceadf4225c"
+    },
+    {
+      "name": "a signature of another key",
+      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+      "signature": "e271aac413d972c360ed0538e7bfe2d197751a95a9b646516a8827148a39bf0f392c03f5892ab41564a7ff7a7a24a5979d6003bc2feb52b2aec95798d6beef71"
+    },
+    {
+      "name": "the signature under another key",
+      "key": "03f350a29e6459dc8d84c949da3301cd7ce38f718b0f3b112eb74a1f6b289d0d38",
+      "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa8171281f133356d8d9caa1aef1e3638ab96dff5a39bf07f9d6b5f4f7544d40ed63"
+    },
+    {
+      "name": "63 bytes",
+      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+      "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa8171281f133356d8d9caa1aef1e3638ab96dff5a39bf07f9d6b5f4f7544d40ed"
+    }
+  ],
+  "store_key": "catalog",
+  "pins": [
+    {
+      "service": "12",
+      "key": "04000000000000000c",
+      "policy": "1",
+      "sequence": "1",
+      "mirrorboards_chain_id": "mirrorboards-localnet",
+      "client_id": "07-tendermint-0",
+      "identity_key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+      "value": "080110011a156d6972726f72626f617264732d6c6f63616c6e6574220f30372d74656e6465726d696e742d302a2103189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe"
+    },
+    {
+      "service": "18446744073709551615",
+      "key": "04ffffffffffffffff",
+      "policy": "0",
+      "sequence": "18446744073709551615",
+      "mirrorboards_chain_id": "mirrorboards-localnet",
+      "client_id": "07-tendermint-18446744073709551615",
+      "identity_key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+      "value": "10ffffffffffffffffff011a156d6972726f72626f617264732d6c6f63616c6e6574222230372d74656e6465726d696e742d31383434363734343037333730393535313631352a2103189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe"
+    }
+  ]
+}

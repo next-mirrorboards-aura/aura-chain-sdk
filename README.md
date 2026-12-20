@@ -57,6 +57,44 @@ Zapytania: `Latest` (najnowsza wersja typu), `Entry` (wskazana wersja), `Entries
 wpisy rosnąco po typie i wersji, najwyżej 10 na stronę, `MaxEntriesPerPage`, bez liczenia
 wszystkich: `count_total` jest odrzucane) i `Params` (FW-74).
 
+### Przypięcie polityki
+
+Usługa przypina sobie politykę akcji (FW-282) wiadomością `MsgPinPolicyRequest` (Amino
+`aura/catalog/MsgPinPolicy`). Podpisuje ją klucz tożsamości usługi na Mirrorboards, a wysłać
+może każde konto aury:
+
+- `content` to bajty `PinContent{aura_chain_id, mirrorboards_chain_id, service, policy,
+  sequence, expires_at}`; `policy` = 0 odpina usługę, `expires_at` to sekundy od epoki Unix
+  (zwykła liczba: zagnieżdżony `Timestamp` przenosiłby nieznane pola przez sprawdzenie
+  kanonicznych bajtów);
+- `signature` to 64 bajty `r ‖ s` secp256k1 nad SHA-256(`aura/catalog/pin/v1` ‖ `content`)
+  (`PinSignBytes`, `VerifyPinSignature`): 0 < r < N, 0 < s ≤ N/2. Domena nie jest
+  przedrostkiem innej domeny podpisu ani SignDoc;
+- `identity`, `identity_height` i `proof` to bajty tożsamości usługi z dowodem ICS23
+  (`ics23:iavl`, `ics23:simple`) z wysokości H = najnowszy nagłówek przypiętego klienta
+  mirrorlink − 1: dowód z H sprawdza korzeń z nagłówka H+1. Starszy stan łańcuch odrzuca, żeby
+  stary klucz nie odbijał przypięcia (AF-Q231). Najnowszy korzeń nie może być starszy od bloku
+  o więcej niż parametr katalogu `pin_root_max_age_seconds` (domyślnie 600 s,
+  `DefaultPinRootMaxAgeSeconds`): po rotacji klucza stary klucz przypina najwyżej tak długo.
+
+Łańcuch sprawdza po kolei: kształt (`ValidateBasic`: treść do 1 KiB, tożsamość do
+`MaxIdentityBytes`, dwie operacje dowodu: typ do 16 bajtów, klucz do 64, dane do 16 KiB), gaz (`PinGasOf`: stała i opłata za bajt,
+przed dowodem i podpisem), dowód, tożsamość (numer usługi, klucz 33 bajty, właściciel ≠ 0, więc
+tożsamość najwyższego poziomu nie przypina), podpis, kanoniczne bajty treści, zgodność treści
+(łańcuchy, usługa, licznik równy zapisanemu, `blok ≤ expires_at ≤ blok + 1 h`) i właściciela
+polityki, który musi być właścicielem tożsamości usługi. Zapisuje `Pin{policy, sequence,
+mirrorboards_chain_id, client_id, key}` pod `0x04 ‖ usługa` (BE) w magazynie `catalog` z licznikiem
+o jeden większym, więc każdy podpis przechodzi raz, i emituje `EventPolicyPinned`.
+
+Rust czyta przypięcie z dowodem przez `catalog::pin_key` i `catalog::decode_pin`. Przypięcie
+wiąże klucz i klienta: czytelnik przyjmuje je tylko z kluczem równym najnowszemu kluczowi
+tożsamości usługi i z klientem i chain-id równymi przypięciu mirrorlink. Zapytanie `Pin` zwraca przypięcie usługi (puste, gdy go nie ma).
+
+Wektory podpisu z przypadkami odrzuconymi są w `testdata/catalog/pin.json` (`go test -run
+TestPinVectors ./aura/catalog/v1 -update-pin`); Rust sprawdza na nich klucz przypięcia i
+dekodowanie. Limit gazu transakcji przypięcia w narzędziu to `PinMaxGas` z zapasem
+`PinGasAdjustment` (`gas.go`); sprawdza go test gazu w aura-node.
+
 Klient węzła w Rust: `chain::Chain` nad dowolnym transportem connectrpc, w kształcie `Chain`
 z `mirrorboards-chain-sdk`. `latest(type)` zwraca najnowszy wpis typu albo `None`, gdy typu nie
 ma (`NotFound` węzła). `mirrorboards_root()` czyta kopię nagłówków Mirrorboards: korzeń

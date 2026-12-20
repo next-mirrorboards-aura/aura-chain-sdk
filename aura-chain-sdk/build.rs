@@ -2,6 +2,7 @@ fn main() {
     korea_build::compile(&[
         "aura/catalog/v1/catalog.proto",
         "aura/catalog/v1/genesis.proto",
+        "aura/catalog/v1/pin.proto",
         "aura/catalog/v1/query.proto",
         "aura/catalog/v1/tx.proto",
         "aura/mirrorlink/v1/genesis.proto",

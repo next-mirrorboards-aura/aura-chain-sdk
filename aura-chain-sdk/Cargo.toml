@@ -12,6 +12,7 @@ buffa-types = { workspace = true, features = ["json"] }
 connectrpc = { workspace = true }
 hex = { workspace = true }
 http-body = { workspace = true }
+k256 = { workspace = true }
 mirrorboards-chain-sdk = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

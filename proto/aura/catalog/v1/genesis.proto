@@ -4,6 +4,7 @@ syntax = "proto3";
 package aura.catalog.v1;
 
 import "aura/catalog/v1/catalog.proto";
+import "aura/catalog/v1/pin.proto";
 
 option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
 
@@ -13,4 +14,14 @@ message GenesisState {
   Params params = 1;
   // Wpisy rosnąco po typie i wersji; wersje każdego typu idą od 1 bez przerw.
   repeated Entry entries = 2;
+  // Przypięcia rosnąco po numerze usługi.
+  repeated GenesisPin pins = 3;
+}
+
+// Przypięcie usługi w genesis.
+message GenesisPin {
+  // Numer tożsamości usługi.
+  uint64 service = 1;
+  // Przypięcie.
+  Pin pin = 2;
 }
