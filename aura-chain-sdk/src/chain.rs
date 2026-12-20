@@ -24,6 +24,23 @@ use crate::proto::aura::policy::v1::{
 };
 use crate::proto::cosmos::base::query::v1beta1::PageRequest;
 
+/// Najwięcej bajtów jednej odpowiedzi gRPC węzła aury bez treści polityki: bieżący korzeń,
+/// przypięcie, głowa z dowodem, konto i strona polityk mają kilka kilobajtów; więcej to węzeł,
+/// który się myli.
+pub const MESSAGE_LIMIT: usize = 64 * 1024;
+
+/// Najwięcej bajtów odpowiedzi węzła aury z treścią polityki. Dowód treści niesie jej bajty drugi
+/// raz, więc treść największej polityki (64 KiB, `MAX_POLICY_BYTES`) z dowodem to 64 KiB
+/// wartości i 65 825 bajtów operacji dowodu (wektory `testdata/policy/proofs.json`); transakcja
+/// zapisu takiej polityki w `GetTx` jest w odpowiedzi dwa razy (`tx` i `tx_response.tx`). Zapas
+/// mieści głębsze drzewo, zdarzenia i kodowanie odpowiedzi.
+pub const CONTENT_MESSAGE_LIMIT: usize = 160 * 1024;
+
+/// Najwięcej bajtów odpowiedzi węzła aury z wpisem katalogu (`Query/Latest`): deskryptor do
+/// [`crate::catalog::MAX_DESCRIPTOR_SET_BYTES`], typ do `MAX_TYPE_LENGTH` znaków, adres wydawcy
+/// i numer wersji; zapas mieści kodowanie odpowiedzi. Największa odpowiedź, o którą pyta `x`.
+pub const CATALOG_MESSAGE_LIMIT: usize = crate::catalog::MAX_DESCRIPTOR_SET_BYTES + 4 * 1024;
+
 /// Klient węzła aura chaina.
 pub struct Chain<T> {
     catalog: CatalogClient<T>,

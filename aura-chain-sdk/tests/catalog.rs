@@ -74,3 +74,26 @@ fn a_publication_and_an_entry_keep_their_bytes() {
         entry
     );
 }
+
+/// Odpowiedź z największym wpisem, który przyjmuje katalog, mieści się w
+/// [`CATALOG_MESSAGE_LIMIT`]; treść największej polityki z dowodem mieści się w nim także.
+#[test]
+fn the_largest_catalog_entry_fits_in_the_catalog_message_limit() {
+    use aura_chain_sdk::chain::{CATALOG_MESSAGE_LIMIT, CONTENT_MESSAGE_LIMIT};
+    use aura_chain_sdk::proto::aura::catalog::v1::{Entry, QueryLatestResponse};
+    use buffa::Message as _;
+    let answer = QueryLatestResponse {
+        entry: Entry {
+            r#type: "a".repeat(mirrorboards_chain_sdk::services::MAX_TYPE_LENGTH),
+            version: u64::MAX,
+            publisher: format!("aura1{}", "q".repeat(85)),
+            descriptor_set: vec![0xff; aura_chain_sdk::catalog::MAX_DESCRIPTOR_SET_BYTES],
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let size = answer.encode_to_vec().len();
+    assert!(size <= CATALOG_MESSAGE_LIMIT, "{size} bytes");
+    const { assert!(CONTENT_MESSAGE_LIMIT <= CATALOG_MESSAGE_LIMIT) };
+}
