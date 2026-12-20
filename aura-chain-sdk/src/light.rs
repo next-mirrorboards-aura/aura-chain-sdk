@@ -15,7 +15,8 @@
 //!   powtarzają);
 //! - wysokość zaufana nigdy nie maleje, a nagłówek o tej samej wysokości i innym skrócie to
 //!   rozwidlenie, nie nowy stan;
-//! - zegar cofnięty poniżej czasu zaufanego nagłówka (z dryfem) to odmowa, nie dłuższe zaufanie.
+//! - zegar cofnięty poniżej czasu zaufanego nagłówka (z dryfem) to odmowa, nie dłuższe zaufanie;
+//! - każdy nagłówek ma parametry bloku protokołu ([`CONSENSUS_HASH`], FW-300).
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -26,6 +27,21 @@ use tendermint::{Hash, Time};
 use tendermint_light_client_verifier::options::Options;
 use tendermint_light_client_verifier::types::{LightBlock, TrustThreshold};
 use tendermint_light_client_verifier::{ProdVerifier, Verdict, Verifier};
+
+/// Największy blok aury w bajtach: stała protokołu, wspólna dla każdej aury (FW-300).
+pub const BLOCK_MAX_BYTES: u64 = 2_097_152;
+
+/// Największy gaz bloku aury: stała protokołu (FW-300).
+pub const BLOCK_MAX_GAS: i64 = 100_000_000;
+
+/// `consensus_hash` nagłówka aury z parametrami [`BLOCK_MAX_BYTES`] i [`BLOCK_MAX_GAS`]: skrót,
+/// który CometBFT liczy z parametrów bloku (wektor Go `testdata/light/consensus.json`). Inny
+/// skrót znaczy, że aura ma inne parametry bloku, niż zna ten kod, więc wszystko, co z nich
+/// wynika (limity bloku i wyników), byłoby złe: odmowa.
+pub const CONSENSUS_HASH: [u8; 32] = [
+    0x49, 0x12, 0x87, 0xd0, 0x00, 0x6b, 0x59, 0xcd, 0x45, 0xb2, 0xb2, 0x96, 0x1c, 0xac, 0x15, 0x18,
+    0xa2, 0x7b, 0x1f, 0x89, 0x34, 0x27, 0x8d, 0x33, 0x0c, 0xd7, 0xfc, 0x60, 0x62, 0xa8, 0x76, 0xe0,
+];
 
 /// Najdłuższy okres zaufania (FW-299): krótszy z 14 dni i 2/3 okresu odwiązania aury.
 pub const TRUST_PERIOD_CAP: Duration = Duration::from_secs(14 * 24 * 60 * 60);
@@ -106,6 +122,14 @@ pub enum LightError {
         /// Opis.
         reason: String,
     },
+    /// Nagłówek ma inne parametry bloku niż protokół (FW-300).
+    #[error(
+        "the aura header of height {height} has other block parameters than this code knows (FW-300); update it"
+    )]
+    BlockParameters {
+        /// Wysokość nagłówka.
+        height: u64,
+    },
     /// Weryfikator odrzucił blok.
     #[error("the header of height {height} is invalid: {reason}")]
     Invalid {
@@ -181,6 +205,7 @@ pub fn enter(
         )));
     }
     sound(&block)?;
+    parameters(&block)?;
 
     let verifier = ProdVerifier::default();
     let untrusted = block.as_untrusted_state();
@@ -260,6 +285,7 @@ impl Update {
             return Err(LightError::TooManyBlocks);
         }
         sound(&block)?;
+        parameters(&block)?;
         fresh(&self.trusted, self.options.trusting_period, now)?;
         self.pending.push(block);
 
@@ -319,6 +345,17 @@ fn sound(block: &LightBlock) -> Result<(), LightError> {
     let height = block.signed_header.header.height.value();
     for set in [&block.validators, &block.next_validators] {
         distinct(set).map_err(|reason| LightError::Validators { height, reason })?;
+    }
+    Ok(())
+}
+
+/// Nagłówek bloku ma parametry bloku protokołu: jego `consensus_hash` to [`CONSENSUS_HASH`].
+fn parameters(block: &LightBlock) -> Result<(), LightError> {
+    let header = &block.signed_header.header;
+    if header.consensus_hash.as_bytes() != CONSENSUS_HASH {
+        return Err(LightError::BlockParameters {
+            height: header.height.value(),
+        });
     }
     Ok(())
 }

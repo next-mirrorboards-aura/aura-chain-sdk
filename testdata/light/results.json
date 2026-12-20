@@ -1,0 +1,145 @@
+{
+  "description": "Transactions and results of blocks with data_hash and last_results_hash as CometBFT computes them (Txs.Hash, NewResults(...).Hash). Written by go test -run TestResultVectors -update in aura/light.",
+  "blocks": [
+    {
+      "name": "empty block",
+      "txs": [],
+      "tx_hashes": [],
+      "results": [],
+      "data_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "last_results_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "one transaction",
+      "txs": [
+        "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+      ],
+      "tx_hashes": [
+        "a44960a22e04238a4659ec0e9697291481281b783285604d555683918ce1072a"
+      ],
+      "results": [
+        {
+          "code": 0,
+          "data": "",
+          "gas_wanted": 200000,
+          "gas_used": 90000,
+          "log": "log of one transaction",
+          "info": "info",
+          "codespace": ""
+        }
+      ],
+      "data_hash": "6995a278563089e258147bc50baa6ebe9360ff5268fd9653876dabba78823e7a",
+      "last_results_hash": "818e993a386c34e9df01d7270095249ab5453fb5beb8ff5f7f2801648163b71e"
+    },
+    {
+      "name": "three transactions",
+      "txs": [
+        "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+      ],
+      "tx_hashes": [
+        "a44960a22e04238a4659ec0e9697291481281b783285604d555683918ce1072a",
+        "aea138c0cdc5e5d530766e89d00d5f3b20214c178a4d852d919c956d5a8eaa7c",
+        "2fe792b7337d8e647f2b4ea1cb7274b0259a2c67de37bdc3467c3dc4bc28bcc0"
+      ],
+      "results": [
+        {
+          "code": 0,
+          "data": "",
+          "gas_wanted": 200000,
+          "gas_used": 90000,
+          "log": "log of three transactions",
+          "info": "info",
+          "codespace": ""
+        },
+        {
+          "code": 5,
+          "data": "111111",
+          "gas_wanted": 200001,
+          "gas_used": 90013,
+          "log": "log of three transactions",
+          "info": "info",
+          "codespace": "sdk"
+        },
+        {
+          "code": 0,
+          "data": "121212121212",
+          "gas_wanted": 200002,
+          "gas_used": 90026,
+          "log": "log of three transactions",
+          "info": "info",
+          "codespace": ""
+        }
+      ],
+      "data_hash": "002ec72bc67d9e1963316449fd7e944f699063b4ecac608b30e664e69f162320",
+      "last_results_hash": "6066f54182b7433cb01081a06d0585afaaf13fa3dabb7ce97e944fceae84ebd1"
+    },
+    {
+      "name": "five transactions",
+      "txs": [
+        "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4"
+      ],
+      "tx_hashes": [
+        "a44960a22e04238a4659ec0e9697291481281b783285604d555683918ce1072a",
+        "aea138c0cdc5e5d530766e89d00d5f3b20214c178a4d852d919c956d5a8eaa7c",
+        "2fe792b7337d8e647f2b4ea1cb7274b0259a2c67de37bdc3467c3dc4bc28bcc0",
+        "8a6a88f80fbe39b0e2ad82820b70e20cbb9d6507ab48b31a28e7628eb282c138",
+        "35983cdd12503b91b26507d166259290f3dca64906cc963e1ec7845e857ea6d7"
+      ],
+      "results": [
+        {
+          "code": 0,
+          "data": "",
+          "gas_wanted": 200000,
+          "gas_used": 90000,
+          "log": "log of five transactions",
+          "info": "info",
+          "codespace": ""
+        },
+        {
+          "code": 5,
+          "data": "111111",
+          "gas_wanted": 200001,
+          "gas_used": 90013,
+          "log": "log of five transactions",
+          "info": "info",
+          "codespace": "sdk"
+        },
+        {
+          "code": 0,
+          "data": "121212121212",
+          "gas_wanted": 200002,
+          "gas_used": 90026,
+          "log": "log of five transactions",
+          "info": "info",
+          "codespace": ""
+        },
+        {
+          "code": 5,
+          "data": "131313131313131313",
+          "gas_wanted": 200003,
+          "gas_used": 90039,
+          "log": "log of five transactions",
+          "info": "info",
+          "codespace": "sdk"
+        },
+        {
+          "code": 0,
+          "data": "141414141414141414141414",
+          "gas_wanted": 200004,
+          "gas_used": 90052,
+          "log": "log of five transactions",
+          "info": "info",
+          "codespace": ""
+        }
+      ],
+      "data_hash": "0fc84748c898a7848c9906cefbd288b79f6edf5b023f1726529b9cd3be011ce5",
+      "last_results_hash": "6b6c348f093cf36583b49fdeb9ee1c66d1246c3133585ea43c0907a046c71aa5"
+    }
+  ]
+}

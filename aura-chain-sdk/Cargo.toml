@@ -32,6 +32,7 @@ aura-chain-sdk = { workspace = true, features = ["rpc"] }
 connectrpc = { workspace = true, features = ["client", "server"] }
 http = { workspace = true }
 korea = { workspace = true }
+ed25519-consensus = { workspace = true }
 tendermint-testgen = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
 xboards-echo-api = { workspace = true }

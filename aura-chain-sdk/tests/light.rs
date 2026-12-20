@@ -4,10 +4,15 @@
 use std::time::Duration;
 
 use aura_chain_sdk::light::{
-    self, CLOCK_DRIFT, Checkpoint, LightError, MAX_BLOCKS, Step, TRUST_PERIOD_CAP, Trusted, Update,
+    self, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, CLOCK_DRIFT, CONSENSUS_HASH, Checkpoint, LightError,
+    MAX_BLOCKS, Step, TRUST_PERIOD_CAP, Trusted, Update,
 };
-use tendermint::Time;
+use serde::Deserialize;
+use tendermint::block::signed_header::SignedHeader;
+use tendermint::block::{self as tm_block, CommitSig};
 use tendermint::validator::Set;
+use tendermint::vote::{self, SignedVote, ValidatorIndex};
+use tendermint::{Hash, Time};
 use tendermint_light_client_verifier::types::LightBlock;
 use tendermint_testgen::{Commit, Generator, Header, Validator, Vote};
 
@@ -63,6 +68,7 @@ fn signed_by(
         tendermint_testgen::LightBlock::new(header, commit)
             .validators(vals)
             .next_validators(next),
+        signers,
     )
 }
 
@@ -73,13 +79,59 @@ fn block(height: u64, vals: &[Validator], next: &[Validator]) -> LightBlock {
         tendermint_testgen::LightBlock::new(header.clone(), Commit::new(header, 1))
             .validators(vals)
             .next_validators(next),
+        vals,
     )
 }
 
-fn convert(block: tendermint_testgen::LightBlock) -> LightBlock {
+/// Blok z testgen z `consensus_hash` protokołu (testgen wpisuje tam skrót walidatorów),
+/// podpisany od nowa przez tych z `signers`, którzy podpisali go w testgen: głosy jak w testgen
+/// (`Vote::generate`), z kluczem walidatora testgen.
+fn convert(block: tendermint_testgen::LightBlock, signers: &[Validator]) -> LightBlock {
     let block = block.generate().unwrap();
+    let mut header = block.signed_header.header;
+    header.consensus_hash = Hash::Sha256(CONSENSUS_HASH);
+    let id = tm_block::Id {
+        hash: header.hash(),
+        part_set_header: tm_block::parts::Header::new(1, header.hash()).unwrap(),
+    };
+    let mut commit = block.signed_header.commit;
+    commit.block_id = id;
+    for (index, signature) in commit.signatures.iter_mut().enumerate() {
+        let CommitSig::BlockIdFlagCommit {
+            validator_address,
+            timestamp,
+            signature,
+        } = signature
+        else {
+            continue;
+        };
+        let signer = signers
+            .iter()
+            .find(|signer| signer.generate().unwrap().address == *validator_address)
+            .expect("a signer of the commit");
+        let vote = vote::Vote {
+            vote_type: vote::Type::Precommit,
+            height: header.height,
+            round: commit.round,
+            block_id: Some(id),
+            timestamp: Some(*timestamp),
+            validator_address: *validator_address,
+            validator_index: ValidatorIndex::try_from(index as u32).unwrap(),
+            // Miejsce na podpis jak w testgen: SignedVote bierze tylko głos z podpisem, a bajty do
+            // podpisu go nie obejmują.
+            signature: tendermint::Signature::new(vec![0; 64]).unwrap(),
+            extension: vec![],
+            extension_signature: None,
+        };
+        let bytes = SignedVote::from_vote(vote, header.chain_id.clone())
+            .unwrap()
+            .sign_bytes();
+        let key =
+            ed25519_consensus::SigningKey::try_from(signer.get_private_key().unwrap()).unwrap();
+        *signature = Some(key.sign(&bytes).into());
+    }
     LightBlock::new(
-        block.signed_header,
+        SignedHeader::new(header, commit).unwrap(),
         block.validators,
         block.next_validators,
         block.provider,
@@ -398,10 +450,10 @@ fn forged_blocks_are_refused() {
         .chain_id("other")
         .next_validators(&a)
         .time(time(11));
-    let other = convert(tendermint_testgen::LightBlock::new(
-        header.clone(),
-        Commit::new(header, 1),
-    ));
+    let other = convert(
+        tendermint_testgen::LightBlock::new(header.clone(), Commit::new(header, 1)),
+        &a,
+    );
     assert!(matches!(
         feed(other, after(11, 1)),
         Err(LightError::Invalid { height: 11, .. })
@@ -477,4 +529,52 @@ fn a_skip_needs_only_more_than_a_third_of_the_trusted_power() {
     let (done, fetched) = run(trusted(chain[1].clone()), 9, &chain, after(9, 1));
     assert_eq!(done.unwrap().block(), &chain[9]);
     assert_eq!(fetched, [9]);
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Consensus {
+    #[allow(dead_code)]
+    description: String,
+    block_max_bytes: u64,
+    block_max_gas: i64,
+    consensus_hash: String,
+}
+
+#[test]
+fn the_block_parameters_are_those_of_the_go_vector() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../testdata/light/consensus.json"
+    );
+    let vector: Consensus = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(vector.block_max_bytes, BLOCK_MAX_BYTES);
+    assert_eq!(vector.block_max_gas, BLOCK_MAX_GAS);
+    assert_eq!(vector.consensus_hash, hex::encode(CONSENSUS_HASH));
+}
+
+#[test]
+fn a_header_with_other_block_parameters_is_refused() {
+    let a = validators(&["a1", "a2", "a3"]);
+    // Blok testgen bez podmiany: consensus_hash to u niego skrót walidatorów.
+    let header = header(10, &a, &a);
+    let raw = tendermint_testgen::LightBlock::new(header.clone(), Commit::new(header, 1))
+        .generate()
+        .unwrap();
+    let foreign = LightBlock::new(
+        raw.signed_header,
+        raw.validators,
+        raw.next_validators,
+        raw.provider,
+    );
+    assert_eq!(
+        light::enter(&checkpoint(&foreign), foreign.clone(), PERIOD, after(10, 1)),
+        Err(LightError::BlockParameters { height: 10 })
+    );
+
+    let (mut update, _) = Update::new(trusted(block(9, &a, &a)), 10, PERIOD).unwrap();
+    assert_eq!(
+        update.feed(foreign, after(10, 1)),
+        Err(LightError::BlockParameters { height: 10 })
+    );
 }

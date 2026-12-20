@@ -1,0 +1,159 @@
+package light_test
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"testing"
+
+	abci "github.com/cometbft/cometbft/abci/types"
+	cmttypes "github.com/cometbft/cometbft/types"
+
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/light"
+)
+
+// update przepisuje wektory testdata/light: go test -update.
+var update = flag.Bool("update", false, "write testdata/light")
+
+const (
+	resultsPath   = "../../testdata/light/results.json"
+	consensusPath = "../../testdata/light/consensus.json"
+)
+
+// Consensus to parametry bloku aury (FW-300) i consensus_hash nagłówka z nimi.
+type Consensus struct {
+	Description   string `json:"description"`
+	BlockMaxBytes int64  `json:"block_max_bytes"`
+	BlockMaxGas   int64  `json:"block_max_gas"`
+	ConsensusHash string `json:"consensus_hash"`
+}
+
+// Results to bloki z transakcjami i wynikami oraz skróty, które z nich liczy CometBFT.
+type Results struct {
+	Description string  `json:"description"`
+	Blocks      []Block `json:"blocks"`
+}
+
+// Block to transakcje bloku h, ich wyniki, data_hash nagłówka h i last_results_hash nagłówka
+// h+1. Wyniki mają też pola niedeterministyczne (log, info, codespace), których skrót nie
+// obejmuje.
+type Block struct {
+	Name            string   `json:"name"`
+	Txs             []string `json:"txs"`
+	TxHashes        []string `json:"tx_hashes"`
+	Results         []Result `json:"results"`
+	DataHash        string   `json:"data_hash"`
+	LastResultsHash string   `json:"last_results_hash"`
+}
+
+// Result to wynik jednej transakcji, jak w /block_results.
+type Result struct {
+	Code      uint32 `json:"code"`
+	Data      string `json:"data"`
+	GasWanted int64  `json:"gas_wanted"`
+	GasUsed   int64  `json:"gas_used"`
+	Log       string `json:"log"`
+	Info      string `json:"info"`
+	Codespace string `json:"codespace"`
+}
+
+func block(name string, count int) Block {
+	txs := make(cmttypes.Txs, count)
+	results := make([]*abci.ExecTxResult, count)
+	out := Block{Name: name, Txs: []string{}, TxHashes: []string{}, Results: []Result{}}
+	for i := range count {
+		txs[i] = bytes.Repeat([]byte{byte(0xa0 + i)}, 40+7*i)
+		results[i] = &abci.ExecTxResult{
+			Code:      uint32(i % 2 * 5),
+			Data:      bytes.Repeat([]byte{byte(0x10 + i)}, 3*i),
+			GasWanted: int64(200_000 + i),
+			GasUsed:   int64(90_000 + 13*i),
+			Log:       "log of " + name,
+			Info:      "info",
+			Codespace: map[bool]string{true: "sdk", false: ""}[i%2 == 1],
+		}
+		sum := sha256.Sum256(txs[i])
+		out.Txs = append(out.Txs, hex.EncodeToString(txs[i]))
+		out.TxHashes = append(out.TxHashes, hex.EncodeToString(sum[:]))
+		out.Results = append(out.Results, Result{
+			Code: results[i].Code, Data: hex.EncodeToString(results[i].Data), GasWanted: results[i].GasWanted,
+			GasUsed: results[i].GasUsed, Log: results[i].Log, Info: results[i].Info, Codespace: results[i].Codespace,
+		})
+	}
+	out.DataHash = hex.EncodeToString(txs.Hash())
+	out.LastResultsHash = hex.EncodeToString(cmttypes.NewResults(results).Hash())
+
+	return out
+}
+
+func build() Results {
+	return Results{
+		Description: "Transactions and results of blocks with data_hash and last_results_hash as CometBFT computes them " +
+			"(Txs.Hash, NewResults(...).Hash). Written by go test -run TestResultVectors -update in aura/light.",
+		Blocks: []Block{
+			block("empty block", 0),
+			block("one transaction", 1),
+			// Niezrównoważone drzewo: trzeci liść jest o poziom wyżej niż dwa pierwsze (C2 planu).
+			block("three transactions", 3),
+			block("five transactions", 5),
+		},
+	}
+}
+
+// written porównuje wektor value z plikiem path (z -update najpierw go zapisuje).
+func written(t *testing.T, path string, value any) {
+	t.Helper()
+
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, '\n')
+
+	if *update {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stored, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !bytes.Equal(stored, data) {
+		t.Fatalf("%s differs from what CometBFT computes; run go test -update", path)
+	}
+}
+
+func TestResultVectors(t *testing.T) {
+	written(t, resultsPath, build())
+}
+
+func TestConsensusVector(t *testing.T) {
+	written(t, consensusPath, Consensus{
+		Description: "The block parameters of aura (FW-300) and the consensus_hash of a header with them, as CometBFT " +
+			"computes it (ConsensusParams.Hash). Written by go test -update in aura/light.",
+		BlockMaxBytes: light.BlockMaxBytes,
+		BlockMaxGas:   light.BlockMaxGas,
+		ConsensusHash: hex.EncodeToString(light.ConsensusHash()),
+	})
+}
+
+// Parametry bloku są ważne dla CometBFT: blok mieści dowody (evidence.max_bytes domyślnie
+// 1 MiB) i nie przekracza górnej granicy CometBFT.
+func TestBlockParametersAreValid(t *testing.T) {
+	params := cmttypes.DefaultConsensusParams()
+	params.Block.MaxBytes = light.BlockMaxBytes
+	params.Block.MaxGas = light.BlockMaxGas
+	if err := params.ValidateBasic(); err != nil {
+		t.Fatal(err)
+	}
+}
