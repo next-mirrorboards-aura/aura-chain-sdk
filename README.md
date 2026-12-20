@@ -108,7 +108,16 @@ ma (`NotFound` węzła). `mirrorboards_root()` czyta kopię nagłówków Mirrorb
 najnowszego nagłówka przypiętego klienta razem z przypięciem (klient, chain-id, limit wieku)
 z jednej odpowiedzi, czyli z tego samego stanu aury. `pin(service)` czyta przypięcie usługi
 (`None` przy liczniku 0), `policy_head(id)` głowę polityki (`None` przy `NotFound`),
-a `chain_id()` chain-id, który węzeł podaje o sobie. Konto aury, symulacja, wysłanie i blok
+a `chain_id()` chain-id, który węzeł podaje o sobie. `latest_stored(store, key)` czyta wpis
+magazynu aury na najnowszej wysokości razem z nią (bez dowodu). Droga przypięcia jest tu cała,
+żeby `x service pin` i test strażnika przypinały tak samo: `catalog::pin_content` koduje treść
+z licznikiem zapisanego przypięcia (0 bez niego; łańcuch zapisuje następne z licznikiem o jeden
+wyższym), `catalog::sign_pin` ją podpisuje,
+`service_proof(mirrorboards, service, key)` to jedna próba dowodu tożsamości usługi ze stanu
+tuż pod nagłówkiem najnowszego korzenia mirrorlink (`None`, gdy ten stan nie ma jeszcze
+tożsamości z kluczem `key`: wołający próbuje znowu po chwili; korzeń na wysokości 0 albo wpis
+innej tożsamości to `ServiceProofError`), a `catalog::pin_message` buduje z treści, podpisu
+i dowodu `MsgPinPolicyRequest`. Konto aury, symulacja, wysłanie i blok
 idą przez `Transactions` z `mirrorboards-chain-sdk`; adres konta aury to `account::of_key`
 (przedrostek `akash`). Limit gazu przypięcia w narzędziu (`catalog::pin_gas_limit`) i kody
 odmów, po których narzędzie dowodzi jeszcze raz albo mówi, co jest przypięte, są w wektorach
@@ -238,7 +247,8 @@ ocena wzorcowa i Cedar wyliczają każdy zbiór ról wymienionych w politykach. 
 ### Moduł polityk na łańcuchu
 
 Moduł `policy` aury (`aura.policy.v1`: `tx.proto`, `query.proto`, `genesis.proto`, `events.proto`,
-`head.proto`) trzyma wpisy polityk: głowę `PolicyHead{admin, owner, version, hash}` i bajty
+`head.proto`; Rust ma typy `head.proto`, `query.proto` i `tx.proto`, a `policy.proto` daje
+`aura-policy`) trzyma wpisy polityk: głowę `PolicyHead{admin, owner, version, hash}` i bajty
 bieżącej wersji. Wpis zakłada dowolne konto aury i zostaje jego adminem; zapisuje admin z oczekiwaną
 wersją, a wpis przechodzi na inne konto, gdy admin go zaoferuje, a konto przyjmie; `owner` jest
 deklaracją (FW-281). `hash` to SHA-256 zapisanych bajtów (`ContentHash`).

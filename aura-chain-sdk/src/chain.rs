@@ -5,8 +5,13 @@
 
 use connectrpc::client::{ClientConfig, ClientTransport};
 use connectrpc::{ConnectError, ErrorCode};
-use mirrorboards_chain_sdk::chain::{Account, Included, Node, Proven, Transactions};
+use mirrorboards_chain_sdk::chain::{Account, Included, Latest, Node, Proven, Transactions};
 
+use buffa::Message as _;
+use mirrorboards_chain_sdk::identity::{STORE_KEY as IDENTITY_STORE_KEY, identity_key};
+use mirrorboards_chain_sdk::proto::mirrorboards::identity::v1::Identity;
+
+use crate::catalog::ServiceProof;
 use crate::proto::aura::catalog::v1::{
     Entry, Pin, QueryClient as CatalogClient, QueryLatestRequest, QueryPinRequest,
 };
@@ -57,6 +62,23 @@ pub enum ChainError {
     Node(#[from] mirrorboards_chain_sdk::chain::ChainError),
 }
 
+/// Błąd jednej próby dowodu tożsamości usługi ([`Chain::service_proof`]).
+#[derive(Debug, thiserror::Error)]
+pub enum ServiceProofError {
+    /// Pytanie węzła aury o najnowszy korzeń nie przeszło.
+    #[error(transparent)]
+    Aura(#[from] ChainError),
+    /// Pytanie węzła Mirrorboards o wpis z dowodem nie przeszło.
+    #[error(transparent)]
+    Mirrorboards(#[from] mirrorboards_chain_sdk::chain::ChainError),
+    /// Najnowszy korzeń ma nagłówek na wysokości, pod którą nie ma stanu do dowodu.
+    #[error("the latest root of Mirrorboards in mirrorlink has no state below its header")]
+    NoRoot,
+    /// Węzeł Mirrorboards podał pod kluczem tożsamości wpis innej tożsamości albo nieczytelny.
+    #[error("the node of Mirrorboards gave another entry than identity {0}")]
+    WrongIdentity(u64),
+}
+
 impl<T> Chain<T>
 where
     T: ClientTransport + Clone,
@@ -97,6 +119,12 @@ where
         Ok(self.node.proven(store, key, height).await?)
     }
 
+    /// Wpis pod kluczem `key` magazynu aury `store` na najnowszej wysokości węzła, z tą
+    /// wysokością, bez dowodu: wysokość mówi, od którego stanu wpis jest widoczny.
+    pub async fn latest_stored(&self, store: &str, key: &[u8]) -> Result<Latest, ChainError> {
+        Ok(self.node.latest(store, key).await?)
+    }
+
     /// Korzeń najnowszego nagłówka Mirrorboards z przypiętego klienta, z przypięciem. Węzeł
     /// odmawia, gdy przypięcia nie ma, klient nie jest przypiętym klientem Mirrorboards albo
     /// nagłówek jest starszy niż limit wieku względem czasu bloku aury.
@@ -115,6 +143,41 @@ where
             .into_option()
             .ok_or(ChainError::Unreadable("a latest answer without the pin"))?;
         Ok(PinnedRoot { root, params })
+    }
+
+    /// Jedna próba dowodu tożsamości usługi `service` do przypięcia (FW-282): wpis tożsamości
+    /// z węzła Mirrorboards `mirrorboards` z dowodem ze stanu, który pokazuje najnowszy korzeń
+    /// mirrorlink tej aury. `None`, gdy ten stan jeszcze nie ma tożsamości albo ma ją z innym
+    /// kluczem niż `key`: świeżo zapisana tożsamość albo nowy klucz wchodzi do korzenia
+    /// z następnym nagłówkiem, więc wołający próbuje znowu po chwili.
+    pub async fn service_proof<U>(
+        &self,
+        mirrorboards: &mirrorboards_chain_sdk::chain::Chain<U>,
+        service: u64,
+        key: &[u8],
+    ) -> Result<Option<ServiceProof>, ServiceProofError>
+    where
+        U: ClientTransport + Clone,
+        <U::ResponseBody as http_body::Body>::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+    {
+        let root = self.mirrorboards_root().await?.root.revision_height;
+        let identity_height = root.checked_sub(1).ok_or(ServiceProofError::NoRoot)?;
+        let height = i64::try_from(identity_height).map_err(|_| ServiceProofError::NoRoot)?;
+        let proven = mirrorboards
+            .proven(IDENTITY_STORE_KEY, &identity_key(service), height)
+            .await?;
+        if proven.value.is_empty() {
+            return Ok(None);
+        }
+        let proved = Identity::decode_from_slice(&proven.value)
+            .map_err(|_| ServiceProofError::WrongIdentity(service))?;
+        if proved.number != service {
+            return Err(ServiceProofError::WrongIdentity(service));
+        }
+        Ok((proved.key == key).then_some(ServiceProof {
+            identity_height,
+            proven,
+        }))
     }
 
     /// Chain-id, który węzeł aury podaje o sobie; `x` porównuje go z instalacją przed wysyłką.

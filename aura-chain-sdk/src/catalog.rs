@@ -24,6 +24,85 @@ pub const PINS_PREFIX: u8 = 4;
 
 pub use crate::proto::aura::catalog::v1::{Pin, PinContent};
 
+use buffa_types::google::protobuf::Any;
+use mirrorboards_chain_sdk::chain::Proven;
+use mirrorboards_chain_sdk::tx;
+
+use crate::proto::aura::catalog::v1::{MsgPinPolicyRequest, ProofOp};
+
+/// Zakodowana treść przypięcia polityki `policy` (0 odpina) usłudze `service`, którą podpisuje
+/// klucz tożsamości usługi ([`sign_pin`]). `accepted` to licznik zapisanego przypięcia usługi
+/// (0, gdy go nie ma): łańcuch przyjmuje treść tylko z licznikiem, który usługa ma za sobą,
+/// i zapisuje przypięcie z licznikiem o jeden wyższym. `admin` to admin polityki, którego
+/// potwierdził użytkownik (pusty przy odpięciu): łańcuch odrzuca treść, gdy w bloku polityką
+/// rządzi inne konto (FW-282). Tę samą treść buduje `x service pin` i każdy test, który przypina.
+pub fn pin_content(
+    aura_chain_id: &str,
+    mirrorboards_chain_id: &str,
+    service: u64,
+    policy: u64,
+    accepted: u64,
+    expires_at: u64,
+    admin: &str,
+) -> Vec<u8> {
+    use buffa::Message as _;
+
+    PinContent {
+        aura_chain_id: aura_chain_id.to_owned(),
+        mirrorboards_chain_id: mirrorboards_chain_id.to_owned(),
+        service,
+        policy,
+        sequence: accepted,
+        expires_at,
+        admin: admin.to_owned(),
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
+/// Tożsamość usługi z dowodem ze stanu `identity_height` łańcucha Mirrorboards, który pokazuje
+/// najnowszy korzeń mirrorlink (nagłówek `identity_height + 1`); daje ją
+/// [`crate::chain::Chain::service_proof`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceProof {
+    /// Wysokość stanu, z którego jest dowód.
+    pub identity_height: u64,
+    /// Wpis tożsamości usługi z operacjami dowodu.
+    pub proven: Proven,
+}
+
+/// Wiadomość przypięcia z konta aury `signer`: treść `content` przypięcia usługi `service`,
+/// podpis klucza tożsamości usługi ([`sign_pin`]) i dowód jej tożsamości `proof`. Tę samą
+/// wiadomość buduje `x service pin` i każdy test, który przypina.
+pub fn pin_message(
+    signer: &str,
+    service: u64,
+    content: &[u8],
+    signature: &[u8; 64],
+    proof: ServiceProof,
+) -> Any {
+    tx::message(&MsgPinPolicyRequest {
+        signer: signer.to_owned(),
+        service,
+        content: content.to_vec(),
+        signature: signature.to_vec(),
+        identity: proof.proven.value,
+        identity_height: proof.identity_height,
+        proof: proof
+            .proven
+            .ops
+            .into_iter()
+            .map(|op| ProofOp {
+                r#type: op.kind,
+                key: op.key,
+                data: op.data,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    })
+}
+
 /// Domena podpisu przypięcia: klucz tożsamości usługi podpisuje SHA-256(domena ‖ bajty
 /// `PinContent`). Ta sama stała co Go (`catalogv1.PinDomain`).
 pub const PIN_DOMAIN: &str = "aura/catalog/pin/v2";

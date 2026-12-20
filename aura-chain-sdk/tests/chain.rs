@@ -156,9 +156,26 @@ impl PolicyQuery for FakePolicy {
     }
 }
 
-/// Atrapa węzła: podaje o sobie chain-id `network`, a z pustym `None` odpowiada bez węzła.
+/// Atrapa węzła: podaje o sobie chain-id `network`, a z pustym `None` odpowiada bez węzła. Na
+/// zapytanie ABCI odpowiada wpisem `entry` (bez wpisu: błędem węzła) na pytanej wysokości albo,
+/// bez wysokości, na najnowszej 12, z jedną operacją dowodu, i zapisuje pytanie w `asked`.
 struct FakeNode {
     network: Option<&'static str>,
+    entry: Option<Vec<u8>>,
+    asked: std::sync::Mutex<Vec<Asked>>,
+}
+
+/// Pytanie ABCI, które dostała atrapa: ścieżka, wysokość, klucz i czy z dowodem.
+type Asked = (String, i64, Vec<u8>, bool);
+
+impl FakeNode {
+    fn of(network: Option<&'static str>) -> Self {
+        Self {
+            network,
+            entry: None,
+            asked: std::sync::Mutex::new(Vec::new()),
+        }
+    }
 }
 
 #[allow(refining_impl_trait)]
@@ -226,9 +243,47 @@ impl NodeService for FakeNode {
     async fn abci_query(
         &self,
         _: RequestContext,
-        _: ServiceRequest<'_, ABCIQueryRequest>,
+        request: ServiceRequest<'_, ABCIQueryRequest>,
     ) -> ServiceResult<ABCIQueryResponse> {
-        Err(ConnectError::unimplemented("not in the fake"))
+        use mirrorboards_chain_sdk::proto::cosmos::base::tendermint::v1beta1::{ProofOp, ProofOps};
+
+        let request = request.to_owned_message();
+        self.asked.lock().unwrap().push((
+            request.path.clone(),
+            request.height,
+            request.data.clone(),
+            request.prove,
+        ));
+        let entry = self
+            .entry
+            .clone()
+            .ok_or_else(|| ConnectError::unavailable("the fake has no entry"))?;
+        let proof_ops = if entry.is_empty() {
+            Default::default()
+        } else {
+            ProofOps {
+                ops: vec![ProofOp {
+                    r#type: "ics23:iavl".to_owned(),
+                    key: request.data.clone(),
+                    data: vec![7, 7],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }
+            .into()
+        };
+        Ok(ABCIQueryResponse {
+            key: request.data,
+            value: entry,
+            height: if request.height == 0 {
+                12
+            } else {
+                request.height
+            },
+            proof_ops,
+            ..Default::default()
+        }
+        .into())
     }
 }
 
@@ -248,7 +303,7 @@ async fn the_node_tells_its_chain_id() {
         let server = Server::bind(&envelope).await.unwrap();
         let uri: http::Uri = format!("http://{}", server.local_addr()).parse().unwrap();
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-        let router = Arc::new(FakeNode { network }).register(connectrpc::Router::new());
+        let router = Arc::new(FakeNode::of(network)).register(connectrpc::Router::new());
         let served = tokio::spawn(server.serve(router, &[], async move {
             let _ = stopped.await;
         }));
@@ -377,10 +432,11 @@ async fn latest_reads_the_newest_entry_of_a_type() {
     served.await.unwrap().unwrap();
 }
 
-/// Atrapa `aura.mirrorlink.v1.Query`: najnowszy korzeń z przypięciem albo, gdy `pin` jest
-/// fałszem, bez niego.
+/// Atrapa `aura.mirrorlink.v1.Query`: najnowszy korzeń na wysokości nagłówka `height`
+/// z przypięciem albo, gdy `pin` jest fałszem, bez niego.
 struct FakeMirrorlink {
     pin: bool,
+    height: u64,
 }
 
 #[allow(refining_impl_trait)]
@@ -393,7 +449,7 @@ impl aura_chain_sdk::proto::aura::mirrorlink::v1::Query for FakeMirrorlink {
         use aura_chain_sdk::proto::aura::mirrorlink::v1::{Params, QueryLatestResponse, Root};
         Ok(QueryLatestResponse {
             root: Root {
-                revision_height: 11,
+                revision_height: self.height,
                 root: vec![3; 32],
                 ..Default::default()
             }
@@ -445,7 +501,8 @@ async fn the_root_comes_with_the_pin_it_belongs_to() {
         let server = Server::bind(&envelope).await.unwrap();
         let uri: http::Uri = format!("http://{}", server.local_addr()).parse().unwrap();
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-        let router = Arc::new(FakeMirrorlink { pin }).register(connectrpc::Router::new());
+        let router =
+            Arc::new(FakeMirrorlink { pin, height: 11 }).register(connectrpc::Router::new());
         let served = tokio::spawn(server.serve(router, &[], async move {
             let _ = stopped.await;
         }));
@@ -474,4 +531,148 @@ async fn the_root_comes_with_the_pin_it_belongs_to() {
         stop.send(()).unwrap();
         served.await.unwrap().unwrap();
     }
+}
+
+/// Dowód tożsamości usługi do przypięcia: wpis z dowodem ze stanu tuż pod nagłówkiem
+/// najnowszego korzenia; `None`, gdy ten stan nie ma jeszcze tożsamości albo ma ją z innym
+/// kluczem; wpis innej tożsamości, nieczytelny albo korzeń na wysokości 0 to błąd.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_proof_of_a_service_comes_from_the_state_below_the_latest_root() {
+    use aura_chain_sdk::chain::ServiceProofError;
+    use aura_chain_sdk::proto::aura::mirrorlink::v1::QueryExt as _;
+    use buffa::Message as _;
+    use mirrorboards_chain_sdk::identity::identity_key;
+    use mirrorboards_chain_sdk::proto::mirrorboards::identity::v1::Identity;
+
+    let identity = |number: u64, key: &[u8]| {
+        Identity {
+            number,
+            key: key.to_vec(),
+            ..Default::default()
+        }
+        .encode_to_vec()
+    };
+    let key = [2u8; 33];
+    enum Wanted {
+        Proof,
+        None,
+        WrongIdentity,
+        NoRoot,
+        Node,
+    }
+    for (height, entry, wanted) in [
+        (11, Some(identity(5, &key)), Wanted::Proof),
+        (11, Some(Vec::new()), Wanted::None),
+        (11, Some(identity(5, &[3u8; 33])), Wanted::None),
+        (11, Some(identity(6, &key)), Wanted::WrongIdentity),
+        (11, Some(vec![0xff, 0xff]), Wanted::WrongIdentity),
+        (0, Some(identity(5, &key)), Wanted::NoRoot),
+        (11, None, Wanted::Node),
+    ] {
+        let envelope = ServerEnvelope::read(&Variables::from_pairs([
+            ("KOREA_SERVER_LISTEN", "127.0.0.1:0"),
+            ("KOREA_SERVER_SHUTDOWN_NOTICE", "50ms"),
+        ]))
+        .unwrap();
+        let server = Server::bind(&envelope).await.unwrap();
+        let uri: http::Uri = format!("http://{}", server.local_addr()).parse().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let node = Arc::new(FakeNode {
+            entry: entry.clone(),
+            ..FakeNode::of(Some("mirrorboards-localnet"))
+        });
+        let router =
+            Arc::new(FakeMirrorlink { pin: true, height }).register(connectrpc::Router::new());
+        let router = node.clone().register(router);
+        let served = tokio::spawn(server.serve(router, &[], async move {
+            let _ = stopped.await;
+        }));
+        let connection = Http2Connection::connect_plaintext(uri.clone())
+            .await
+            .unwrap()
+            .shared(4);
+        let config = ClientConfig::new(uri).with_protocol(Protocol::Grpc);
+        let aura = Chain::new(connection.clone(), config.clone());
+        let mirrorboards = mirrorboards_chain_sdk::chain::Chain::new(connection, config);
+
+        let answer = aura.service_proof(&mirrorboards, 5, &key).await;
+        match wanted {
+            Wanted::Proof => {
+                let proof = answer.unwrap().expect("a proof");
+                assert_eq!(proof.identity_height, 10);
+                assert_eq!(Some(proof.proven.value), entry);
+                assert_eq!(proof.proven.ops.len(), 1);
+                assert_eq!(proof.proven.ops[0].kind, "ics23:iavl");
+                assert_eq!(proof.proven.ops[0].data, vec![7, 7]);
+            }
+            Wanted::None => assert!(matches!(answer, Ok(None)), "{answer:?}"),
+            Wanted::WrongIdentity => assert!(
+                matches!(answer, Err(ServiceProofError::WrongIdentity(5))),
+                "{answer:?}"
+            ),
+            Wanted::NoRoot => assert!(
+                matches!(answer, Err(ServiceProofError::NoRoot)),
+                "{answer:?}"
+            ),
+            Wanted::Node => assert!(
+                matches!(answer, Err(ServiceProofError::Mirrorboards(_))),
+                "{answer:?}"
+            ),
+        }
+        let asked = node.asked.lock().unwrap().clone();
+        if height == 0 {
+            assert!(asked.is_empty(), "{asked:?}");
+        } else {
+            assert_eq!(
+                asked,
+                vec![("/store/identity/key".to_owned(), 10, identity_key(5), true)]
+            );
+        }
+
+        stop.send(()).unwrap();
+        served.await.unwrap().unwrap();
+    }
+}
+
+/// Wpis magazynu aury na najnowszej wysokości przychodzi z nią, z pytaniem bez dowodu.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_latest_stored_entry_comes_with_its_height() {
+    let envelope = ServerEnvelope::read(&Variables::from_pairs([
+        ("KOREA_SERVER_LISTEN", "127.0.0.1:0"),
+        ("KOREA_SERVER_SHUTDOWN_NOTICE", "50ms"),
+    ]))
+    .unwrap();
+    let server = Server::bind(&envelope).await.unwrap();
+    let uri: http::Uri = format!("http://{}", server.local_addr()).parse().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let node = Arc::new(FakeNode {
+        entry: Some(vec![9, 9]),
+        ..FakeNode::of(Some("aura-localnet"))
+    });
+    let router = node.clone().register(connectrpc::Router::new());
+    let served = tokio::spawn(server.serve(router, &[], async move {
+        let _ = stopped.await;
+    }));
+    let connection = Http2Connection::connect_plaintext(uri.clone())
+        .await
+        .unwrap()
+        .shared(4);
+    let chain = Chain::new(
+        connection,
+        ClientConfig::new(uri).with_protocol(Protocol::Grpc),
+    );
+
+    let key = aura_chain_sdk::catalog::pin_key(5);
+    let stored = chain
+        .latest_stored(aura_chain_sdk::catalog::STORE_KEY, &key)
+        .await
+        .unwrap();
+    assert_eq!((stored.height, stored.value), (12, vec![9, 9]));
+    assert_eq!(
+        node.asked.lock().unwrap().clone(),
+        vec![("/store/catalog/key".to_owned(), 0, key.to_vec(), false)]
+    );
+
+    stop.send(()).unwrap();
+    served.await.unwrap().unwrap();
 }

@@ -112,23 +112,20 @@ fn the_gas_limit_of_a_pin_follows_the_vectors() {
 
 #[test]
 fn the_content_and_its_signature_follow_the_vectors() {
-    use buffa::Message;
-
     let vectors = vectors();
     assert_eq!(vectors.domain, catalog::PIN_DOMAIN);
 
+    // Treść z `catalog::pin_content`, którą budują `x service pin` i testy, które przypinają.
     let encoded = |fields: &Fields| {
-        catalog::PinContent {
-            aura_chain_id: fields.aura_chain_id.clone(),
-            mirrorboards_chain_id: fields.mirrorboards_chain_id.clone(),
-            service: fields.service.parse().unwrap(),
-            policy: fields.policy.parse().unwrap(),
-            sequence: fields.sequence.parse().unwrap(),
-            expires_at: fields.expires_at.parse().unwrap(),
-            admin: fields.admin.clone(),
-            ..Default::default()
-        }
-        .encode_to_vec()
+        catalog::pin_content(
+            &fields.aura_chain_id,
+            &fields.mirrorboards_chain_id,
+            fields.service.parse().unwrap(),
+            fields.policy.parse().unwrap(),
+            fields.sequence.parse().unwrap(),
+            fields.expires_at.parse().unwrap(),
+            &fields.admin,
+        )
     };
     let fields = &vectors.fields;
     let content = encoded(fields);
@@ -215,4 +212,55 @@ fn the_pins_follow_the_vectors() {
     }
 
     assert!(catalog::decode_pin(&[0xff]).is_none());
+}
+
+/// Wiadomość przypięcia niesie konto, usługę, treść, podpis i dowód tożsamości bez zmian,
+/// z typem `MsgPinPolicyRequest`.
+#[test]
+fn the_pin_message_carries_the_content_the_signature_and_the_proof() {
+    use aura_chain_sdk::catalog::ServiceProof;
+    use aura_chain_sdk::proto::aura::catalog::v1::MsgPinPolicyRequest;
+    use buffa::Message as _;
+    use mirrorboards_chain_sdk::chain::Proven;
+    use mirrorboards_chain_sdk::proof::Op;
+
+    let proof = ServiceProof {
+        identity_height: 41,
+        proven: Proven {
+            value: vec![1, 2, 3],
+            ops: vec![
+                Op {
+                    kind: "ics23:iavl".to_owned(),
+                    key: vec![4],
+                    data: vec![5, 6],
+                },
+                Op {
+                    kind: "ics23:simple".to_owned(),
+                    key: b"identity".to_vec(),
+                    data: vec![7],
+                },
+            ],
+        },
+    };
+    let message = catalog::pin_message("akash1signer", 9, &[8, 9], &[0x5a; 64], proof);
+    assert_eq!(message.type_url, "/aura.catalog.v1.MsgPinPolicyRequest");
+    let decoded = MsgPinPolicyRequest::decode_from_slice(&message.value).unwrap();
+    assert_eq!(decoded.signer, "akash1signer");
+    assert_eq!(decoded.service, 9);
+    assert_eq!(decoded.content, vec![8, 9]);
+    assert_eq!(decoded.signature, vec![0x5a; 64]);
+    assert_eq!(decoded.identity, vec![1, 2, 3]);
+    assert_eq!(decoded.identity_height, 41);
+    let ops: Vec<_> = decoded
+        .proof
+        .iter()
+        .map(|op| (op.r#type.as_str(), op.key.clone(), op.data.clone()))
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            ("ics23:iavl", vec![4], vec![5, 6]),
+            ("ics23:simple", b"identity".to_vec(), vec![7]),
+        ]
+    );
 }
