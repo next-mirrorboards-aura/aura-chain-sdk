@@ -64,26 +64,33 @@ Usługa przypina sobie politykę akcji (FW-282) wiadomością `MsgPinPolicyReque
 może każde konto aury:
 
 - `content` to bajty `PinContent{aura_chain_id, mirrorboards_chain_id, service, policy,
-  sequence, expires_at}`; `policy` = 0 odpina usługę, `expires_at` to sekundy od epoki Unix
-  (zwykła liczba: zagnieżdżony `Timestamp` przenosiłby nieznane pola przez sprawdzenie
-  kanonicznych bajtów);
-- `signature` to 64 bajty `r ‖ s` secp256k1 nad SHA-256(`aura/catalog/pin/v1` ‖ `content`)
+  sequence, expires_at, admin}`; `policy` = 0 odpina usługę, `expires_at` to sekundy od epoki
+  Unix (zwykła liczba: zagnieżdżony `Timestamp` przenosiłby nieznane pola przez sprawdzenie
+  kanonicznych bajtów), `admin` to kanoniczny adres konta aury, które rządzi polityką, pusty przy
+  odpięciu (FW-282);
+- `signature` to 64 bajty `r ‖ s` secp256k1 nad SHA-256(`aura/catalog/pin/v2` ‖ `content`)
   (`PinSignBytes`, `VerifyPinSignature`): 0 < r < N, 0 < s ≤ N/2. Domena nie jest
   przedrostkiem innej domeny podpisu ani SignDoc;
 - `identity`, `identity_height` i `proof` to bajty tożsamości usługi z dowodem ICS23
-  (`ics23:iavl`, `ics23:simple`) z wysokości H = najnowszy nagłówek przypiętego klienta
-  mirrorlink − 1: dowód z H sprawdza korzeń z nagłówka H+1. Starszy stan łańcuch odrzuca, żeby
-  stary klucz nie odbijał przypięcia (AF-Q231). Najnowszy korzeń nie może być starszy od bloku
-  o więcej niż parametr katalogu `pin_root_max_age_seconds` (domyślnie 600 s,
-  `DefaultPinRootMaxAgeSeconds`): po rotacji klucza stary klucz przypina najwyżej tak długo.
+  (`ics23:iavl`, `ics23:simple`) z wysokości H: dowód z H sprawdza korzeń z nagłówka H+1
+  przypiętego klienta mirrorlink. Nagłówek H+1 to najnowszy albo starszy, którego czas jest
+  najwyżej `PinRootWindow` (30 s) przed czasem najnowszego (FW-282); inny stan to odmowa 10
+  (`ErrStaleIdentityProof`), po której narzędzie dowodzi jeszcze raz. Przy tym samym łańcuchu
+  Mirrorboards H nie może być niższe niż `min_identity_height` zapisanego przypięcia, czyli
+  najnowszy stan w chwili jego przyjęcia (nie wysokość wybrana przez wysyłającego): okno nie
+  pozwala staremu kluczowi zastąpić przypięcia nowszym kluczem. Ani najnowszy, ani wybrany
+  korzeń nie może być starszy od bloku o więcej niż parametr katalogu
+  `pin_root_max_age_seconds` (domyślnie 600 s, `DefaultPinRootMaxAgeSeconds`): po rotacji klucza
+  stary klucz przypina najwyżej tak długo.
 
 Łańcuch sprawdza po kolei: kształt (`ValidateBasic`: treść do 1 KiB, tożsamość do
 `MaxIdentityBytes`, dwie operacje dowodu: typ do 16 bajtów, klucz do 64, dane do 16 KiB), gaz (`PinGasOf`: stała i opłata za bajt,
 przed dowodem i podpisem), dowód, tożsamość (numer usługi, klucz 33 bajty, właściciel ≠ 0, więc
 tożsamość najwyższego poziomu nie przypina), podpis, kanoniczne bajty treści, zgodność treści
 (łańcuchy, usługa, licznik równy zapisanemu, `blok ≤ expires_at ≤ blok + 1 h`) i właściciela
-polityki, który musi być właścicielem tożsamości usługi. Zapisuje `Pin{policy, sequence,
-mirrorboards_chain_id, client_id, key}` pod `0x04 ‖ usługa` (BE) w magazynie `catalog` z licznikiem
+polityki, który musi być właścicielem tożsamości usługi, i admina polityki, który musi być
+dokładnie adminem z głowy w bloku (`ErrPolicyAdmin`, kod 16). Zapisuje `Pin{policy, sequence,
+mirrorboards_chain_id, client_id, key, min_identity_height}` pod `0x04 ‖ usługa` (BE) w magazynie `catalog` z licznikiem
 o jeden większym, więc każdy podpis przechodzi raz, i emituje `EventPolicyPinned`.
 
 Rust czyta przypięcie z dowodem przez `catalog::pin_key` i `catalog::decode_pin`. Przypięcie
@@ -99,7 +106,13 @@ Klient węzła w Rust: `chain::Chain` nad dowolnym transportem connectrpc, w ksz
 z `mirrorboards-chain-sdk`. `latest(type)` zwraca najnowszy wpis typu albo `None`, gdy typu nie
 ma (`NotFound` węzła). `mirrorboards_root()` czyta kopię nagłówków Mirrorboards: korzeń
 najnowszego nagłówka przypiętego klienta razem z przypięciem (klient, chain-id, limit wieku)
-z jednej odpowiedzi, czyli z tego samego stanu aury. Testy: `tests/chain.rs` z atrapą usługi zapytań na serwerze Korei
+z jednej odpowiedzi, czyli z tego samego stanu aury. `pin(service)` czyta przypięcie usługi
+(`None` przy liczniku 0), `policy_head(id)` głowę polityki (`None` przy `NotFound`),
+a `chain_id()` chain-id, który węzeł podaje o sobie. Konto aury, symulacja, wysłanie i blok
+idą przez `Transactions` z `mirrorboards-chain-sdk`; adres konta aury to `account::of_key`
+(przedrostek `akash`). Limit gazu przypięcia w narzędziu (`catalog::pin_gas_limit`) i kody
+odmów, po których narzędzie dowodzi jeszcze raz albo mówi, co jest przypięte, są w wektorach
+`testdata/catalog/pin.json`. Testy: `tests/chain.rs` z atrapami usług zapytań i węzła na serwerze Korei
 i `tests/localnet.rs` na świeżym localnecie (echo w katalogu z bajtami wpisu z kitu):
 
 ```

@@ -14,6 +14,9 @@ import (
 	"testing"
 
 	"cosmossdk.io/collections"
+	"github.com/cosmos/cosmos-sdk/types/bech32"
+
+	cosmossecp256k1 "github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
 
@@ -41,10 +44,45 @@ type PinVectors struct {
 	SignBytes string    `json:"sign_bytes"`
 	Digest    string    `json:"digest"`
 	// Signature to podpis RFC 6979 z niskim s.
-	Signature string       `json:"signature"`
-	Refused   []RefusedPin `json:"refused"`
-	StoreKey  string       `json:"store_key"`
-	Pins      []StoredPin  `json:"pins"`
+	Signature string `json:"signature"`
+	// Unpin to odpięcie tym samym kluczem: polityka 0 i pusty admin, którego treść nie niesie.
+	Unpin    PinContentVector `json:"unpin"`
+	Refused  []RefusedPin     `json:"refused"`
+	StoreKey string           `json:"store_key"`
+	Pins     []StoredPin      `json:"pins"`
+	Gas      PinGasLimits     `json:"gas"`
+	Codes    PinCodes         `json:"codes"`
+}
+
+// PinContentVector to pola treści, jej bajty, domena z treścią i podpis.
+type PinContentVector struct {
+	Fields    PinFields `json:"fields"`
+	Content   string    `json:"content"`
+	SignBytes string    `json:"sign_bytes"`
+	Signature string    `json:"signature"`
+}
+
+// PinCodes to kody odmów przypięcia, po których narzędzie ponawia albo mówi, co jest przypięte.
+type PinCodes struct {
+	Codespace          string `json:"codespace"`
+	StaleIdentityProof uint32 `json:"stale_identity_proof"`
+	PinSequence        uint32 `json:"pin_sequence"`
+	PolicyAdmin        uint32 `json:"policy_admin"`
+}
+
+// PinGasLimits to limit gazu transakcji przypięcia w narzędziu: ⌈gaz symulacji ×
+// PinGasAdjustment⌉, a ponad PinMaxGas i przy symulacji bez gazu narzędzie odmawia.
+type PinGasLimits struct {
+	Adjustment float64       `json:"adjustment"`
+	Max        uint64        `json:"max,string"`
+	Limits     []PinGasLimit `json:"limits"`
+}
+
+// PinGasLimit to limit dla gazu jednej symulacji; Refused, gdy przekracza PinMaxGas.
+type PinGasLimit struct {
+	Simulated uint64 `json:"simulated,string"`
+	Limit     uint64 `json:"limit,string"`
+	Refused   bool   `json:"refused"`
 }
 
 // PinFields to pola PinContent wektorów.
@@ -55,6 +93,7 @@ type PinFields struct {
 	Policy              uint64 `json:"policy,string"`
 	Sequence            uint64 `json:"sequence,string"`
 	ExpiresAt           uint64 `json:"expires_at,string"`
+	Admin               string `json:"admin"`
 }
 
 // RefusedPin to podpis, którego weryfikacja nie przyjmuje.
@@ -73,6 +112,7 @@ type StoredPin struct {
 	MirrorboardsChainID string `json:"mirrorboards_chain_id"`
 	ClientID            string `json:"client_id"`
 	IdentityKey         string `json:"identity_key"`
+	MinIdentityHeight   uint64 `json:"min_identity_height,string"`
 	Value               string `json:"value"`
 }
 
@@ -95,9 +135,14 @@ func rs(r, s *secp256k1.ModNScalar) []byte {
 func buildPin(t *testing.T) PinVectors {
 	t.Helper()
 
-	signer, other := privateKey("aura/catalog/pin/v1 vector key"), privateKey("aura/catalog/pin/v1 another key")
+	signer, other := privateKey("aura/catalog/pin/v2 vector key"), privateKey("aura/catalog/pin/v2 another key")
 	key := signer.PubKey().SerializeCompressed()
-	fields := PinFields{AuraChainID: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", Service: 12, Policy: 1, Sequence: 3, ExpiresAt: 1_797_500_000}
+	// Admin to konto aury klucza wektorów: Rust sprawdza przy okazji wyprowadzenie adresu.
+	admin, err := bech32.ConvertAndEncode("akash", (&cosmossecp256k1.PubKey{Key: key}).Address())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := PinFields{AuraChainID: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", Service: 12, Policy: 1, Sequence: 3, ExpiresAt: 1_797_500_000, Admin: admin}
 	content, err := (&catalogv1.PinContent{
 		AuraChainId:         fields.AuraChainID,
 		MirrorboardsChainId: fields.MirrorboardsChainID,
@@ -105,6 +150,7 @@ func buildPin(t *testing.T) PinVectors {
 		Policy:              fields.Policy,
 		Sequence:            fields.Sequence,
 		ExpiresAt:           fields.ExpiresAt,
+		Admin:               fields.Admin,
 	}).Marshal()
 	if err != nil {
 		t.Fatal(err)
@@ -138,14 +184,36 @@ func buildPin(t *testing.T) PinVectors {
 		{Name: "63 bytes", Key: hex.EncodeToString(key), Signature: hex.EncodeToString(good[:63])},
 	}
 
+	unpinFields := fields
+	unpinFields.Policy, unpinFields.Sequence, unpinFields.Admin = 0, 4, ""
+	unpinContent, err := (&catalogv1.PinContent{
+		AuraChainId:         unpinFields.AuraChainID,
+		MirrorboardsChainId: unpinFields.MirrorboardsChainID,
+		Service:             unpinFields.Service,
+		Sequence:            unpinFields.Sequence,
+		ExpiresAt:           unpinFields.ExpiresAt,
+	}).Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unpinDigest := sha256.Sum256(catalogv1.PinSignBytes(unpinContent))
+	unpinSignature := ecdsa.Sign(signer, unpinDigest[:])
+	ur, us := unpinSignature.R(), unpinSignature.S()
+	unpin := PinContentVector{
+		Fields:    unpinFields,
+		Content:   hex.EncodeToString(unpinContent),
+		SignBytes: hex.EncodeToString(catalogv1.PinSignBytes(unpinContent)),
+		Signature: hex.EncodeToString(rs(&ur, &us)),
+	}
+
 	var pins []StoredPin
 	for _, p := range []struct {
 		service uint64
 		pin     catalogv1.Pin
 	}{
-		{12, catalogv1.Pin{Policy: 1, Sequence: 1, MirrorboardsChainId: "mirrorboards-localnet", ClientId: "07-tendermint-0", Key: key}},
+		{12, catalogv1.Pin{Policy: 1, Sequence: 1, MirrorboardsChainId: "mirrorboards-localnet", ClientId: "07-tendermint-0", Key: key, MinIdentityHeight: 41}},
 		// Odpięcie zostawia wpis z licznikiem; największe liczby.
-		{math.MaxUint64, catalogv1.Pin{Sequence: math.MaxUint64, MirrorboardsChainId: "mirrorboards-localnet", ClientId: "07-tendermint-18446744073709551615", Key: key}},
+		{math.MaxUint64, catalogv1.Pin{Sequence: math.MaxUint64, MirrorboardsChainId: "mirrorboards-localnet", ClientId: "07-tendermint-18446744073709551615", Key: key, MinIdentityHeight: math.MaxUint64}},
 	} {
 		value, err := p.pin.Marshal()
 		if err != nil {
@@ -159,12 +227,24 @@ func buildPin(t *testing.T) PinVectors {
 			MirrorboardsChainID: p.pin.MirrorboardsChainId,
 			ClientID:            p.pin.ClientId,
 			IdentityKey:         hex.EncodeToString(p.pin.Key),
+			MinIdentityHeight:   p.pin.MinIdentityHeight,
 			Value:               hex.EncodeToString(value),
 		})
 	}
 
+	gas := PinGasLimits{Adjustment: catalogv1.PinGasAdjustment, Max: catalogv1.PinMaxGas}
+	for _, simulated := range []uint64{0, 1, 98_000, 1_333_333, 1_333_334, catalogv1.PinMaxGas, math.MaxUint64} {
+		limit := math.Ceil(float64(simulated) * catalogv1.PinGasAdjustment)
+		// Symulacja bez gazu nie jest symulacją przypięcia, a limit 0 zawsze kończy się brakiem gazu.
+		if simulated == 0 || limit > catalogv1.PinMaxGas {
+			gas.Limits = append(gas.Limits, PinGasLimit{Simulated: simulated, Refused: true})
+			continue
+		}
+		gas.Limits = append(gas.Limits, PinGasLimit{Simulated: simulated, Limit: uint64(limit)})
+	}
+
 	return PinVectors{
-		Description: "The pin of a policy in the catalog of aura (FW-282). The identity key of a service signs SHA-256(domain || content), r || s with a low s from RFC 6979; private_key is a fixed test key from a public seed; refused holds signatures no verification takes. pins: the pins under their raw key in the catalog store, which the guard proves. go test -run TestPinVectors -update-pin ./aura/catalog/v1 writes this file.",
+		Description: "The pin of a policy in the catalog of aura (FW-282). The identity key of a service signs SHA-256(domain || content), r || s with a low s from RFC 6979; private_key is a fixed test key from a public seed; refused holds signatures no verification takes. pins: the pins under their raw key in the catalog store, which the guard proves. gas: the gas limit of a pin transaction in the tools, the gas of its simulation times adjustment rounded up, refused over max and for a simulation without gas. codes: the refusals after which the tools prove again, tell what is pinned or tell that another account governs the policy. fields.admin is the aura account of key; unpin is an unpin by the same key, whose content carries no admin. go test -run TestPinVectors -update-pin ./aura/catalog/v1 writes this file.",
 		Domain:      catalogv1.PinDomain,
 		PrivateKey:  hex.EncodeToString(signer.Serialize()),
 		Key:         hex.EncodeToString(key),
@@ -173,9 +253,17 @@ func buildPin(t *testing.T) PinVectors {
 		SignBytes:   hex.EncodeToString(signBytes),
 		Digest:      hex.EncodeToString(digest[:]),
 		Signature:   hex.EncodeToString(good),
+		Unpin:       unpin,
 		Refused:     refused,
 		StoreKey:    catalogv1.StoreKey,
 		Pins:        pins,
+		Gas:         gas,
+		Codes: PinCodes{
+			Codespace:          catalogv1.Codespace,
+			StaleIdentityProof: catalogv1.ErrStaleIdentityProof.ABCICode(),
+			PinSequence:        catalogv1.ErrPinSequence.ABCICode(),
+			PolicyAdmin:        catalogv1.ErrPolicyAdmin.ABCICode(),
+		},
 	}
 }
 

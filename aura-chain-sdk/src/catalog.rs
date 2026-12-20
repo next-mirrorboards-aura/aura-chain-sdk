@@ -26,7 +26,7 @@ pub use crate::proto::aura::catalog::v1::{Pin, PinContent};
 
 /// Domena podpisu przypięcia: klucz tożsamości usługi podpisuje SHA-256(domena ‖ bajty
 /// `PinContent`). Ta sama stała co Go (`catalogv1.PinDomain`).
-pub const PIN_DOMAIN: &str = "aura/catalog/pin/v1";
+pub const PIN_DOMAIN: &str = "aura/catalog/pin/v2";
 
 /// Bajty, które podpisuje klucz tożsamości usługi: domena i treść (`catalogv1.PinSignBytes`).
 pub fn pin_sign_bytes(content: &[u8]) -> Vec<u8> {
@@ -56,6 +56,41 @@ pub fn sign_pin(content: &[u8], private_key: &[u8]) -> Result<[u8; 64], NotAPriv
     // k256 zawsze zwraca podpis z niskim s; wektory sprawdzają to na bajtach.
     let signature: Signature = signing_key.sign(&pin_sign_bytes(content));
     Ok(signature.to_bytes().into())
+}
+
+/// Przestrzeń kodów odmów modułu katalogu (`catalogv1.Codespace`).
+pub const CODESPACE: &str = "catalog";
+
+/// Kod odmowy dowodu tożsamości ze stanu poza oknem najnowszego korzenia mirrorlink albo
+/// niższego niż stan zapisanego przypięcia (`catalogv1.ErrStaleIdentityProof`): narzędzie dowodzi
+/// jeszcze raz z nowego korzenia, tym samym podpisem.
+pub const STALE_IDENTITY_PROOF: u32 = 10;
+
+/// Kod odmowy treści z licznikiem innym niż licznik usługi (`catalogv1.ErrPinSequence`): ktoś
+/// przypiął albo odpiął usługę w międzyczasie.
+pub const PIN_SEQUENCE: u32 = 12;
+
+/// Kod odmowy przypięcia podpisanego dla innego admina polityki niż ten, który rządzi nią w bloku
+/// (`catalogv1.ErrPolicyAdmin`, FW-282): narzędzie nie ponawia, tylko mówi, że admin się zmienił.
+pub const POLICY_ADMIN: u32 = 16;
+
+/// Limit gazu jednej transakcji przypięcia w narzędziu (`catalogv1.PinMaxGas`).
+pub const PIN_MAX_GAS: u64 = 2_000_000;
+
+/// Zapas gazu przypięcia jako ułamek (licznik, mianownik): `catalogv1.PinGasAdjustment` 1,5.
+pub const PIN_GAS_ADJUSTMENT: (u64, u64) = (3, 2);
+
+/// Limit gazu transakcji przypięcia z gazu jej symulacji: ⌈gaz × 1,5⌉, a `None` ponad
+/// [`PIN_MAX_GAS`] (tyle nie bierze żadne przypięcie, które łańcuch przyjmuje: największe około
+/// 774 tys. gazu) i przy symulacji bez gazu (limit 0 zawsze kończy się brakiem gazu), więc
+/// narzędzie odmawia zamiast wysyłać.
+pub fn pin_gas_limit(simulated: u64) -> Option<u64> {
+    if simulated == 0 {
+        return None;
+    }
+    let (numerator, denominator) = PIN_GAS_ADJUSTMENT;
+    let limit = simulated.checked_mul(numerator)?.div_ceil(denominator);
+    (limit <= PIN_MAX_GAS).then_some(limit)
 }
 
 /// Surowy klucz przypięcia usługi `service`: przedrostek i numer u64 BE, jak klucz

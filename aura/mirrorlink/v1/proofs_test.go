@@ -104,14 +104,14 @@ type chain struct {
 	keys  map[string]*storetypes.KVStoreKey
 }
 
-func newChain(t *testing.T) *chain {
+func newChain(t *testing.T, extra ...string) *chain {
 	c := &chain{
 		t:     t,
 		store: rootmulti.NewStore(dbm.NewMemDB(), log.NewNopLogger(), metrics.NewNoOpMetrics()),
 		keys:  map[string]*storetypes.KVStoreKey{},
 	}
 
-	for _, name := range []string{"acc", "catalog", "ibc", mirrorlinkv1.StoreKey} {
+	for _, name := range append([]string{"acc", "catalog", "ibc", mirrorlinkv1.StoreKey}, extra...) {
 		c.keys[name] = storetypes.NewKVStoreKey(name)
 		c.store.MountStoreWithDB(c.keys[name], storetypes.StoreTypeIAVL, nil)
 	}
@@ -139,9 +139,16 @@ func (c *chain) commit() (int64, string) {
 func (c *chain) prove(store string, height int64) []Op {
 	c.t.Helper()
 
+	return c.proveKey(store, mirrorlinkv1.CurrentRootKey(), height)
+}
+
+// proveKey pyta magazyn store o klucz key z dowodem na wysokości height.
+func (c *chain) proveKey(store string, key []byte, height int64) []Op {
+	c.t.Helper()
+
 	response, err := c.store.Query(&storetypes.RequestQuery{
 		Path:   fmt.Sprintf("/%s/key", store),
-		Data:   mirrorlinkv1.CurrentRootKey(),
+		Data:   key,
 		Height: height,
 		Prove:  true,
 	})

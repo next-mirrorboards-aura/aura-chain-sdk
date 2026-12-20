@@ -1,65 +1,80 @@
 {
-  "description": "The pin of a policy in the catalog of aura (FW-282). The identity key of a service signs SHA-256(domain || content), r || s with a low s from RFC 6979; private_key is a fixed test key from a public seed; refused holds signatures no verification takes. pins: the pins under their raw key in the catalog store, which the guard proves. go test -run TestPinVectors -update-pin ./aura/catalog/v1 writes this file.",
-  "domain": "aura/catalog/pin/v1",
-  "private_key": "387947365c820e3eb6ea44a955d0462c1f307559dac30b60bc7c755e13fd31d7",
-  "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
+  "description": "The pin of a policy in the catalog of aura (FW-282). The identity key of a service signs SHA-256(domain || content), r || s with a low s from RFC 6979; private_key is a fixed test key from a public seed; refused holds signatures no verification takes. pins: the pins under their raw key in the catalog store, which the guard proves. gas: the gas limit of a pin transaction in the tools, the gas of its simulation times adjustment rounded up, refused over max and for a simulation without gas. codes: the refusals after which the tools prove again, tell what is pinned or tell that another account governs the policy. fields.admin is the aura account of key; unpin is an unpin by the same key, whose content carries no admin. go test -run TestPinVectors -update-pin ./aura/catalog/v1 writes this file.",
+  "domain": "aura/catalog/pin/v2",
+  "private_key": "6c498d162ce2f32a8155fee7a43c03c7a9607ae6f516581dc4baa75b3ba41748",
+  "key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
   "fields": {
     "aura_chain_id": "aura-localnet",
     "mirrorboards_chain_id": "mirrorboards-localnet",
     "service": "12",
     "policy": "1",
     "sequence": "3",
-    "expires_at": "1797500000"
+    "expires_at": "1797500000",
+    "admin": "akash1es73yx685snvhmwj8xqtgl9ma06fkltxk2awnm"
   },
-  "content": "0a0d617572612d6c6f63616c6e657412156d6972726f72626f617264732d6c6f63616c6e6574180c2001280330e0d88ed906",
-  "sign_bytes": "617572612f636174616c6f672f70696e2f76310a0d617572612d6c6f63616c6e657412156d6972726f72626f617264732d6c6f63616c6e6574180c2001280330e0d88ed906",
-  "digest": "8c777e2385e2fbf6d7003a49e27536ce3c5b6def40faec1e6e9c961ec7d819a4",
-  "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa8171281f133356d8d9caa1aef1e3638ab96dff5a39bf07f9d6b5f4f7544d40ed63",
+  "content": "0a0d617572612d6c6f63616c6e657412156d6972726f72626f617264732d6c6f63616c6e6574180c2001280330e0d88ed9063a2c616b61736831657337337978363835736e76686d776a38787174676c396d613036666b6c74786b3261776e6d",
+  "sign_bytes": "617572612f636174616c6f672f70696e2f76320a0d617572612d6c6f63616c6e657412156d6972726f72626f617264732d6c6f63616c6e6574180c2001280330e0d88ed9063a2c616b61736831657337337978363835736e76686d776a38787174676c396d613036666b6c74786b3261776e6d",
+  "digest": "b12beb2af175e78757fceaa50f3b0fb6f333471d9f3b911d2ca028991a7d7f61",
+  "signature": "1aa0c0bd0083a5607daf9cb296b98fd2791ae59fd4cdfd587ea9ff4da8e3e2553d888c750e012aad6367b04b67d785c4183e1b9c953476ee006681206103efd0",
+  "unpin": {
+    "fields": {
+      "aura_chain_id": "aura-localnet",
+      "mirrorboards_chain_id": "mirrorboards-localnet",
+      "service": "12",
+      "policy": "0",
+      "sequence": "4",
+      "expires_at": "1797500000",
+      "admin": ""
+    },
+    "content": "0a0d617572612d6c6f63616c6e657412156d6972726f72626f617264732d6c6f63616c6e6574180c280430e0d88ed906",
+    "sign_bytes": "617572612f636174616c6f672f70696e2f76320a0d617572612d6c6f63616c6e657412156d6972726f72626f617264732d6c6f63616c6e6574180c280430e0d88ed906",
+    "signature": "12cc44dcf098d32b41f2639e7b138f70080cedb86860060ccac8208b70d5a4717cb18114d84693b6cc14f2aa6af5b85285e27e5dde47ce23febcafce2e1401f7"
+  },
   "refused": [
     {
       "name": "the same signature with a high s",
-      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
-      "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa818ed7e0eccca92726355e510e1c9c75454caf82acf040a66509dd673882f553de"
+      "key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
+      "signature": "1aa0c0bd0083a5607daf9cb296b98fd2791ae59fd4cdfd587ea9ff4da8e3e255c277738af1fed5529c984fb498287a3aa270c14a1a14294dbf6bdd6c6f325171"
     },
     {
       "name": "r = 0",
-      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
-      "signature": "000000000000000000000000000000000000000000000000000000000000000071281f133356d8d9caa1aef1e3638ab96dff5a39bf07f9d6b5f4f7544d40ed63"
+      "key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
+      "signature": "00000000000000000000000000000000000000000000000000000000000000003d888c750e012aad6367b04b67d785c4183e1b9c953476ee006681206103efd0"
     },
     {
       "name": "r = N",
-      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
-      "signature": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd036414171281f133356d8d9caa1aef1e3638ab96dff5a39bf07f9d6b5f4f7544d40ed63"
+      "key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
+      "signature": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd03641413d888c750e012aad6367b04b67d785c4183e1b9c953476ee006681206103efd0"
     },
     {
       "name": "s = 0",
-      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
-      "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa810000000000000000000000000000000000000000000000000000000000000000"
+      "key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
+      "signature": "1aa0c0bd0083a5607daf9cb296b98fd2791ae59fd4cdfd587ea9ff4da8e3e2550000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "name": "s = N",
-      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
-      "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa81fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+      "key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
+      "signature": "1aa0c0bd0083a5607daf9cb296b98fd2791ae59fd4cdfd587ea9ff4da8e3e255fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
     },
     {
       "name": "a signature over the digest hashed twice",
-      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
-      "signature": "282939aea9519edd588902a746aa1eae13f0965fd0d931706f38d960dca81fe63cabc4df6d1424319d2d6ac4e54d3297a4abc007bc0b219fd87680ceadf4225c"
+      "key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
+      "signature": "e1c1f95aab6bb4edc80a24da66623076f58870a7a77f3fbf6e92f2032f4b35f97c09a0ed893ba7e8c015e64551d9cda0af8a93e4db42681431148ea01b25facf"
     },
     {
       "name": "a signature of another key",
-      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
-      "signature": "e271aac413d972c360ed0538e7bfe2d197751a95a9b646516a8827148a39bf0f392c03f5892ab41564a7ff7a7a24a5979d6003bc2feb52b2aec95798d6beef71"
+      "key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
+      "signature": "f461dbd7f553b1d3d237c10ca5d67a8b0b083095b869b1f76606be612bfe394f60997b7e840132df3dc7acac24b9c577cce894fdef7f2ca899b3e3270e99030d"
     },
     {
       "name": "the signature under another key",
-      "key": "03f350a29e6459dc8d84c949da3301cd7ce38f718b0f3b112eb74a1f6b289d0d38",
-      "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa8171281f133356d8d9caa1aef1e3638ab96dff5a39bf07f9d6b5f4f7544d40ed63"
+      "key": "03aae957e172225c676daa62b37857c87adabd431d346396ddcd075e067370b4cc",
+      "signature": "1aa0c0bd0083a5607daf9cb296b98fd2791ae59fd4cdfd587ea9ff4da8e3e2553d888c750e012aad6367b04b67d785c4183e1b9c953476ee006681206103efd0"
     },
     {
       "name": "63 bytes",
-      "key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
-      "signature": "2b616c513e7bb5f0bbdc8c1c1a2b2db0d0e80153533623847cdd10141a82fa8171281f133356d8d9caa1aef1e3638ab96dff5a39bf07f9d6b5f4f7544d40ed"
+      "key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
+      "signature": "1aa0c0bd0083a5607daf9cb296b98fd2791ae59fd4cdfd587ea9ff4da8e3e2553d888c750e012aad6367b04b67d785c4183e1b9c953476ee006681206103ef"
     }
   ],
   "store_key": "catalog",
@@ -71,8 +86,9 @@
       "sequence": "1",
       "mirrorboards_chain_id": "mirrorboards-localnet",
       "client_id": "07-tendermint-0",
-      "identity_key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
-      "value": "080110011a156d6972726f72626f617264732d6c6f63616c6e6574220f30372d74656e6465726d696e742d302a2103189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe"
+      "identity_key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
+      "min_identity_height": "41",
+      "value": "080110011a156d6972726f72626f617264732d6c6f63616c6e6574220f30372d74656e6465726d696e742d302a21031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a3029"
     },
     {
       "service": "18446744073709551615",
@@ -81,8 +97,56 @@
       "sequence": "18446744073709551615",
       "mirrorboards_chain_id": "mirrorboards-localnet",
       "client_id": "07-tendermint-18446744073709551615",
-      "identity_key": "03189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe",
-      "value": "10ffffffffffffffffff011a156d6972726f72626f617264732d6c6f63616c6e6574222230372d74656e6465726d696e742d31383434363734343037333730393535313631352a2103189cefed74fa115d14416e7e6eb7750ae7975c82f3ba0598fbfef2791c607afe"
+      "identity_key": "031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a",
+      "min_identity_height": "18446744073709551615",
+      "value": "10ffffffffffffffffff011a156d6972726f72626f617264732d6c6f63616c6e6574222230372d74656e6465726d696e742d31383434363734343037333730393535313631352a21031bd5d7621319b8bcdb485add3d34d8a25583f850a44a2b0c6f0e50be17ce127a30ffffffffffffffffff01"
     }
-  ]
+  ],
+  "gas": {
+    "adjustment": 1.5,
+    "max": "2000000",
+    "limits": [
+      {
+        "simulated": "0",
+        "limit": "0",
+        "refused": true
+      },
+      {
+        "simulated": "1",
+        "limit": "2",
+        "refused": false
+      },
+      {
+        "simulated": "98000",
+        "limit": "147000",
+        "refused": false
+      },
+      {
+        "simulated": "1333333",
+        "limit": "2000000",
+        "refused": false
+      },
+      {
+        "simulated": "1333334",
+        "limit": "0",
+        "refused": true
+      },
+      {
+        "simulated": "2000000",
+        "limit": "0",
+        "refused": true
+      },
+      {
+        "simulated": "18446744073709551615",
+        "limit": "0",
+        "refused": true
+      }
+    ]
+  },
+  "codes": {
+    "codespace": "catalog",
+    "stale_identity_proof": 10,
+    "pin_sequence": 12,
+    "policy_admin": 16
+  }
 }

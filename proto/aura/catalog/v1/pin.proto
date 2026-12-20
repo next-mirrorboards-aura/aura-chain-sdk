@@ -6,7 +6,7 @@ package aura.catalog.v1;
 option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
 
 // Treść przypięcia, którą podpisuje klucz tożsamości usługi: secp256k1 nad SHA-256(
-// `aura/catalog/pin/v1` || bajty treści), 64 bajty r||s z niskim s. Łańcuch dekoduje treść dopiero
+// `aura/catalog/pin/v2` || bajty treści), 64 bajty r||s z niskim s. Łańcuch dekoduje treść dopiero
 // po sprawdzeniu podpisu nad jej bajtami.
 message PinContent {
   // Chain-id łańcucha aury, na którym przypięcie obowiązuje.
@@ -23,6 +23,10 @@ message PinContent {
   // po bloku, w którym przypięcie trafia na łańcuch. Zwykła liczba, nie Timestamp: wiadomość
   // zagnieżdżona przenosiłaby nieznane pola przez sprawdzenie kanonicznych bajtów.
   uint64 expires_at = 6;
+  // Adres konta aury, które rządzi polityką `policy` (admin jej wpisu), potwierdzony przez
+  // podpisującego; łańcuch odrzuca przypięcie, gdy w bloku polityką rządzi inne konto. Pusty przy
+  // odpięciu (polityka 0).
+  string admin = 7;
 }
 
 // Przypięcie usługi w stanie katalogu, pod kluczem przedrostka 4 i numeru usługi u64 BE.
@@ -39,6 +43,11 @@ message Pin {
   string client_id = 4;
   // Klucz tożsamości usługi (secp256k1, 33 bajty), który podpisał przypięcie.
   bytes key = 5;
+  // Najniższa wysokość dowodu tożsamości, którą łańcuch przyjmie w następnym przypięciu usługi
+  // przy tym samym łańcuchu Mirrorboards: najnowszy stan (nagłówek najnowszego korzenia − 1)
+  // w chwili przyjęcia tego przypięcia, nie wysokość wybrana przez wysyłającego. Okno FW-282 nie
+  // pozwala wtedy staremu kluczowi zastąpić przypięcia nowszym kluczem.
+  uint64 min_identity_height = 6;
 }
 
 // Jedna operacja dowodu ICS23 wpisu z magazynu łańcucha Mirrorboards.

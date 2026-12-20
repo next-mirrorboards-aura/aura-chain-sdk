@@ -16,7 +16,7 @@ import (
 // bajty PinContent). Żadna domena podpisów aury i Mirrorboards nie jest przedrostkiem innej i żadna
 // nie zaczyna się bajtem 0x0a (SignDoc) ani `{` (amino JSON), bo klucz tożsamości najwyższego
 // poziomu jest też kluczem konta.
-const PinDomain = "aura/catalog/pin/v1"
+const PinDomain = "aura/catalog/pin/v2"
 
 // Granice przypięcia, sprawdzane przed dowodem i podpisem.
 const (
@@ -38,6 +38,10 @@ const (
 	DefaultPinRootMaxAgeSeconds = 600
 	// MaxPinLifetime to najdłuższy czas od bloku przypięcia do `expires_at`.
 	MaxPinLifetime = time.Hour
+	// PinRootWindow to najstarszy stan Mirrorboards, z którego przypięcie dowodzi tożsamości:
+	// czas jego nagłówka najwyżej tyle przed czasem najnowszego nagłówka przypiętego klienta
+	// (FW-282, AF-Q236).
+	PinRootWindow = 30 * time.Second
 )
 
 // PinSignBytes to bajty, które podpisuje klucz tożsamości: domena i treść. Weryfikacja haszuje je

@@ -11,6 +11,7 @@ fn main() {
         "aura/mirrorlink/v1/query.proto",
         "aura/mirrorlink/v1/tx.proto",
         "aura/policy/v1/head.proto",
+        "aura/policy/v1/query.proto",
         "cosmos/base/query/v1beta1/pagination.proto",
     ]);
 }
