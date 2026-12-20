@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+// Stan modułu polityk: głowa wpisu polityki.
+package aura.policy.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/policy/v1;policyv1";
+
+// Głowa wpisu polityki: mała, bez treści; strażnik dowodzi jej surowym kluczem magazynu (KP3).
+// Klucz w magazynie `policy`: przedrostek 1 i `id` (u64 BE).
+message PolicyHead {
+  // Konto aury, które zapisuje politykę: to, które założyło wpis, albo to, któremu ono go
+  // przekazało (FW-281).
+  string admin = 1;
+  // Numer tożsamości właściciela: deklaracja, której łańcuch nie sprawdza (FW-281). Strażnik ufa
+  // przypięciu usługi, a odmawia, gdy właściciel nie jest przestrzenią usługi (FW-282).
+  uint64 owner = 2;
+  // Wersja treści; 0 to wpis bez treści.
+  uint64 version = 3;
+  // SHA-256 dokładnie zapisanych bajtów treści; pusty przy wersji 0.
+  bytes hash = 4;
+}

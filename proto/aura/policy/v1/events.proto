@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+// Zdarzenia modułu polityk: kto co zrobił (FW-113), bez treści polityki.
+package aura.policy.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/policy/v1;policyv1";
+
+// Założony wpis polityki.
+message EventPolicyCreated {
+  // Numer wpisu.
+  uint64 id = 1;
+  // Admin wpisu: konto, które go założyło.
+  string admin = 2;
+  // Zadeklarowany właściciel.
+  uint64 owner = 3;
+}
+
+// Zapisana nowa wersja treści.
+message EventPolicyWritten {
+  // Numer wpisu.
+  uint64 id = 1;
+  // Admin, który zapisał.
+  string admin = 2;
+  // Zadeklarowany właściciel.
+  uint64 owner = 3;
+  // Nowa wersja.
+  uint64 version = 4;
+  // SHA-256 bajtów nowej wersji.
+  bytes hash = 5;
+}
+
+// Wpis przekazany innemu adminowi.
+message EventPolicyAdminSet {
+  // Numer wpisu.
+  uint64 id = 1;
+  // Admin, który przekazał.
+  string admin = 2;
+  // Nowy admin.
+  string new_admin = 3;
+}

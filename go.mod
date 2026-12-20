@@ -20,6 +20,7 @@ replace (
 
 require (
 	cosmossdk.io/api v0.9.2
+	cosmossdk.io/collections v1.4.0
 	cosmossdk.io/errors v1.1.0
 	cosmossdk.io/log v1.6.1
 	cosmossdk.io/math v1.5.3
@@ -40,7 +41,6 @@ require (
 )
 
 require (
-	cosmossdk.io/collections v1.4.0 // indirect
 	cosmossdk.io/core v0.11.3 // indirect
 	cosmossdk.io/depinject v1.2.1 // indirect
 	cosmossdk.io/schema v1.1.0 // indirect

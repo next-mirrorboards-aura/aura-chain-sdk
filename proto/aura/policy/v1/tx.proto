@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+// Transakcje modułu polityk.
+package aura.policy.v1;
+
+import "amino/amino.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/policy/v1;policyv1";
+
+// Msg zmienia wpisy polityk. Do pieczętowania treści (S7) tylko na localnecie (FW-255).
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // CreatePolicy zakłada pusty wpis polityki; podpisujący zostaje jego adminem.
+  rpc CreatePolicy(MsgCreatePolicyRequest) returns (MsgCreatePolicyResponse);
+  // WritePolicy zapisuje następną wersję treści wpisu; tylko admin, z oczekiwaną wersją.
+  rpc WritePolicy(MsgWritePolicyRequest) returns (MsgWritePolicyResponse);
+  // SetPolicyAdmin przekazuje wpis innemu kontu; tylko admin.
+  rpc SetPolicyAdmin(MsgSetPolicyAdminRequest) returns (MsgSetPolicyAdminResponse);
+}
+
+// Założenie wpisu polityki.
+message MsgCreatePolicyRequest {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "aura/policy/MsgCreatePolicy";
+
+  // Konto aury, które zostaje adminem wpisu.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // Numer tożsamości właściciela, różny od 0: deklaracja (FW-281).
+  uint64 owner = 2;
+}
+
+// Założony wpis.
+message MsgCreatePolicyResponse {
+  // Numer wpisu, od 1; nigdy nie wraca do obiegu w tym łańcuchu.
+  uint64 id = 1;
+}
+
+// Zapis następnej wersji treści.
+message MsgWritePolicyRequest {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "aura/policy/MsgWritePolicy";
+
+  // Admin wpisu.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // Numer wpisu.
+  uint64 id = 2;
+  // Wersja, którą zapis zastępuje: bieżąca wersja wpisu.
+  uint64 expected_version = 3;
+  // Zakodowane `ActionPolicy` z `id`, `owner` i `version = expected_version + 1` wpisu, najwyżej
+  // 65536 bajtów; łańcuch trzyma dokładnie te bajty.
+  bytes policy = 4;
+}
+
+// Zapisana wersja.
+message MsgWritePolicyResponse {
+  // Nowa wersja.
+  uint64 version = 1;
+}
+
+// Przekazanie wpisu.
+message MsgSetPolicyAdminRequest {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "aura/policy/MsgSetPolicyAdmin";
+
+  // Bieżący admin wpisu.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // Numer wpisu.
+  uint64 id = 2;
+  // Nowy admin.
+  string new_admin = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+}
+
+// Wpis przekazany.
+message MsgSetPolicyAdminResponse {}

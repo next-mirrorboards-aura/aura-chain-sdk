@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+// Zapytania modułu polityk.
+package aura.policy.v1;
+
+import "aura/policy/v1/head.proto";
+import "cosmos/base/query/v1beta1/pagination.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/policy/v1;policyv1";
+
+// Query czyta wpisy polityk (FW-74).
+service Query {
+  // Policy zwraca głowę wpisu i bajty bieżącej wersji.
+  rpc Policy(QueryPolicyRequest) returns (QueryPolicyResponse);
+  // PolicyHead zwraca głowę wpisu bez treści.
+  rpc PolicyHead(QueryPolicyHeadRequest) returns (QueryPolicyHeadResponse);
+  // Policies zwraca głowy wpisów admina rosnąco po numerze, najwyżej 10 na stronę; strona tylko
+  // kluczem (`offset` i `count_total` są odrzucane).
+  rpc Policies(QueryPoliciesRequest) returns (QueryPoliciesResponse);
+}
+
+// Prośba o wpis.
+message QueryPolicyRequest {
+  // Numer wpisu.
+  uint64 id = 1;
+}
+
+// Wpis z treścią.
+message QueryPolicyResponse {
+  // Głowa.
+  PolicyHead head = 1;
+  // Bajty bieżącej wersji; puste przy wersji 0.
+  bytes policy = 2;
+}
+
+// Prośba o głowę wpisu.
+message QueryPolicyHeadRequest {
+  // Numer wpisu.
+  uint64 id = 1;
+}
+
+// Głowa wpisu.
+message QueryPolicyHeadResponse {
+  // Głowa.
+  PolicyHead head = 1;
+}
+
+// Prośba o stronę wpisów admina.
+message QueryPoliciesRequest {
+  // Admin.
+  string admin = 1;
+  // Strona: klucz i limit; limit 0 albo większy niż 10 daje 10 wpisów.
+  cosmos.base.query.v1beta1.PageRequest pagination = 2;
+}
+
+// Wpis na stronie.
+message PolicyEntry {
+  // Numer wpisu.
+  uint64 id = 1;
+  // Głowa.
+  PolicyHead head = 2;
+}
+
+// Strona wpisów admina.
+message QueryPoliciesResponse {
+  // Wpisy rosnąco po numerze.
+  repeated PolicyEntry policies = 1;
+  // Następna strona.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}

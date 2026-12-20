@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+// Stan genesis modułu polityk.
+package aura.policy.v1;
+
+import "aura/policy/v1/head.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/policy/v1;policyv1";
+
+// Wpis polityki w genesis i w eksporcie.
+message GenesisPolicy {
+  // Numer wpisu.
+  uint64 id = 1;
+  // Głowa.
+  PolicyHead head = 2;
+  // Bajty bieżącej wersji; puste przy wersji 0.
+  bytes policy = 3;
+}
+
+// Stan modułu w genesis i w eksporcie. Wpisy tylko na localnecie (FW-255, do S7).
+message GenesisState {
+  // Wpisy rosnąco po numerze.
+  repeated GenesisPolicy policies = 1;
+  // Numer następnego wpisu, od 1, większy niż każdy numer wpisu.
+  uint64 next_id = 2;
+}

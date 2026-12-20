@@ -178,6 +178,21 @@ zasady Cedara bez warunków i porównuje decyzje na wektorach i losowych polityk
 dzwoniącego i rozbicie obudzenia liczy z faktów testu, nie z silnika. Jego test grafu sprawdza,
 że od `cedar-policy` zależą tylko jego testy.
 
+### Moduł polityk na łańcuchu
+
+Moduł `policy` aury (`aura.policy.v1`: `tx.proto`, `query.proto`, `genesis.proto`, `events.proto`,
+`head.proto`) trzyma wpisy polityk: głowę `PolicyHead{admin, owner, version, hash}` i bajty
+bieżącej wersji. Wpis zakłada dowolne konto aury i zostaje jego adminem; zapisuje admin z oczekiwaną
+wersją, a `owner` jest deklaracją (FW-281). `hash` to SHA-256 zapisanych bajtów (`ContentHash`).
+Kontrakt magazynu dla strażnika (FW-71): magazyn `policy`, głowy pod przedrostkiem 1 z kluczem
+`id` u64 BE (`HeadKey`, `policy::head_key`), z wektorami `testdata/policy/keys.json`, które pisze
+
+```
+go test -run TestKeyVectors -update-keys ./aura/policy/v1
+```
+
+Kody błędów modułu mają codespace `policy` (`errors.go`); konflikt wersji ma kod gRPC `Aborted`.
+
 ## Komórki
 
 `aura/cell/v1alpha1` (tylko Go) to API komórek najmów: zasób `Cell` w grupie

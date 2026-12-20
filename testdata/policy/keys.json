@@ -1,0 +1,38 @@
+{
+  "description": "Keys and values of the heads of the policy module of aura: the raw key of the head of each id in the store policy and the encoded PolicyHead. Written by go test -run TestKeyVectors -update-keys in aura/policy/v1.",
+  "store_key": "policy",
+  "heads_prefix": 1,
+  "heads": [
+    {
+      "id": "1",
+      "key": "010000000000000001",
+      "admin": "akash1qyqszqgpqyqszqgpqyqszqgpqyqszqgplgve5x",
+      "owner": "7",
+      "version": "0",
+      "hash": "",
+      "value": "0a2c616b61736831717971737a716770717971737a716770717971737a716770717971737a7167706c67766535781007"
+    },
+    {
+      "id": "256",
+      "key": "010000000000000100",
+      "admin": "akash1qyqszqgpqyqszqgpqyqszqgpqyqszqgplgve5x",
+      "owner": "7",
+      "version": "1",
+      "hash": "5c03b910b231b823c172f571b37df4bfac46f83a5691fe724bcbe6485a76418f",
+      "value": "0a2c616b61736831717971737a716770717971737a716770717971737a716770717971737a7167706c67766535781007180122205c03b910b231b823c172f571b37df4bfac46f83a5691fe724bcbe6485a76418f"
+    },
+    {
+      "id": "18446744073709551615",
+      "key": "01ffffffffffffffff",
+      "admin": "akash1qgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpq6jthh4",
+      "owner": "18446744073709551615",
+      "version": "18446744073709551615",
+      "hash": "5c03b910b231b823c172f571b37df4bfac46f83a5691fe724bcbe6485a76418f",
+      "value": "0a40616b61736831716770717971737a716770717971737a716770717971737a716770717971737a716770717971737a716770717971737a71677071366a7468683410ffffffffffffffffff0118ffffffffffffffffff0122205c03b910b231b823c172f571b37df4bfac46f83a5691fe724bcbe6485a76418f"
+    }
+  ],
+  "undecodable": [
+    "0807",
+    "0a07616b617368"
+  ]
+}

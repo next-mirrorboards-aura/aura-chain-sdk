@@ -9,4 +9,5 @@ pub mod chain;
 pub mod class;
 pub mod header;
 pub mod mirrorlink;
+pub mod policy;
 pub mod proto;
