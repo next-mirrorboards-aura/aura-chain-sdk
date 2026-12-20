@@ -17,6 +17,8 @@ mirrorboards-chain-sdk = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+tendermint = { workspace = true }
+tendermint-light-client-verifier = { workspace = true }
 thiserror = { workspace = true }
 
 [features]
@@ -30,6 +32,7 @@ aura-chain-sdk = { workspace = true, features = ["rpc"] }
 connectrpc = { workspace = true, features = ["client", "server"] }
 http = { workspace = true }
 korea = { workspace = true }
+tendermint-testgen = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
 xboards-echo-api = { workspace = true }
 
