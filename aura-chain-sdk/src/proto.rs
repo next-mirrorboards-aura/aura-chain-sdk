@@ -1,6 +1,6 @@
-//! Typy proto aura chaina z klientami connectrpc, wygenerowane z jednego grafu buf
-//! workspace'u (FW-225).
+//! Typy proto aura chaina wygenerowane z jednego grafu buf workspace'u (FW-225): z cechą
+//! `rpc` także traity usług i klienci connectrpc, bez niej same wiadomości.
 
 #![allow(missing_debug_implementations)]
 
-connectrpc::include_generated!();
+include!(concat!(env!("OUT_DIR"), "/_connectrpc.rs"));

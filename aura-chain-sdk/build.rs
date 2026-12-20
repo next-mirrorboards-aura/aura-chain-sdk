@@ -1,18 +1,25 @@
+/// Pliki proto crate'a: z cechą `rpc` z kodem usług, bez niej same typy wiadomości.
+const FILES: &[&str] = &[
+    "aura/catalog/v1/catalog.proto",
+    "aura/catalog/v1/genesis.proto",
+    "aura/catalog/v1/pin.proto",
+    "aura/catalog/v1/query.proto",
+    "aura/catalog/v1/tx.proto",
+    "aura/guard/v1/guard.proto",
+    "aura/mirrorlink/v1/genesis.proto",
+    "aura/mirrorlink/v1/mirrorlink.proto",
+    "aura/mirrorlink/v1/query.proto",
+    "aura/mirrorlink/v1/tx.proto",
+    "aura/policy/v1/head.proto",
+    "aura/policy/v1/query.proto",
+    "aura/policy/v1/tx.proto",
+    "cosmos/base/query/v1beta1/pagination.proto",
+];
+
 fn main() {
-    korea_build::compile(&[
-        "aura/catalog/v1/catalog.proto",
-        "aura/catalog/v1/genesis.proto",
-        "aura/catalog/v1/pin.proto",
-        "aura/catalog/v1/query.proto",
-        "aura/catalog/v1/tx.proto",
-        "aura/guard/v1/guard.proto",
-        "aura/mirrorlink/v1/genesis.proto",
-        "aura/mirrorlink/v1/mirrorlink.proto",
-        "aura/mirrorlink/v1/query.proto",
-        "aura/mirrorlink/v1/tx.proto",
-        "aura/policy/v1/head.proto",
-        "aura/policy/v1/query.proto",
-        "aura/policy/v1/tx.proto",
-        "cosmos/base/query/v1beta1/pagination.proto",
-    ]);
+    if std::env::var_os("CARGO_FEATURE_RPC").is_some() {
+        korea_build::compile(FILES);
+    } else {
+        korea_build::compile_messages(FILES);
+    }
 }

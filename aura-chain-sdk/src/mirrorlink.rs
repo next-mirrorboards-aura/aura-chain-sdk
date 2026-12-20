@@ -3,8 +3,7 @@
 //! `aura/mirrorlink/v1` (`keys.go`), a obie strony czytają wektory `testdata/mirrorlink/proofs.json`.
 
 use buffa::Message;
-use mirrorboards_chain_sdk::chain::Proven;
-use mirrorboards_chain_sdk::proof::{self, InvalidProof};
+use mirrorboards_chain_sdk::proof::{self, InvalidProof, Proven};
 
 use crate::proto::aura::mirrorlink::v1::CurrentRoot;
 

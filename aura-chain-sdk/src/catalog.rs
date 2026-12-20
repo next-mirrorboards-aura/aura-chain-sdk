@@ -25,7 +25,7 @@ pub const PINS_PREFIX: u8 = 4;
 pub use crate::proto::aura::catalog::v1::{Pin, PinContent};
 
 use buffa_types::google::protobuf::Any;
-use mirrorboards_chain_sdk::chain::Proven;
+use mirrorboards_chain_sdk::proof::Proven;
 use mirrorboards_chain_sdk::tx;
 
 use crate::proto::aura::catalog::v1::{MsgPinPolicyRequest, ProofOp};
@@ -62,7 +62,7 @@ pub fn pin_content(
 
 /// Tożsamość usługi z dowodem ze stanu `identity_height` łańcucha Mirrorboards, który pokazuje
 /// najnowszy korzeń mirrorlink (nagłówek `identity_height + 1`); daje ją
-/// [`crate::chain::Chain::service_proof`].
+/// `Chain::service_proof` klienta węzła (moduł `chain`, cecha `rpc`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServiceProof {
     /// Wysokość stanu, z którego jest dowód.

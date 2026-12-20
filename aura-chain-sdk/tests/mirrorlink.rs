@@ -3,7 +3,7 @@
 //! w `aura/mirrorlink/v1`).
 
 use aura_chain_sdk::mirrorlink::{self, CurrentRootError};
-use mirrorboards_chain_sdk::chain::Proven;
+use mirrorboards_chain_sdk::proof::Proven;
 use mirrorboards_chain_sdk::proof::{self, Op};
 use serde::Deserialize;
 

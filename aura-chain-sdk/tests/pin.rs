@@ -221,8 +221,8 @@ fn the_pin_message_carries_the_content_the_signature_and_the_proof() {
     use aura_chain_sdk::catalog::ServiceProof;
     use aura_chain_sdk::proto::aura::catalog::v1::MsgPinPolicyRequest;
     use buffa::Message as _;
-    use mirrorboards_chain_sdk::chain::Proven;
     use mirrorboards_chain_sdk::proof::Op;
+    use mirrorboards_chain_sdk::proof::Proven;
 
     let proof = ServiceProof {
         identity_height: 41,

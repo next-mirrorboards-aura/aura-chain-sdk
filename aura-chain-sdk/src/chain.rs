@@ -5,7 +5,8 @@
 
 use connectrpc::client::{CallOptions, ClientConfig, ClientTransport};
 use connectrpc::{ConnectError, ErrorCode};
-use mirrorboards_chain_sdk::chain::{Account, Included, Latest, Node, Proven, Transactions};
+use mirrorboards_chain_sdk::chain::{Account, Included, Latest, Node, Transactions};
+use mirrorboards_chain_sdk::proof::Proven;
 
 use buffa::Message as _;
 use mirrorboards_chain_sdk::identity::{STORE_KEY as IDENTITY_STORE_KEY, identity_key};
