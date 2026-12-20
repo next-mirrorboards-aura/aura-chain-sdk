@@ -62,6 +62,8 @@ type Case struct {
 	Value  *string `json:"value"`
 	Valid  bool    `json:"valid"`
 	Reason string  `json:"reason,omitempty"`
+	// Undecodable mówi, że udowodnione bajty nie są rekordem: czytelnik odrzuca je mimo dowodu.
+	Undecodable bool `json:"undecodable,omitempty"`
 }
 
 // Op to operacja dowodu w wektorach, z kluczem i danymi w hex.
@@ -212,9 +214,14 @@ func build(t *testing.T) Vectors {
 	c.kv(mirrorlinkv1.StoreKey).Delete(key)
 	goneHeight, goneRoot := c.commit()
 
+	garbage := []byte{0xff}
+	c.kv(mirrorlinkv1.StoreKey).Set(key, garbage)
+	garbageHeight, garbageRoot := c.commit()
+
 	m := mirrorlinkv1.StoreKey
 	firstOps, secondOps, goneOps := c.prove(m, firstHeight), c.prove(m, secondHeight), c.prove(m, goneHeight)
 	catalogOps := c.prove("catalog", secondHeight)
+	garbageOps := c.prove(m, garbageHeight)
 
 	changed := current
 	changedRoot := *current.Root
@@ -245,6 +252,7 @@ func build(t *testing.T) Vectors {
 		member("a gone record is not present", goneHeight, goneRoot, goneOps, second, proof.ReasonNotExistence),
 		absent("a present record is not absent", secondHeight, secondRoot, secondOps, proof.ReasonNotNonExistence),
 		member("a changed record", secondHeight, secondRoot, secondOps, marshal(t, changed), proof.ReasonValueNotProven),
+		{Name: "a proven entry that is not a record", Height: garbageHeight, Root: garbageRoot, Ops: garbageOps, Value: value(garbage), Valid: true, Undecodable: true},
 		member("a proof of the same entry in the catalog", secondHeight, secondRoot, catalogOps, second, proof.ReasonStoreOperation),
 		member("a proof of the same entry in the catalog named as mirrorlink", secondHeight, secondRoot, relabel(catalogOps, 1, []byte(m)), second, proof.ReasonStoreNotInRoot),
 		member("the proof of the record as a proof of the params", secondHeight, secondRoot, relabel(secondOps, 0, []byte{mirrorlinkv1.ParamsPrefix}), second, proof.ReasonKeyOperation),
@@ -323,6 +331,12 @@ func TestTheProofsOfTheCurrentRootFollowTheVectors(t *testing.T) {
 			}
 			if !c.Valid && (!errors.Is(err, proof.ErrInvalidProof) || string(proof.ReasonOf(err)) != c.Reason) {
 				t.Fatalf("err = %v (%s), want %v with %s", err, proof.ReasonOf(err), proof.ErrInvalidProof, c.Reason)
+			}
+			if c.Value != nil && c.Valid {
+				var decoded mirrorlinkv1.CurrentRoot
+				if err := decoded.Unmarshal(unhex(t, *c.Value)); (err != nil) != c.Undecodable {
+					t.Fatalf("decoding the proven entry: %v, undecodable %v", err, c.Undecodable)
+				}
 			}
 		})
 	}

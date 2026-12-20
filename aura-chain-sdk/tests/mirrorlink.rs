@@ -2,7 +2,8 @@
 //! (prawdziwe dowody magazynu aury, zapisane przez `go test -run TestProofVectors -update`
 //! w `aura/mirrorlink/v1`).
 
-use aura_chain_sdk::mirrorlink;
+use aura_chain_sdk::mirrorlink::{self, CurrentRootError};
+use mirrorboards_chain_sdk::chain::Proven;
 use mirrorboards_chain_sdk::proof::{self, Op};
 use serde::Deserialize;
 
@@ -41,6 +42,8 @@ struct Case {
     value: Option<String>,
     valid: bool,
     reason: Option<String>,
+    #[serde(default)]
+    undecodable: bool,
 }
 
 #[derive(Deserialize)]
@@ -105,6 +108,34 @@ fn the_proofs_of_the_current_root_follow_the_vectors() {
             "{}: the reason of the refusal",
             case.name
         );
+
+        // Czytelnik rekordu: ten sam dowód daje rekord, brak rekordu albo odmowę.
+        let proven = Proven {
+            value: case.value.as_deref().map(unhex).unwrap_or_default(),
+            ops: ops.clone(),
+        };
+        match (mirrorlink::current_root(&root, &proven), case.valid) {
+            (Ok(record), true) => {
+                assert!(
+                    !case.undecodable,
+                    "{}: a record from bytes that are not one",
+                    case.name
+                );
+                assert_eq!(record.is_some(), case.value.is_some(), "{}", case.name);
+            }
+            (Err(CurrentRootError::Undecodable), true) => {
+                assert!(case.undecodable, "{}", case.name)
+            }
+            (Err(CurrentRootError::Proof(invalid)), false) => {
+                assert_eq!(
+                    Some(invalid.reason.as_str()),
+                    case.reason.as_deref(),
+                    "{}",
+                    case.name
+                )
+            }
+            (other, valid) => panic!("{}: {other:?} with valid {valid}", case.name),
+        }
     }
 }
 

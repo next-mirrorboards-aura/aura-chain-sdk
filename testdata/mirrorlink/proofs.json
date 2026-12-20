@@ -171,6 +171,26 @@
       "reason": "value_not_proven"
     },
     {
+      "name": "a proven entry that is not a record",
+      "height": 4,
+      "root": "e44e9c8cdb76dab728d11453dfc7ad51ad2a3a37850e564991a0138b65e89782",
+      "ops": [
+        {
+          "type": "ics23:iavl",
+          "key": "02",
+          "data": "0a3e0a01021201ff1a0b0801180120012a030002082229080112250204082062fd917faab40092825bdedd65966c8c61b381a377ff8d6994a0f4896159ec9220"
+        },
+        {
+          "type": "ics23:simple",
+          "key": "6d6972726f726c696e6b",
+          "data": "0a87010a0a6d6972726f726c696e6b12201b5a25871719039246e7b371a9d1859568a09d9987c816e71633167b655fa5b61a090801180120012a01002225080112210112267f790237ff002db6e64f0ef2a453215296ac3104c8afc26a62c9b06776482225080112210137c2e3d34a3e7c92e3a88c7ed69d8d46264d300f143ec8e193598a3dc855b960"
+        }
+      ],
+      "value": "ff",
+      "valid": true,
+      "undecodable": true
+    },
+    {
       "name": "a proof of the same entry in the catalog",
       "height": 2,
       "root": "cea17d97ff51226325ebd6eff64b342b646fce9ca72e74f9ba5dd6b9d2e7d534",

@@ -85,6 +85,18 @@ których strażnik sprawdza dowody wpisów tożsamości (`mirrorboards-chain-sdk
   korzeniem nagłówka H+1.
 - Zapytania: `Latest` (najnowszy nagłówek klienta), `Root` (nagłówek na wysokości) i `Params`;
   korzeń starszy niż limit wieku względem czasu bloku aury jest odrzucany (`ErrStale`).
+- `CurrentRoot` (KP3): rekord bieżącego korzenia w magazynie `mirrorlink` pod kluczem `0x02`
+  (`CurrentRootKey`, Rust `mirrorlink::current_root_key`): klient, chain-id, limit wieku
+  i najnowszy korzeń aktywnego klienta, bez limitu wieku po stronie aury. EndBlocker zapisuje go
+  tylko przy zmianie i usuwa, gdy klient nie jest aktywny. Czytelnik (strażnik) bierze nagłówek
+  aury L z CometBFT RPC `/commit` (Rust `header::parse_commit`, najwyżej 1 MiB) i sprawdza rekord
+  z zapytania na wysokości L−1 jego AppHashem (`mirrorlink::current_root`); rekord mówi tylko,
+  że klient był aktywny w bloku L−1, więc limit wieku stosuje sam, do czasu nagłówka aury
+  i nagłówka Mirrorboards.
+- Wektory: `testdata/mirrorlink/proofs.json` (prawdziwe dowody rekordu, także odrzucane)
+  i `testdata/mirrorlink/readers.json` (stany aury dla testów czytelników, z korzeniem wektorów
+  tożsamości `mirrorboards-chain-sdk`); zapisują je `go test -run TestProofVectors -update`
+  i `go test -run TestReaderStates -update-readers` w `aura/mirrorlink/v1`.
 - Parametry klienta Mirrorboards (E5) są stałymi w `aura/mirrorlink/v1/client.go`: typ
   07-tendermint, zaufanie 1/3, okres zaufania 14 d, odblokowanie 21 d, dryf zegara 20 s,
   domyślny limit wieku 60 s. Moduł zakłada z przypięcia klienta z tymi parametrami i tylko

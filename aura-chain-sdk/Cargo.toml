@@ -10,6 +10,7 @@ publish.workspace = true
 buffa = { workspace = true }
 buffa-types = { workspace = true, features = ["json"] }
 connectrpc = { workspace = true }
+hex = { workspace = true }
 http-body = { workspace = true }
 mirrorboards-chain-sdk = { workspace = true }
 serde = { workspace = true }
@@ -18,7 +19,6 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 connectrpc = { workspace = true, features = ["client", "server"] }
-hex = { workspace = true }
 http = { workspace = true }
 korea = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
