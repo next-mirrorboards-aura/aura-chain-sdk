@@ -434,22 +434,36 @@ async fn latest_reads_the_newest_entry_of_a_type() {
 
 /// Atrapa `aura.mirrorlink.v1.Query`: najnowszy korzeń na wysokości nagłówka `height`
 /// z przypięciem albo, gdy `pin` jest fałszem, bez niego.
+/// Mirrorlink atrapy: korzeń z nagłówkiem `height` na najnowszym stanie i w stanie 11 (pod
+/// najnowszym stanem 12 atrapy węzła), a o 100 nowszy w każdym innym wskazanym stanie, więc test
+/// widzi, z którego stanu SDK go wziął.
+/// `echo` mówi, czy odpowiedź podaje swój stan w nagłówku wysokości.
 struct FakeMirrorlink {
     pin: bool,
     height: u64,
+    echo: bool,
 }
 
 #[allow(refining_impl_trait)]
 impl aura_chain_sdk::proto::aura::mirrorlink::v1::Query for FakeMirrorlink {
     async fn latest(
         &self,
-        _: RequestContext,
+        context: RequestContext,
         _: ServiceRequest<'_, aura_chain_sdk::proto::aura::mirrorlink::v1::QueryLatestRequest>,
     ) -> ServiceResult<aura_chain_sdk::proto::aura::mirrorlink::v1::QueryLatestResponse> {
+        use aura_chain_sdk::chain::HEIGHT_HEADER;
         use aura_chain_sdk::proto::aura::mirrorlink::v1::{Params, QueryLatestResponse, Root};
-        Ok(QueryLatestResponse {
+        let state = context
+            .header(HEIGHT_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let revision_height = match state.as_deref() {
+            None | Some("11") => self.height,
+            Some(_) => self.height + 100,
+        };
+        let response = connectrpc::Response::new(QueryLatestResponse {
             root: Root {
-                revision_height: self.height,
+                revision_height,
                 root: vec![3; 32],
                 ..Default::default()
             }
@@ -466,8 +480,11 @@ impl aura_chain_sdk::proto::aura::mirrorlink::v1::Query for FakeMirrorlink {
                 Default::default()
             },
             ..Default::default()
-        }
-        .into())
+        });
+        Ok(match state {
+            Some(state) if self.echo => response.with_header(HEIGHT_HEADER, state),
+            _ => response,
+        })
     }
 
     async fn root(
@@ -501,8 +518,12 @@ async fn the_root_comes_with_the_pin_it_belongs_to() {
         let server = Server::bind(&envelope).await.unwrap();
         let uri: http::Uri = format!("http://{}", server.local_addr()).parse().unwrap();
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-        let router =
-            Arc::new(FakeMirrorlink { pin, height: 11 }).register(connectrpc::Router::new());
+        let router = Arc::new(FakeMirrorlink {
+            pin,
+            height: 11,
+            echo: true,
+        })
+        .register(connectrpc::Router::new());
         let served = tokio::spawn(server.serve(router, &[], async move {
             let _ = stopped.await;
         }));
@@ -559,15 +580,17 @@ async fn the_proof_of_a_service_comes_from_the_state_below_the_latest_root() {
         WrongIdentity,
         NoRoot,
         Node,
+        OtherState,
     }
-    for (height, entry, wanted) in [
-        (11, Some(identity(5, &key)), Wanted::Proof),
-        (11, Some(Vec::new()), Wanted::None),
-        (11, Some(identity(5, &[3u8; 33])), Wanted::None),
-        (11, Some(identity(6, &key)), Wanted::WrongIdentity),
-        (11, Some(vec![0xff, 0xff]), Wanted::WrongIdentity),
-        (0, Some(identity(5, &key)), Wanted::NoRoot),
-        (11, None, Wanted::Node),
+    for (height, entry, echo, wanted) in [
+        (11, Some(identity(5, &key)), true, Wanted::Proof),
+        (11, Some(Vec::new()), true, Wanted::None),
+        (11, Some(identity(5, &[3u8; 33])), true, Wanted::None),
+        (11, Some(identity(6, &key)), true, Wanted::WrongIdentity),
+        (11, Some(vec![0xff, 0xff]), true, Wanted::WrongIdentity),
+        (0, Some(identity(5, &key)), true, Wanted::NoRoot),
+        (11, None, true, Wanted::Node),
+        (11, Some(identity(5, &key)), false, Wanted::OtherState),
     ] {
         let envelope = ServerEnvelope::read(&Variables::from_pairs([
             ("KOREA_SERVER_LISTEN", "127.0.0.1:0"),
@@ -581,8 +604,12 @@ async fn the_proof_of_a_service_comes_from_the_state_below_the_latest_root() {
             entry: entry.clone(),
             ..FakeNode::of(Some("mirrorboards-localnet"))
         });
-        let router =
-            Arc::new(FakeMirrorlink { pin: true, height }).register(connectrpc::Router::new());
+        let router = Arc::new(FakeMirrorlink {
+            pin: true,
+            height,
+            echo,
+        })
+        .register(connectrpc::Router::new());
         let router = node.clone().register(router);
         let served = tokio::spawn(server.serve(router, &[], async move {
             let _ = stopped.await;
@@ -614,19 +641,39 @@ async fn the_proof_of_a_service_comes_from_the_state_below_the_latest_root() {
                 matches!(answer, Err(ServiceProofError::NoRoot)),
                 "{answer:?}"
             ),
+            // Atrapa obsługuje oba łańcuchy jednym węzłem: pierwsze pada pytanie aury o stan.
             Wanted::Node => assert!(
-                matches!(answer, Err(ServiceProofError::Mirrorboards(_))),
+                matches!(answer, Err(ServiceProofError::Aura(_))),
+                "{answer:?}"
+            ),
+            Wanted::OtherState => assert!(
+                matches!(
+                    answer,
+                    Err(ServiceProofError::Aura(ChainError::Unreadable(_)))
+                ),
                 "{answer:?}"
             ),
         }
+        // Najpierw wysokość stanu aury (pytanie o przypięcie bez dowodu na najnowszej wysokości),
+        // potem dowód tożsamości ze stanu pod nagłówkiem korzenia ze stanu 11.
+        let state = (
+            "/store/catalog/key".to_owned(),
+            0,
+            aura_chain_sdk::catalog::pin_key(5).to_vec(),
+            false,
+        );
         let asked = node.asked.lock().unwrap().clone();
-        if height == 0 {
-            assert!(asked.is_empty(), "{asked:?}");
-        } else {
-            assert_eq!(
+        match wanted {
+            Wanted::NoRoot | Wanted::Node | Wanted::OtherState => {
+                assert_eq!(asked, vec![state], "{asked:?}")
+            }
+            _ => assert_eq!(
                 asked,
-                vec![("/store/identity/key".to_owned(), 10, identity_key(5), true)]
-            );
+                vec![
+                    state,
+                    ("/store/identity/key".to_owned(), 10, identity_key(5), true)
+                ]
+            ),
         }
 
         stop.send(()).unwrap();

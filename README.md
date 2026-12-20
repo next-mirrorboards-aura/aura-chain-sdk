@@ -106,7 +106,9 @@ Klient węzła w Rust: `chain::Chain` nad dowolnym transportem connectrpc, w ksz
 z `mirrorboards-chain-sdk`. `latest(type)` zwraca najnowszy wpis typu albo `None`, gdy typu nie
 ma (`NotFound` węzła). `mirrorboards_root()` czyta kopię nagłówków Mirrorboards: korzeń
 najnowszego nagłówka przypiętego klienta razem z przypięciem (klient, chain-id, limit wieku)
-z jednej odpowiedzi, czyli z tego samego stanu aury. `pin(service)` czyta przypięcie usługi
+z jednej odpowiedzi, czyli z tego samego stanu aury; `mirrorboards_root_at(height)` czyta to samo
+w stanie aury na wysokości `height` (nagłówek gRPC `x-cosmos-block-height`, `HEIGHT_HEADER`)
+i odrzuca odpowiedź, której nagłówek nie mówi, że pochodzi z tego stanu. `pin(service)` czyta przypięcie usługi
 (`None` przy liczniku 0), `policy_head(id)` głowę polityki (`None` przy `NotFound`),
 a `chain_id()` chain-id, który węzeł podaje o sobie. `latest_stored(store, key)` czyta wpis
 magazynu aury na najnowszej wysokości razem z nią (bez dowodu). Droga przypięcia jest tu cała,
@@ -114,9 +116,14 @@ magazynu aury na najnowszej wysokości razem z nią (bez dowodu). Droga przypię
 z licznikiem zapisanego przypięcia (0 bez niego; łańcuch zapisuje następne z licznikiem o jeden
 wyższym), `catalog::sign_pin` ją podpisuje,
 `service_proof(mirrorboards, service, key)` to jedna próba dowodu tożsamości usługi ze stanu
-tuż pod nagłówkiem najnowszego korzenia mirrorlink (`None`, gdy ten stan nie ma jeszcze
-tożsamości z kluczem `key`: wołający próbuje znowu po chwili; korzeń na wysokości 0 albo wpis
-innej tożsamości to `ServiceProofError`), a `catalog::pin_message` buduje z treści, podpisu
+tuż pod nagłówkiem korzenia mirrorlink, który był najnowszy w stanie aury H − 1, gdzie H to
+najnowsza wysokość węzła aury (`None`, gdy ten stan Mirrorboards nie ma jeszcze tożsamości
+z kluczem `key`: wołający próbuje znowu po chwili; węzeł bez stanu pod najnowszym, korzeń na
+wysokości 0 albo wpis innej tożsamości to `ServiceProofError`). Wysokość jest wybrana tak, żeby
+korzeń był widoczny w stanie symulacji: zaraz po zapisie bloku H zapytania widzą już H, a
+symulacja i CheckTx jeszcze H − 1, więc korzeń najnowszy w H byłby dla nich „ponad najnowszym”;
+korzeń z H − 1 jest w nich najnowszy albo starszy, w oknie 30 s (FW-282). Odmowa dowodu
+w symulacji to wtedy prawdziwy błąd, nie wyścig. Dalej `catalog::pin_message` buduje z treści, podpisu
 i dowodu `MsgPinPolicyRequest`. Konto aury, symulacja, wysłanie i blok
 idą przez `Transactions` z `mirrorboards-chain-sdk`; adres konta aury to `account::of_key`
 (przedrostek `akash`). Limit gazu przypięcia w narzędziu (`catalog::pin_gas_limit`) i kody

@@ -3,7 +3,7 @@
 //! kopii nagłówków Mirrorboards (`mirrorlink`) i wpisów magazynów aury z dowodem, a także konta,
 //! symulacja i wysłanie transakcji ([`Transactions`], wspólne z łańcuchem Mirrorboards).
 
-use connectrpc::client::{ClientConfig, ClientTransport};
+use connectrpc::client::{CallOptions, ClientConfig, ClientTransport};
 use connectrpc::{ConnectError, ErrorCode};
 use mirrorboards_chain_sdk::chain::{Account, Included, Latest, Node, Proven, Transactions};
 
@@ -36,6 +36,10 @@ impl<T> std::fmt::Debug for Chain<T> {
         f.debug_struct("Chain").finish_non_exhaustive()
     }
 }
+
+/// Nagłówek gRPC Cosmos SDK z wysokością stanu: w zapytaniu wybiera stan, w odpowiedzi mówi,
+/// z którego stanu ona pochodzi (`baseapp` `GRPCBlockHeightHeader`).
+pub const HEIGHT_HEADER: &str = "x-cosmos-block-height";
 
 /// Korzeń najnowszego nagłówka Mirrorboards z przypięciem, z którego pochodzi: oba z jednej
 /// odpowiedzi, czyli z tego samego stanu aury.
@@ -74,6 +78,9 @@ pub enum ServiceProofError {
     /// Najnowszy korzeń ma nagłówek na wysokości, pod którą nie ma stanu do dowodu.
     #[error("the latest root of Mirrorboards in mirrorlink has no state below its header")]
     NoRoot,
+    /// Węzeł aury nie ma jeszcze stanu pod najnowszym (wysokość 1 albo mniej).
+    #[error("the aura node has no state below its latest yet")]
+    NoState,
     /// Węzeł Mirrorboards podał pod kluczem tożsamości wpis innej tożsamości albo nieczytelny.
     #[error("the node of Mirrorboards gave another entry than identity {0}")]
     WrongIdentity(u64),
@@ -145,9 +152,44 @@ where
         Ok(PinnedRoot { root, params })
     }
 
+    /// Korzeń najnowszego nagłówka Mirrorboards z przypięciem, jak [`Self::mirrorboards_root`],
+    /// ale w stanie aury na wysokości `height` (nagłówek [`HEIGHT_HEADER`]). Odpowiedź, która
+    /// nie mówi, że pochodzi z tego stanu, to odpowiedź nie do przeczytania.
+    pub async fn mirrorboards_root_at(&self, height: i64) -> Result<PinnedRoot, ChainError> {
+        let options = CallOptions::default().with_header(HEIGHT_HEADER, height.to_string());
+        let response = self
+            .mirrorlink
+            .latest_with_options(QueryLatestRootRequest::default(), options)
+            .await?;
+        let answered = response
+            .headers()
+            .get(HEIGHT_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<i64>().ok());
+        if answered != Some(height) {
+            return Err(ChainError::Unreadable(
+                "a latest root of another state than asked",
+            ));
+        }
+        let response = response.into_owned();
+        let root = response
+            .root
+            .into_option()
+            .ok_or(ChainError::Unreadable("a latest answer without a root"))?;
+        let params = response
+            .params
+            .into_option()
+            .ok_or(ChainError::Unreadable("a latest answer without the pin"))?;
+        Ok(PinnedRoot { root, params })
+    }
+
     /// Jedna próba dowodu tożsamości usługi `service` do przypięcia (FW-282): wpis tożsamości
     /// z węzła Mirrorboards `mirrorboards` z dowodem ze stanu, który pokazuje najnowszy korzeń
-    /// mirrorlink tej aury. `None`, gdy ten stan jeszcze nie ma tożsamości albo ma ją z innym
+    /// mirrorlink tej aury w stanie tuż pod najnowszym stanem węzła (H − 1, gdzie H to wysokość
+    /// stanu z zapytania ABCI o przypięcie usługi). Symulacja i CheckTx biegną na stanie nie
+    /// starszym niż H − 1, nawet zaraz po zapisie bloku H, kiedy zapytania już widzą H, a stan
+    /// symulacji jeszcze nie: korzeń ze stanu H − 1 jest więc w każdym z nich najnowszym albo
+    /// starszym, w oknie FW-282, a nigdy „ponad najnowszym”. `None`, gdy ten stan jeszcze nie ma tożsamości albo ma ją z innym
     /// kluczem niż `key`: świeżo zapisana tożsamość albo nowy klucz wchodzi do korzenia
     /// z następnym nagłówkiem, więc wołający próbuje znowu po chwili.
     pub async fn service_proof<U>(
@@ -160,7 +202,15 @@ where
         U: ClientTransport + Clone,
         <U::ResponseBody as http_body::Body>::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
     {
-        let root = self.mirrorboards_root().await?.root.revision_height;
+        let latest = self
+            .latest_stored(crate::catalog::STORE_KEY, &crate::catalog::pin_key(service))
+            .await?
+            .height;
+        let state = latest
+            .checked_sub(1)
+            .filter(|state| *state > 0)
+            .ok_or(ServiceProofError::NoState)?;
+        let root = self.mirrorboards_root_at(state).await?.root.revision_height;
         let identity_height = root.checked_sub(1).ok_or(ServiceProofError::NoRoot)?;
         let height = i64::try_from(identity_height).map_err(|_| ServiceProofError::NoRoot)?;
         let proven = mirrorboards
