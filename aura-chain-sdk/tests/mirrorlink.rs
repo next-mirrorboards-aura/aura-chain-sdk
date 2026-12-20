@@ -155,3 +155,96 @@ fn the_current_root_decodes_to_the_fields_of_the_go_sdk() {
 
     assert!(mirrorlink::decode_current_root(&[0xff]).is_none());
 }
+
+#[derive(Deserialize)]
+struct Readers {
+    max_clock_drift_nanos: u64,
+}
+
+/// Rust ma tę samą stałą dryfu co klient w Go (FW-71: jedna reguła, wektor pilnuje kopii).
+#[test]
+fn the_clock_drift_is_the_drift_of_the_go_client() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../testdata/mirrorlink/readers.json"
+    );
+    let readers: Readers =
+        serde_json::from_slice(&std::fs::read(path).expect("stany aury")).expect("stany aury");
+    assert_eq!(
+        u128::from(readers.max_clock_drift_nanos),
+        mirrorlink::MAX_CLOCK_DRIFT.as_nanos()
+    );
+}
+
+/// Koniec życia to najwcześniejszy czas nagłówka + limit; granice przechodzą, a nanosekunda
+/// dalej już nie, dla każdego nagłówka.
+#[test]
+fn a_root_lives_until_its_earliest_header_passes_the_age_limit() {
+    use mirrorlink::{Aged, Stale, expires};
+
+    let second = 1_000_000_000_i128;
+    let drift = i128::try_from(mirrorlink::MAX_CLOCK_DRIFT.as_nanos()).unwrap();
+    let now = 1_800_000_000 * second;
+    let aged = |chain, height, time| Aged {
+        chain,
+        height,
+        time,
+    };
+
+    assert_eq!(
+        expires(
+            now,
+            60,
+            &[
+                aged("aura", 2, now - 50 * second),
+                aged("Mirrorboards", 10, now - 5 * second)
+            ]
+        ),
+        Ok(now + 10 * second)
+    );
+    assert_eq!(
+        expires(
+            now,
+            60,
+            &[
+                aged("aura", 2, now - 5 * second),
+                aged("Mirrorboards", 10, now - 50 * second)
+            ]
+        ),
+        Ok(now + 10 * second)
+    );
+    assert_eq!(
+        expires(now, 60, &[aged("aura", 2, now - 60 * second)]),
+        Ok(now)
+    );
+    assert_eq!(
+        expires(now, 60, &[aged("aura", 2, now + drift)]),
+        Ok(now + drift + 60 * second)
+    );
+
+    for (header, stale) in [
+        (
+            aged("aura", 2, now - 60 * second - 1),
+            Stale::Old {
+                chain: "aura".to_owned(),
+                height: 2,
+            },
+        ),
+        (
+            aged("Mirrorboards", 10, now + drift + 1),
+            Stale::Future {
+                chain: "Mirrorboards".to_owned(),
+                height: 10,
+            },
+        ),
+    ] {
+        assert_eq!(
+            expires(now, 60, &[aged("aura", 3, now), header]),
+            Err(stale.clone())
+        );
+        assert_eq!(
+            expires(now, 60, &[header, aged("aura", 3, now)]),
+            Err(stale)
+        );
+    }
+}

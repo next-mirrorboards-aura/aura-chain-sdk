@@ -54,3 +54,61 @@ pub fn current_root(
         .map(Some)
         .ok_or(CurrentRootError::Undecodable)
 }
+
+/// Największe przesunięcie czasu nagłówka w przyszłość według zegara czytelnika: `max_clock_drift`
+/// klienta Mirrorboards w aurze (`MaxClockDrift` w Go; wektor `readers.json` pilnuje równości).
+pub const MAX_CLOCK_DRIFT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Nagłówek, od którego czytelnik liczy wiek bieżącego korzenia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Aged<'a> {
+    /// Łańcuch nagłówka, do opisu odmowy.
+    pub chain: &'a str,
+    /// Wysokość nagłówka.
+    pub height: u64,
+    /// Czas nagłówka w nanosekundach od epoki Unix.
+    pub time: i128,
+}
+
+/// Bieżący korzeń nie jest świeży według zegara czytelnika.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Stale {
+    /// Nagłówek dalej w przyszłości niż [`MAX_CLOCK_DRIFT`].
+    #[error("the {chain} header {height} is from the future by the local clock")]
+    Future {
+        /// Łańcuch nagłówka.
+        chain: String,
+        /// Wysokość nagłówka.
+        height: u64,
+    },
+    /// Nagłówek starszy niż limit wieku.
+    #[error("the {chain} header {height} is older than the age limit by the local clock")]
+    Old {
+        /// Łańcuch nagłówka.
+        chain: String,
+        /// Wysokość nagłówka.
+        height: u64,
+    },
+}
+
+/// Koniec życia korzenia w nanosekundach od epoki: najwcześniejszy `czas nagłówka +
+/// max_age_seconds` z `headers` (FW-11; KP3: nagłówek aury i nagłówek Mirrorboards), o ile żaden
+/// nagłówek nie jest starszy niż limit ani dalej w przyszłości niż [`MAX_CLOCK_DRIFT`] według
+/// chwili `now` zegara czytelnika. Nagłówek na samej granicy przechodzi.
+pub fn expires(now: i128, max_age_seconds: u64, headers: &[Aged<'_>]) -> Result<i128, Stale> {
+    let limit = i128::from(max_age_seconds) * 1_000_000_000;
+    let drift = i128::try_from(MAX_CLOCK_DRIFT.as_nanos()).expect("the drift fits");
+    let mut expires = i128::MAX;
+    for header in headers {
+        let (chain, height) = (header.chain.to_owned(), header.height);
+        if header.time > now + drift {
+            return Err(Stale::Future { chain, height });
+        }
+        if now - header.time > limit {
+            return Err(Stale::Old { chain, height });
+        }
+        expires = expires.min(header.time + limit);
+    }
+
+    Ok(expires)
+}

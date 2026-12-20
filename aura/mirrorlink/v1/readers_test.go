@@ -33,8 +33,10 @@ const ReaderTime = uint64(1_800_000_000) * 1_000_000_000
 // brak) zatwierdzony na swojej wysokości, z prawdziwym dowodem i skrótem zatwierdzenia (AppHash
 // nagłówka height+1).
 type Readers struct {
-	Description string  `json:"description"`
-	States      []State `json:"states"`
+	Description string `json:"description"`
+	// MaxClockDriftNanos to MaxClockDrift: czytelnik w Rust ma tę samą stałą.
+	MaxClockDriftNanos int64   `json:"max_clock_drift_nanos"`
+	States             []State `json:"states"`
 }
 
 // State to jeden stan: rekord z polami, dowód na wysokości height i skrót jej zatwierdzenia.
@@ -114,7 +116,8 @@ func buildReaders(t *testing.T) Readers {
 			"the current root, or none, committed at its height with its real proof and the hash of the commit, which " +
 			"is the app hash of the next header. The roots of the records are the root of the identity proof vectors " +
 			"of mirrorboards-chain-sdk. Written by go test -run TestReaderStates -update-readers in aura/mirrorlink/v1.",
-		States: out,
+		MaxClockDriftNanos: int64(mirrorlinkv1.MaxClockDrift),
+		States:             out,
 	}
 }
 
