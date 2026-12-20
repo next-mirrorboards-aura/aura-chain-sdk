@@ -19,6 +19,9 @@ const (
 	ByAdminPrefix = 3
 	// NextIDPrefix to przedrostek następnego numeru wpisu (collections.Item), od 1.
 	NextIDPrefix = 4
+	// OffersPrefix to przedrostek ofert: id (u64 BE) → konto, któremu admin oferuje wpis
+	// (collections.Map).
+	OffersPrefix = 5
 )
 
 const (

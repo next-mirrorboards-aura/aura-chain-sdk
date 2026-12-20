@@ -253,28 +253,28 @@ func (m *MsgWritePolicyResponse) GetVersion() uint64 {
 	return 0
 }
 
-// Przekazanie wpisu.
-type MsgSetPolicyAdminRequest struct {
+// Oferta wpisu innemu kontu.
+type MsgOfferPolicyAdminRequest struct {
 	// Bieżący admin wpisu.
 	Signer string `protobuf:"bytes,1,opt,name=signer,proto3" json:"signer,omitempty"`
 	// Numer wpisu.
 	Id uint64 `protobuf:"varint,2,opt,name=id,proto3" json:"id,omitempty"`
-	// Nowy admin.
+	// Konto, któremu admin oferuje wpis; sam admin cofa ofertę. Nowa oferta zastępuje starą.
 	NewAdmin string `protobuf:"bytes,3,opt,name=new_admin,json=newAdmin,proto3" json:"new_admin,omitempty"`
 }
 
-func (m *MsgSetPolicyAdminRequest) Reset()         { *m = MsgSetPolicyAdminRequest{} }
-func (m *MsgSetPolicyAdminRequest) String() string { return proto.CompactTextString(m) }
-func (*MsgSetPolicyAdminRequest) ProtoMessage()    {}
-func (*MsgSetPolicyAdminRequest) Descriptor() ([]byte, []int) {
+func (m *MsgOfferPolicyAdminRequest) Reset()         { *m = MsgOfferPolicyAdminRequest{} }
+func (m *MsgOfferPolicyAdminRequest) String() string { return proto.CompactTextString(m) }
+func (*MsgOfferPolicyAdminRequest) ProtoMessage()    {}
+func (*MsgOfferPolicyAdminRequest) Descriptor() ([]byte, []int) {
 	return fileDescriptor_2b52e05bbf31d634, []int{4}
 }
-func (m *MsgSetPolicyAdminRequest) XXX_Unmarshal(b []byte) error {
+func (m *MsgOfferPolicyAdminRequest) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *MsgSetPolicyAdminRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *MsgOfferPolicyAdminRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_MsgSetPolicyAdminRequest.Marshal(b, m, deterministic)
+		return xxx_messageInfo_MsgOfferPolicyAdminRequest.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -284,55 +284,55 @@ func (m *MsgSetPolicyAdminRequest) XXX_Marshal(b []byte, deterministic bool) ([]
 		return b[:n], nil
 	}
 }
-func (m *MsgSetPolicyAdminRequest) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgSetPolicyAdminRequest.Merge(m, src)
+func (m *MsgOfferPolicyAdminRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgOfferPolicyAdminRequest.Merge(m, src)
 }
-func (m *MsgSetPolicyAdminRequest) XXX_Size() int {
+func (m *MsgOfferPolicyAdminRequest) XXX_Size() int {
 	return m.Size()
 }
-func (m *MsgSetPolicyAdminRequest) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgSetPolicyAdminRequest.DiscardUnknown(m)
+func (m *MsgOfferPolicyAdminRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgOfferPolicyAdminRequest.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_MsgSetPolicyAdminRequest proto.InternalMessageInfo
+var xxx_messageInfo_MsgOfferPolicyAdminRequest proto.InternalMessageInfo
 
-func (m *MsgSetPolicyAdminRequest) GetSigner() string {
+func (m *MsgOfferPolicyAdminRequest) GetSigner() string {
 	if m != nil {
 		return m.Signer
 	}
 	return ""
 }
 
-func (m *MsgSetPolicyAdminRequest) GetId() uint64 {
+func (m *MsgOfferPolicyAdminRequest) GetId() uint64 {
 	if m != nil {
 		return m.Id
 	}
 	return 0
 }
 
-func (m *MsgSetPolicyAdminRequest) GetNewAdmin() string {
+func (m *MsgOfferPolicyAdminRequest) GetNewAdmin() string {
 	if m != nil {
 		return m.NewAdmin
 	}
 	return ""
 }
 
-// Wpis przekazany.
-type MsgSetPolicyAdminResponse struct {
+// Oferta zapisana albo cofnięta.
+type MsgOfferPolicyAdminResponse struct {
 }
 
-func (m *MsgSetPolicyAdminResponse) Reset()         { *m = MsgSetPolicyAdminResponse{} }
-func (m *MsgSetPolicyAdminResponse) String() string { return proto.CompactTextString(m) }
-func (*MsgSetPolicyAdminResponse) ProtoMessage()    {}
-func (*MsgSetPolicyAdminResponse) Descriptor() ([]byte, []int) {
+func (m *MsgOfferPolicyAdminResponse) Reset()         { *m = MsgOfferPolicyAdminResponse{} }
+func (m *MsgOfferPolicyAdminResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgOfferPolicyAdminResponse) ProtoMessage()    {}
+func (*MsgOfferPolicyAdminResponse) Descriptor() ([]byte, []int) {
 	return fileDescriptor_2b52e05bbf31d634, []int{5}
 }
-func (m *MsgSetPolicyAdminResponse) XXX_Unmarshal(b []byte) error {
+func (m *MsgOfferPolicyAdminResponse) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
 }
-func (m *MsgSetPolicyAdminResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+func (m *MsgOfferPolicyAdminResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
 	if deterministic {
-		return xxx_messageInfo_MsgSetPolicyAdminResponse.Marshal(b, m, deterministic)
+		return xxx_messageInfo_MsgOfferPolicyAdminResponse.Marshal(b, m, deterministic)
 	} else {
 		b = b[:cap(b)]
 		n, err := m.MarshalToSizedBuffer(b)
@@ -342,64 +342,161 @@ func (m *MsgSetPolicyAdminResponse) XXX_Marshal(b []byte, deterministic bool) ([
 		return b[:n], nil
 	}
 }
-func (m *MsgSetPolicyAdminResponse) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_MsgSetPolicyAdminResponse.Merge(m, src)
+func (m *MsgOfferPolicyAdminResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgOfferPolicyAdminResponse.Merge(m, src)
 }
-func (m *MsgSetPolicyAdminResponse) XXX_Size() int {
+func (m *MsgOfferPolicyAdminResponse) XXX_Size() int {
 	return m.Size()
 }
-func (m *MsgSetPolicyAdminResponse) XXX_DiscardUnknown() {
-	xxx_messageInfo_MsgSetPolicyAdminResponse.DiscardUnknown(m)
+func (m *MsgOfferPolicyAdminResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgOfferPolicyAdminResponse.DiscardUnknown(m)
 }
 
-var xxx_messageInfo_MsgSetPolicyAdminResponse proto.InternalMessageInfo
+var xxx_messageInfo_MsgOfferPolicyAdminResponse proto.InternalMessageInfo
+
+// Przyjęcie oferowanego wpisu.
+type MsgAcceptPolicyAdminRequest struct {
+	// Konto z oferty; zostaje adminem wpisu.
+	Signer string `protobuf:"bytes,1,opt,name=signer,proto3" json:"signer,omitempty"`
+	// Numer wpisu.
+	Id uint64 `protobuf:"varint,2,opt,name=id,proto3" json:"id,omitempty"`
+}
+
+func (m *MsgAcceptPolicyAdminRequest) Reset()         { *m = MsgAcceptPolicyAdminRequest{} }
+func (m *MsgAcceptPolicyAdminRequest) String() string { return proto.CompactTextString(m) }
+func (*MsgAcceptPolicyAdminRequest) ProtoMessage()    {}
+func (*MsgAcceptPolicyAdminRequest) Descriptor() ([]byte, []int) {
+	return fileDescriptor_2b52e05bbf31d634, []int{6}
+}
+func (m *MsgAcceptPolicyAdminRequest) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgAcceptPolicyAdminRequest) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgAcceptPolicyAdminRequest.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgAcceptPolicyAdminRequest) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgAcceptPolicyAdminRequest.Merge(m, src)
+}
+func (m *MsgAcceptPolicyAdminRequest) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgAcceptPolicyAdminRequest) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgAcceptPolicyAdminRequest.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgAcceptPolicyAdminRequest proto.InternalMessageInfo
+
+func (m *MsgAcceptPolicyAdminRequest) GetSigner() string {
+	if m != nil {
+		return m.Signer
+	}
+	return ""
+}
+
+func (m *MsgAcceptPolicyAdminRequest) GetId() uint64 {
+	if m != nil {
+		return m.Id
+	}
+	return 0
+}
+
+// Wpis przyjęty.
+type MsgAcceptPolicyAdminResponse struct {
+}
+
+func (m *MsgAcceptPolicyAdminResponse) Reset()         { *m = MsgAcceptPolicyAdminResponse{} }
+func (m *MsgAcceptPolicyAdminResponse) String() string { return proto.CompactTextString(m) }
+func (*MsgAcceptPolicyAdminResponse) ProtoMessage()    {}
+func (*MsgAcceptPolicyAdminResponse) Descriptor() ([]byte, []int) {
+	return fileDescriptor_2b52e05bbf31d634, []int{7}
+}
+func (m *MsgAcceptPolicyAdminResponse) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MsgAcceptPolicyAdminResponse) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MsgAcceptPolicyAdminResponse.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MsgAcceptPolicyAdminResponse) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MsgAcceptPolicyAdminResponse.Merge(m, src)
+}
+func (m *MsgAcceptPolicyAdminResponse) XXX_Size() int {
+	return m.Size()
+}
+func (m *MsgAcceptPolicyAdminResponse) XXX_DiscardUnknown() {
+	xxx_messageInfo_MsgAcceptPolicyAdminResponse.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MsgAcceptPolicyAdminResponse proto.InternalMessageInfo
 
 func init() {
 	proto.RegisterType((*MsgCreatePolicyRequest)(nil), "aura.policy.v1.MsgCreatePolicyRequest")
 	proto.RegisterType((*MsgCreatePolicyResponse)(nil), "aura.policy.v1.MsgCreatePolicyResponse")
 	proto.RegisterType((*MsgWritePolicyRequest)(nil), "aura.policy.v1.MsgWritePolicyRequest")
 	proto.RegisterType((*MsgWritePolicyResponse)(nil), "aura.policy.v1.MsgWritePolicyResponse")
-	proto.RegisterType((*MsgSetPolicyAdminRequest)(nil), "aura.policy.v1.MsgSetPolicyAdminRequest")
-	proto.RegisterType((*MsgSetPolicyAdminResponse)(nil), "aura.policy.v1.MsgSetPolicyAdminResponse")
+	proto.RegisterType((*MsgOfferPolicyAdminRequest)(nil), "aura.policy.v1.MsgOfferPolicyAdminRequest")
+	proto.RegisterType((*MsgOfferPolicyAdminResponse)(nil), "aura.policy.v1.MsgOfferPolicyAdminResponse")
+	proto.RegisterType((*MsgAcceptPolicyAdminRequest)(nil), "aura.policy.v1.MsgAcceptPolicyAdminRequest")
+	proto.RegisterType((*MsgAcceptPolicyAdminResponse)(nil), "aura.policy.v1.MsgAcceptPolicyAdminResponse")
 }
 
 func init() { proto.RegisterFile("aura/policy/v1/tx.proto", fileDescriptor_2b52e05bbf31d634) }
 
 var fileDescriptor_2b52e05bbf31d634 = []byte{
-	// 523 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xac, 0x54, 0xcf, 0x8b, 0xd3, 0x40,
-	0x14, 0xee, 0xa4, 0xdd, 0xea, 0x8e, 0x4b, 0xd5, 0x61, 0x6d, 0xb3, 0x59, 0x0c, 0x25, 0xe0, 0xda,
-	0x56, 0x92, 0xd8, 0x15, 0x2f, 0xf5, 0xb4, 0xeb, 0xc5, 0x4b, 0x41, 0xb2, 0xa0, 0x20, 0x42, 0x49,
-	0x93, 0x21, 0x3b, 0x68, 0x66, 0xea, 0x4c, 0xfa, 0xc3, 0x9b, 0x78, 0x14, 0x04, 0xff, 0x94, 0x22,
-	0xfe, 0x05, 0x9e, 0xf6, 0xb8, 0x78, 0xf2, 0x28, 0xed, 0xa1, 0xff, 0x86, 0x24, 0x93, 0x4a, 0x93,
-	0x0d, 0x54, 0xd0, 0xcb, 0x90, 0x37, 0xef, 0xfb, 0xbe, 0xf7, 0xbe, 0x99, 0x97, 0x81, 0x0d, 0x77,
-	0xcc, 0x5d, 0x7b, 0xc4, 0xde, 0x12, 0xef, 0xbd, 0x3d, 0xe9, 0xda, 0xd1, 0xcc, 0x1a, 0x71, 0x16,
-	0x31, 0x54, 0x8b, 0x13, 0x96, 0x4c, 0x58, 0x93, 0xae, 0x76, 0xdb, 0x0d, 0x09, 0x65, 0x76, 0xb2,
-	0x4a, 0x88, 0xd6, 0xf0, 0x98, 0x08, 0x99, 0xb0, 0x43, 0x11, 0xc4, 0xd4, 0x50, 0x04, 0x69, 0xe2,
-	0x40, 0x26, 0x06, 0x49, 0x64, 0xcb, 0x40, 0xa6, 0x8c, 0xcf, 0x00, 0xd6, 0xfb, 0x22, 0x78, 0xca,
-	0xb1, 0x1b, 0xe1, 0xe7, 0x89, 0xba, 0x83, 0xdf, 0x8d, 0xb1, 0x88, 0xd0, 0x43, 0x58, 0x15, 0x24,
-	0xa0, 0x98, 0xab, 0xa0, 0x09, 0x5a, 0xbb, 0xa7, 0xea, 0x8f, 0x6f, 0xe6, 0x7e, 0x4a, 0x3e, 0xf1,
-	0x7d, 0x8e, 0x85, 0x38, 0x8b, 0x38, 0xa1, 0x81, 0x93, 0xe2, 0xd0, 0x3e, 0xdc, 0x61, 0xd3, 0x98,
-	0xa0, 0x34, 0x41, 0xab, 0xe2, 0xc8, 0xa0, 0xf7, 0xe0, 0xe3, 0x6a, 0xde, 0x49, 0x21, 0x9f, 0x56,
-	0xf3, 0xce, 0xe1, 0xa6, 0xc5, 0x5c, 0x6d, 0xa3, 0x0d, 0x1b, 0x57, 0xda, 0x11, 0x23, 0x46, 0x05,
-	0x46, 0x35, 0xa8, 0x10, 0x3f, 0xe9, 0xa5, 0xe2, 0x28, 0xc4, 0x37, 0x2e, 0x00, 0xbc, 0xd3, 0x17,
-	0xc1, 0x4b, 0x4e, 0xfe, 0xbd, 0x73, 0xa9, 0xad, 0xac, 0xb5, 0x51, 0x1b, 0xde, 0xc2, 0xb3, 0x11,
-	0xf6, 0x22, 0xec, 0x0f, 0x26, 0x98, 0x0b, 0xc2, 0xa8, 0x5a, 0x4e, 0xb2, 0x37, 0xd7, 0xfb, 0x2f,
-	0xe4, 0x36, 0xaa, 0xc3, 0xaa, 0xf4, 0xa2, 0x56, 0x9a, 0xa0, 0xb5, 0xe7, 0xa4, 0x51, 0xaf, 0x93,
-	0xb3, 0xad, 0xe5, 0x6c, 0x6f, 0xf4, 0x6d, 0x1c, 0xc3, 0x7a, 0x76, 0xe7, 0x8f, 0x69, 0x15, 0x5e,
-	0x5b, 0xd7, 0x97, 0xce, 0xd7, 0xa1, 0xf1, 0x1d, 0x40, 0xb5, 0x2f, 0x82, 0x33, 0x1c, 0x49, 0xca,
-	0x89, 0x1f, 0x12, 0xfa, 0xff, 0x4e, 0xe0, 0x31, 0xdc, 0xa5, 0x78, 0x3a, 0x70, 0x63, 0x55, 0xb5,
-	0xbc, 0x45, 0xe4, 0x3a, 0xc5, 0xd3, 0xa4, 0x7e, 0xcf, 0xcc, 0xb9, 0xbe, 0x9b, 0x73, 0x9d, 0x6d,
-	0xd7, 0x38, 0x84, 0x07, 0x05, 0x1e, 0xa4, 0xf7, 0xe3, 0xaf, 0x0a, 0x2c, 0xf7, 0x45, 0x80, 0x06,
-	0x70, 0x6f, 0x73, 0x20, 0xd0, 0x91, 0x95, 0xfd, 0x17, 0xac, 0xe2, 0x01, 0xd6, 0xee, 0x6f, 0xc5,
-	0xa5, 0x87, 0xfc, 0x1a, 0xde, 0xd8, 0x38, 0x7b, 0x74, 0xaf, 0x80, 0x77, 0x75, 0xca, 0xb4, 0xa3,
-	0x6d, 0xb0, 0x54, 0x1d, 0xc3, 0x5a, 0xd6, 0x20, 0x6a, 0x15, 0x30, 0x0b, 0xef, 0x51, 0x6b, 0xff,
-	0x05, 0x52, 0x96, 0xd1, 0x76, 0x3e, 0xac, 0xe6, 0x1d, 0x70, 0x3a, 0xbc, 0x58, 0xe8, 0xe0, 0x72,
-	0xa1, 0x83, 0x5f, 0x0b, 0x1d, 0x7c, 0x59, 0xea, 0xa5, 0xcb, 0xa5, 0x5e, 0xfa, 0xb9, 0xd4, 0x4b,
-	0xaf, 0x9e, 0x05, 0x24, 0x3a, 0x1f, 0x0f, 0x2d, 0x8f, 0x85, 0x36, 0xc5, 0xb3, 0xc8, 0x0c, 0x09,
-	0xe7, 0x8c, 0x0f, 0x99, 0xcb, 0x7d, 0x61, 0x26, 0xf7, 0x14, 0x2f, 0xa6, 0x77, 0xee, 0x12, 0x6a,
-	0x0a, 0xff, 0x8d, 0x9d, 0x7d, 0x8b, 0x9e, 0xc8, 0xaf, 0x49, 0x77, 0x58, 0x4d, 0xde, 0x8e, 0x47,
-	0xbf, 0x07, 0x00, 0xc9, 0x5c, 0xf2, 0x69, 0xad, 0x04, 0x00, 0x00,
+	// 574 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xb4, 0x54, 0xcf, 0x6f, 0xd3, 0x30,
+	0x14, 0x9e, 0xdb, 0xae, 0x30, 0x33, 0x8d, 0xcd, 0x1a, 0x6d, 0xc8, 0x20, 0x54, 0x91, 0x18, 0x5d,
+	0x47, 0x93, 0x75, 0x88, 0x4b, 0x39, 0x75, 0x5c, 0xb8, 0x54, 0xa0, 0x22, 0x81, 0x84, 0x90, 0xaa,
+	0x34, 0xf1, 0x32, 0x6b, 0xc4, 0x0e, 0x76, 0xfa, 0x83, 0x1b, 0xe2, 0x88, 0x84, 0x04, 0xff, 0x05,
+	0xc7, 0x1e, 0xf8, 0x1b, 0xd0, 0x8e, 0x13, 0x27, 0x8e, 0xa8, 0x3d, 0xf4, 0xdf, 0x40, 0x89, 0x53,
+	0xd4, 0xa6, 0x99, 0x3a, 0x09, 0xb8, 0x58, 0x79, 0x7e, 0xdf, 0xfb, 0xde, 0xf7, 0x39, 0xcf, 0x86,
+	0x45, 0xab, 0xcb, 0x2d, 0xd3, 0x67, 0x6f, 0x88, 0xfd, 0xce, 0xec, 0xd5, 0xcc, 0x60, 0x60, 0xf8,
+	0x9c, 0x05, 0x0c, 0x6d, 0x84, 0x09, 0x43, 0x26, 0x8c, 0x5e, 0x4d, 0xdd, 0xb2, 0x3c, 0x42, 0x99,
+	0x19, 0xad, 0x12, 0xa2, 0x16, 0x6d, 0x26, 0x3c, 0x26, 0x4c, 0x4f, 0xb8, 0x61, 0xa9, 0x27, 0xdc,
+	0x38, 0x71, 0x53, 0x26, 0xda, 0x51, 0x64, 0xca, 0x40, 0xa6, 0xf4, 0x4f, 0x00, 0x16, 0x9a, 0xc2,
+	0x7d, 0xcc, 0xb1, 0x15, 0xe0, 0x67, 0x11, 0x7b, 0x0b, 0xbf, 0xed, 0x62, 0x11, 0xa0, 0x03, 0x98,
+	0x17, 0xc4, 0xa5, 0x98, 0x2b, 0xa0, 0x04, 0xca, 0x6b, 0x47, 0xca, 0x8f, 0x6f, 0xd5, 0xed, 0xb8,
+	0xb8, 0xe1, 0x38, 0x1c, 0x0b, 0xf1, 0x3c, 0xe0, 0x84, 0xba, 0xad, 0x18, 0x87, 0xb6, 0xe1, 0x2a,
+	0xeb, 0x87, 0x05, 0x99, 0x12, 0x28, 0xe7, 0x5a, 0x32, 0xa8, 0xef, 0x7f, 0x98, 0x0c, 0x2b, 0x31,
+	0xe4, 0xe3, 0x64, 0x58, 0xd9, 0x99, 0xb5, 0x98, 0xe8, 0xad, 0xef, 0xc1, 0xe2, 0x82, 0x1c, 0xe1,
+	0x33, 0x2a, 0x30, 0xda, 0x80, 0x19, 0xe2, 0x44, 0x5a, 0x72, 0xad, 0x0c, 0x71, 0xf4, 0x33, 0x00,
+	0x6f, 0x34, 0x85, 0xfb, 0x92, 0x93, 0xbf, 0x57, 0x2e, 0xb9, 0x33, 0x53, 0x6e, 0xb4, 0x07, 0x37,
+	0xf1, 0xc0, 0xc7, 0x76, 0x80, 0x9d, 0x76, 0x0f, 0x73, 0x41, 0x18, 0x55, 0xb2, 0x51, 0xf6, 0xfa,
+	0x74, 0xff, 0x85, 0xdc, 0x46, 0x05, 0x98, 0x97, 0x5e, 0x94, 0x5c, 0x09, 0x94, 0xd7, 0x5b, 0x71,
+	0x54, 0xaf, 0x24, 0x6c, 0xab, 0x09, 0xdb, 0x33, 0xba, 0xf5, 0x43, 0x58, 0x98, 0xdf, 0xf9, 0x63,
+	0x5a, 0x81, 0x57, 0xa6, 0xfd, 0xa5, 0xf3, 0x69, 0xa8, 0x7f, 0x07, 0x50, 0x6d, 0x0a, 0xf7, 0xe9,
+	0xf1, 0x31, 0xe6, 0xb2, 0xa8, 0xe1, 0x78, 0x84, 0xfe, 0xbb, 0x33, 0x78, 0x08, 0xd7, 0x28, 0xee,
+	0xb7, 0xad, 0x90, 0x55, 0xc9, 0x2e, 0x21, 0xb9, 0x4a, 0x71, 0x3f, 0xea, 0x5f, 0x37, 0x13, 0xbe,
+	0xef, 0x24, 0x7c, 0x27, 0x05, 0xeb, 0xb7, 0xe1, 0x4e, 0xaa, 0x0f, 0x79, 0x02, 0xfa, 0x17, 0x10,
+	0xe5, 0x1b, 0xb6, 0x8d, 0xfd, 0xe0, 0x7f, 0x18, 0xad, 0x1f, 0x24, 0x14, 0x97, 0x12, 0x8a, 0x17,
+	0x5a, 0xeb, 0x1a, 0xbc, 0x95, 0x2e, 0x49, 0x6a, 0x3e, 0xfc, 0x9a, 0x85, 0xd9, 0xa6, 0x70, 0x51,
+	0x1b, 0xae, 0xcf, 0x8e, 0x32, 0xda, 0x35, 0xe6, 0x6f, 0xb1, 0x91, 0x7e, 0xf5, 0xd4, 0x7b, 0x4b,
+	0x71, 0xf1, 0x78, 0xbc, 0x86, 0xd7, 0x66, 0xa6, 0x06, 0xdd, 0x4d, 0xa9, 0x5b, 0xbc, 0x1f, 0xea,
+	0xee, 0x32, 0x58, 0xcc, 0x7e, 0x0a, 0x37, 0x93, 0xbf, 0x05, 0x55, 0x52, 0x6a, 0x2f, 0x98, 0x41,
+	0x75, 0xff, 0x52, 0xd8, 0xb8, 0x19, 0x85, 0x5b, 0x0b, 0x07, 0x8a, 0xd2, 0x18, 0x2e, 0x9a, 0x04,
+	0xf5, 0xfe, 0xe5, 0xc0, 0xb2, 0x9f, 0xba, 0xfa, 0x7e, 0x32, 0xac, 0x80, 0xa3, 0xce, 0xd9, 0x48,
+	0x03, 0xe7, 0x23, 0x0d, 0xfc, 0x1a, 0x69, 0xe0, 0xf3, 0x58, 0x5b, 0x39, 0x1f, 0x6b, 0x2b, 0x3f,
+	0xc7, 0xda, 0xca, 0xab, 0x27, 0x2e, 0x09, 0x4e, 0xba, 0x1d, 0xc3, 0x66, 0x9e, 0x49, 0xf1, 0x20,
+	0xa8, 0x7a, 0x84, 0x73, 0xc6, 0x3b, 0xcc, 0xe2, 0x8e, 0xa8, 0x46, 0x33, 0x12, 0x2e, 0x55, 0xfb,
+	0xc4, 0x22, 0xb4, 0x2a, 0x9c, 0x53, 0x73, 0xfe, 0xed, 0x7e, 0x24, 0xbf, 0x7a, 0xb5, 0x4e, 0x3e,
+	0x7a, 0x6b, 0x1f, 0xfc, 0x1e, 0x00, 0x13, 0x10, 0xed, 0xe1, 0xdd, 0x05, 0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -418,8 +515,11 @@ type MsgClient interface {
 	CreatePolicy(ctx context.Context, in *MsgCreatePolicyRequest, opts ...grpc.CallOption) (*MsgCreatePolicyResponse, error)
 	// WritePolicy zapisuje następną wersję treści wpisu; tylko admin, z oczekiwaną wersją.
 	WritePolicy(ctx context.Context, in *MsgWritePolicyRequest, opts ...grpc.CallOption) (*MsgWritePolicyResponse, error)
-	// SetPolicyAdmin przekazuje wpis innemu kontu; tylko admin.
-	SetPolicyAdmin(ctx context.Context, in *MsgSetPolicyAdminRequest, opts ...grpc.CallOption) (*MsgSetPolicyAdminResponse, error)
+	// OfferPolicyAdmin oferuje wpis innemu kontu albo cofa ofertę; tylko admin. Wpis przechodzi
+	// dopiero, gdy konto go przyjmie, więc nikt nie zapełni cudzego limitu wpisów.
+	OfferPolicyAdmin(ctx context.Context, in *MsgOfferPolicyAdminRequest, opts ...grpc.CallOption) (*MsgOfferPolicyAdminResponse, error)
+	// AcceptPolicyAdmin przyjmuje oferowany wpis; tylko konto z oferty, w granicy jego limitu.
+	AcceptPolicyAdmin(ctx context.Context, in *MsgAcceptPolicyAdminRequest, opts ...grpc.CallOption) (*MsgAcceptPolicyAdminResponse, error)
 }
 
 type msgClient struct {
@@ -448,9 +548,18 @@ func (c *msgClient) WritePolicy(ctx context.Context, in *MsgWritePolicyRequest, 
 	return out, nil
 }
 
-func (c *msgClient) SetPolicyAdmin(ctx context.Context, in *MsgSetPolicyAdminRequest, opts ...grpc.CallOption) (*MsgSetPolicyAdminResponse, error) {
-	out := new(MsgSetPolicyAdminResponse)
-	err := c.cc.Invoke(ctx, "/aura.policy.v1.Msg/SetPolicyAdmin", in, out, opts...)
+func (c *msgClient) OfferPolicyAdmin(ctx context.Context, in *MsgOfferPolicyAdminRequest, opts ...grpc.CallOption) (*MsgOfferPolicyAdminResponse, error) {
+	out := new(MsgOfferPolicyAdminResponse)
+	err := c.cc.Invoke(ctx, "/aura.policy.v1.Msg/OfferPolicyAdmin", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *msgClient) AcceptPolicyAdmin(ctx context.Context, in *MsgAcceptPolicyAdminRequest, opts ...grpc.CallOption) (*MsgAcceptPolicyAdminResponse, error) {
+	out := new(MsgAcceptPolicyAdminResponse)
+	err := c.cc.Invoke(ctx, "/aura.policy.v1.Msg/AcceptPolicyAdmin", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -463,8 +572,11 @@ type MsgServer interface {
 	CreatePolicy(context.Context, *MsgCreatePolicyRequest) (*MsgCreatePolicyResponse, error)
 	// WritePolicy zapisuje następną wersję treści wpisu; tylko admin, z oczekiwaną wersją.
 	WritePolicy(context.Context, *MsgWritePolicyRequest) (*MsgWritePolicyResponse, error)
-	// SetPolicyAdmin przekazuje wpis innemu kontu; tylko admin.
-	SetPolicyAdmin(context.Context, *MsgSetPolicyAdminRequest) (*MsgSetPolicyAdminResponse, error)
+	// OfferPolicyAdmin oferuje wpis innemu kontu albo cofa ofertę; tylko admin. Wpis przechodzi
+	// dopiero, gdy konto go przyjmie, więc nikt nie zapełni cudzego limitu wpisów.
+	OfferPolicyAdmin(context.Context, *MsgOfferPolicyAdminRequest) (*MsgOfferPolicyAdminResponse, error)
+	// AcceptPolicyAdmin przyjmuje oferowany wpis; tylko konto z oferty, w granicy jego limitu.
+	AcceptPolicyAdmin(context.Context, *MsgAcceptPolicyAdminRequest) (*MsgAcceptPolicyAdminResponse, error)
 }
 
 // UnimplementedMsgServer can be embedded to have forward compatible implementations.
@@ -477,8 +589,11 @@ func (*UnimplementedMsgServer) CreatePolicy(ctx context.Context, req *MsgCreateP
 func (*UnimplementedMsgServer) WritePolicy(ctx context.Context, req *MsgWritePolicyRequest) (*MsgWritePolicyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method WritePolicy not implemented")
 }
-func (*UnimplementedMsgServer) SetPolicyAdmin(ctx context.Context, req *MsgSetPolicyAdminRequest) (*MsgSetPolicyAdminResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SetPolicyAdmin not implemented")
+func (*UnimplementedMsgServer) OfferPolicyAdmin(ctx context.Context, req *MsgOfferPolicyAdminRequest) (*MsgOfferPolicyAdminResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method OfferPolicyAdmin not implemented")
+}
+func (*UnimplementedMsgServer) AcceptPolicyAdmin(ctx context.Context, req *MsgAcceptPolicyAdminRequest) (*MsgAcceptPolicyAdminResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AcceptPolicyAdmin not implemented")
 }
 
 func RegisterMsgServer(s grpc1.Server, srv MsgServer) {
@@ -521,20 +636,38 @@ func _Msg_WritePolicy_Handler(srv interface{}, ctx context.Context, dec func(int
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Msg_SetPolicyAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(MsgSetPolicyAdminRequest)
+func _Msg_OfferPolicyAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgOfferPolicyAdminRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(MsgServer).SetPolicyAdmin(ctx, in)
+		return srv.(MsgServer).OfferPolicyAdmin(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: "/aura.policy.v1.Msg/SetPolicyAdmin",
+		FullMethod: "/aura.policy.v1.Msg/OfferPolicyAdmin",
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MsgServer).SetPolicyAdmin(ctx, req.(*MsgSetPolicyAdminRequest))
+		return srv.(MsgServer).OfferPolicyAdmin(ctx, req.(*MsgOfferPolicyAdminRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Msg_AcceptPolicyAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MsgAcceptPolicyAdminRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MsgServer).AcceptPolicyAdmin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/aura.policy.v1.Msg/AcceptPolicyAdmin",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MsgServer).AcceptPolicyAdmin(ctx, req.(*MsgAcceptPolicyAdminRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -553,8 +686,12 @@ var _Msg_serviceDesc = grpc.ServiceDesc{
 			Handler:    _Msg_WritePolicy_Handler,
 		},
 		{
-			MethodName: "SetPolicyAdmin",
-			Handler:    _Msg_SetPolicyAdmin_Handler,
+			MethodName: "OfferPolicyAdmin",
+			Handler:    _Msg_OfferPolicyAdmin_Handler,
+		},
+		{
+			MethodName: "AcceptPolicyAdmin",
+			Handler:    _Msg_AcceptPolicyAdmin_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -699,7 +836,7 @@ func (m *MsgWritePolicyResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) 
 	return len(dAtA) - i, nil
 }
 
-func (m *MsgSetPolicyAdminRequest) Marshal() (dAtA []byte, err error) {
+func (m *MsgOfferPolicyAdminRequest) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -709,12 +846,12 @@ func (m *MsgSetPolicyAdminRequest) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *MsgSetPolicyAdminRequest) MarshalTo(dAtA []byte) (int, error) {
+func (m *MsgOfferPolicyAdminRequest) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *MsgSetPolicyAdminRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *MsgOfferPolicyAdminRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -741,7 +878,7 @@ func (m *MsgSetPolicyAdminRequest) MarshalToSizedBuffer(dAtA []byte) (int, error
 	return len(dAtA) - i, nil
 }
 
-func (m *MsgSetPolicyAdminResponse) Marshal() (dAtA []byte, err error) {
+func (m *MsgOfferPolicyAdminResponse) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
 	n, err := m.MarshalToSizedBuffer(dAtA[:size])
@@ -751,12 +888,70 @@ func (m *MsgSetPolicyAdminResponse) Marshal() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *MsgSetPolicyAdminResponse) MarshalTo(dAtA []byte) (int, error) {
+func (m *MsgOfferPolicyAdminResponse) MarshalTo(dAtA []byte) (int, error) {
 	size := m.Size()
 	return m.MarshalToSizedBuffer(dAtA[:size])
 }
 
-func (m *MsgSetPolicyAdminResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+func (m *MsgOfferPolicyAdminResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgAcceptPolicyAdminRequest) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgAcceptPolicyAdminRequest) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgAcceptPolicyAdminRequest) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.Id != 0 {
+		i = encodeVarintTx(dAtA, i, uint64(m.Id))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.Signer) > 0 {
+		i -= len(m.Signer)
+		copy(dAtA[i:], m.Signer)
+		i = encodeVarintTx(dAtA, i, uint64(len(m.Signer)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MsgAcceptPolicyAdminResponse) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MsgAcceptPolicyAdminResponse) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MsgAcceptPolicyAdminResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	_ = i
 	var l int
@@ -838,7 +1033,7 @@ func (m *MsgWritePolicyResponse) Size() (n int) {
 	return n
 }
 
-func (m *MsgSetPolicyAdminRequest) Size() (n int) {
+func (m *MsgOfferPolicyAdminRequest) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -858,7 +1053,32 @@ func (m *MsgSetPolicyAdminRequest) Size() (n int) {
 	return n
 }
 
-func (m *MsgSetPolicyAdminResponse) Size() (n int) {
+func (m *MsgOfferPolicyAdminResponse) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	return n
+}
+
+func (m *MsgAcceptPolicyAdminRequest) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Signer)
+	if l > 0 {
+		n += 1 + l + sovTx(uint64(l))
+	}
+	if m.Id != 0 {
+		n += 1 + sovTx(uint64(m.Id))
+	}
+	return n
+}
+
+func (m *MsgAcceptPolicyAdminResponse) Size() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -1266,7 +1486,7 @@ func (m *MsgWritePolicyResponse) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *MsgSetPolicyAdminRequest) Unmarshal(dAtA []byte) error {
+func (m *MsgOfferPolicyAdminRequest) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -1289,10 +1509,10 @@ func (m *MsgSetPolicyAdminRequest) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: MsgSetPolicyAdminRequest: wiretype end group for non-group")
+			return fmt.Errorf("proto: MsgOfferPolicyAdminRequest: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgSetPolicyAdminRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: MsgOfferPolicyAdminRequest: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
@@ -1399,7 +1619,7 @@ func (m *MsgSetPolicyAdminRequest) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
-func (m *MsgSetPolicyAdminResponse) Unmarshal(dAtA []byte) error {
+func (m *MsgOfferPolicyAdminResponse) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -1422,10 +1642,161 @@ func (m *MsgSetPolicyAdminResponse) Unmarshal(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: MsgSetPolicyAdminResponse: wiretype end group for non-group")
+			return fmt.Errorf("proto: MsgOfferPolicyAdminResponse: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: MsgSetPolicyAdminResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: MsgOfferPolicyAdminResponse: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgAcceptPolicyAdminRequest) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgAcceptPolicyAdminRequest: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgAcceptPolicyAdminRequest: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Signer", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthTx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthTx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Signer = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+			}
+			m.Id = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowTx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Id |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipTx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthTx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MsgAcceptPolicyAdminResponse) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowTx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MsgAcceptPolicyAdminResponse: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MsgAcceptPolicyAdminResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		default:

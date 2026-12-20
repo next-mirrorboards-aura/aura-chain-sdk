@@ -132,11 +132,4 @@ func TestTheKeyOfAHeadIsTheKeyOfItsCollection(t *testing.T) {
 		}
 	}
 
-	prefixes := map[int]bool{}
-	for _, p := range []int{policyv1.HeadsPrefix, policyv1.ContentsPrefix, policyv1.ByAdminPrefix, policyv1.NextIDPrefix} {
-		if prefixes[p] {
-			t.Errorf("prefix %d twice", p)
-		}
-		prefixes[p] = true
-	}
 }

@@ -13,7 +13,8 @@ func RegisterInterfaces(registry codectypes.InterfaceRegistry) {
 	registry.RegisterImplementations((*sdk.Msg)(nil),
 		&MsgCreatePolicyRequest{},
 		&MsgWritePolicyRequest{},
-		&MsgSetPolicyAdminRequest{},
+		&MsgOfferPolicyAdminRequest{},
+		&MsgAcceptPolicyAdminRequest{},
 	)
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
 }
@@ -23,5 +24,6 @@ func RegisterInterfaces(registry codectypes.InterfaceRegistry) {
 func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	legacy.RegisterAminoMsg(cdc, &MsgCreatePolicyRequest{}, "aura/policy/MsgCreatePolicy")
 	legacy.RegisterAminoMsg(cdc, &MsgWritePolicyRequest{}, "aura/policy/MsgWritePolicy")
-	legacy.RegisterAminoMsg(cdc, &MsgSetPolicyAdminRequest{}, "aura/policy/MsgSetPolicyAdmin")
+	legacy.RegisterAminoMsg(cdc, &MsgOfferPolicyAdminRequest{}, "aura/policy/MsgOfferPolicyAdmin")
+	legacy.RegisterAminoMsg(cdc, &MsgAcceptPolicyAdminRequest{}, "aura/policy/MsgAcceptPolicyAdmin")
 }

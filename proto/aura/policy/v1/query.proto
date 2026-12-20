@@ -31,6 +31,8 @@ message QueryPolicyResponse {
   PolicyHead head = 1;
   // Bajty bieżącej wersji; puste przy wersji 0.
   bytes policy = 2;
+  // Konto, któremu admin oferuje wpis; puste bez oferty.
+  string offered_admin = 3;
 }
 
 // Prośba o głowę wpisu.

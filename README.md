@@ -183,7 +183,8 @@ dzwoniącego i rozbicie obudzenia liczy z faktów testu, nie z silnika. Jego tes
 Moduł `policy` aury (`aura.policy.v1`: `tx.proto`, `query.proto`, `genesis.proto`, `events.proto`,
 `head.proto`) trzyma wpisy polityk: głowę `PolicyHead{admin, owner, version, hash}` i bajty
 bieżącej wersji. Wpis zakłada dowolne konto aury i zostaje jego adminem; zapisuje admin z oczekiwaną
-wersją, a `owner` jest deklaracją (FW-281). `hash` to SHA-256 zapisanych bajtów (`ContentHash`).
+wersją, a wpis przechodzi na inne konto, gdy admin go zaoferuje, a konto przyjmie; `owner` jest
+deklaracją (FW-281). `hash` to SHA-256 zapisanych bajtów (`ContentHash`).
 Kontrakt magazynu dla strażnika (FW-71): magazyn `policy`, głowy pod przedrostkiem 1 z kluczem
 `id` u64 BE (`HeadKey`, `policy::head_key`), z wektorami `testdata/policy/keys.json`, które pisze
 
@@ -191,7 +192,8 @@ Kontrakt magazynu dla strażnika (FW-71): magazyn `policy`, głowy pod przedrost
 go test -run TestKeyVectors -update-keys ./aura/policy/v1
 ```
 
-Kody błędów modułu mają codespace `policy` (`errors.go`); konflikt wersji ma kod gRPC `Aborted`.
+Kody błędów modułu mają codespace `policy` (`errors.go`); konflikt wersji ma kod gRPC `Aborted`
+(warto ponowić z nową wersją), a ostatnia wersja i zmiana poza localnetem `FailedPrecondition`.
 
 ## Komórki
 

@@ -15,6 +15,8 @@ message GenesisPolicy {
   PolicyHead head = 2;
   // Bajty bieżącej wersji; puste przy wersji 0.
   bytes policy = 3;
+  // Konto, któremu admin oferuje wpis; puste bez oferty.
+  string offered_admin = 4;
 }
 
 // Stan modułu w genesis i w eksporcie. Wpisy tylko na localnecie (FW-255, do S7).

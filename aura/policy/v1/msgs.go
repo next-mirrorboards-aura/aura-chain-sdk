@@ -17,6 +17,24 @@ func (m *MsgWritePolicyRequest) ValidateBasic() error {
 	return nil
 }
 
+// ValidateBasic odrzuca ofertę wpisu 0 już w CheckTx.
+func (m *MsgOfferPolicyAdminRequest) ValidateBasic() error {
+	if m.Id == 0 {
+		return errorsmod.Wrap(ErrNotFound, "policy 0")
+	}
+
+	return nil
+}
+
+// ValidateBasic odrzuca przyjęcie wpisu 0 już w CheckTx.
+func (m *MsgAcceptPolicyAdminRequest) ValidateBasic() error {
+	if m.Id == 0 {
+		return errorsmod.Wrap(ErrNotFound, "policy 0")
+	}
+
+	return nil
+}
+
 // ValidateBasic odrzuca wpis bez właściciela (owner 0) już w CheckTx.
 func (m *MsgCreatePolicyRequest) ValidateBasic() error {
 	if m.Owner == 0 {

@@ -17,8 +17,11 @@ service Msg {
   rpc CreatePolicy(MsgCreatePolicyRequest) returns (MsgCreatePolicyResponse);
   // WritePolicy zapisuje następną wersję treści wpisu; tylko admin, z oczekiwaną wersją.
   rpc WritePolicy(MsgWritePolicyRequest) returns (MsgWritePolicyResponse);
-  // SetPolicyAdmin przekazuje wpis innemu kontu; tylko admin.
-  rpc SetPolicyAdmin(MsgSetPolicyAdminRequest) returns (MsgSetPolicyAdminResponse);
+  // OfferPolicyAdmin oferuje wpis innemu kontu albo cofa ofertę; tylko admin. Wpis przechodzi
+  // dopiero, gdy konto go przyjmie, więc nikt nie zapełni cudzego limitu wpisów.
+  rpc OfferPolicyAdmin(MsgOfferPolicyAdminRequest) returns (MsgOfferPolicyAdminResponse);
+  // AcceptPolicyAdmin przyjmuje oferowany wpis; tylko konto z oferty, w granicy jego limitu.
+  rpc AcceptPolicyAdmin(MsgAcceptPolicyAdminRequest) returns (MsgAcceptPolicyAdminResponse);
 }
 
 // Założenie wpisu polityki.
@@ -60,18 +63,32 @@ message MsgWritePolicyResponse {
   uint64 version = 1;
 }
 
-// Przekazanie wpisu.
-message MsgSetPolicyAdminRequest {
+// Oferta wpisu innemu kontu.
+message MsgOfferPolicyAdminRequest {
   option (cosmos.msg.v1.signer) = "signer";
-  option (amino.name) = "aura/policy/MsgSetPolicyAdmin";
+  option (amino.name) = "aura/policy/MsgOfferPolicyAdmin";
 
   // Bieżący admin wpisu.
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // Numer wpisu.
   uint64 id = 2;
-  // Nowy admin.
+  // Konto, któremu admin oferuje wpis; sam admin cofa ofertę. Nowa oferta zastępuje starą.
   string new_admin = 3 [(cosmos_proto.scalar) = "cosmos.AddressString"];
 }
 
-// Wpis przekazany.
-message MsgSetPolicyAdminResponse {}
+// Oferta zapisana albo cofnięta.
+message MsgOfferPolicyAdminResponse {}
+
+// Przyjęcie oferowanego wpisu.
+message MsgAcceptPolicyAdminRequest {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "aura/policy/MsgAcceptPolicyAdmin";
+
+  // Konto z oferty; zostaje adminem wpisu.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // Numer wpisu.
+  uint64 id = 2;
+}
+
+// Wpis przyjęty.
+message MsgAcceptPolicyAdminResponse {}

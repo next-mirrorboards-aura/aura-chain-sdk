@@ -29,11 +29,21 @@ message EventPolicyWritten {
   bytes hash = 5;
 }
 
-// Wpis przekazany innemu adminowi.
+// Wpis zaoferowany innemu kontu albo oferta cofnięta.
+message EventPolicyAdminOffered {
+  // Numer wpisu.
+  uint64 id = 1;
+  // Admin, który oferuje.
+  string admin = 2;
+  // Konto z oferty; puste, gdy admin cofnął ofertę.
+  string offered_admin = 3;
+}
+
+// Oferowany wpis przyjęty: konto z oferty jest jego adminem.
 message EventPolicyAdminSet {
   // Numer wpisu.
   uint64 id = 1;
-  // Admin, który przekazał.
+  // Admin, który oferował wpis.
   string admin = 2;
   // Nowy admin.
   string new_admin = 3;

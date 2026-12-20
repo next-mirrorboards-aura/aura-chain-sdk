@@ -170,11 +170,75 @@ func (m *EventPolicyWritten) GetHash() []byte {
 	return nil
 }
 
-// Wpis przekazany innemu adminowi.
+// Wpis zaoferowany innemu kontu albo oferta cofnięta.
+type EventPolicyAdminOffered struct {
+	// Numer wpisu.
+	Id uint64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Admin, który oferuje.
+	Admin string `protobuf:"bytes,2,opt,name=admin,proto3" json:"admin,omitempty"`
+	// Konto z oferty; puste, gdy admin cofnął ofertę.
+	OfferedAdmin string `protobuf:"bytes,3,opt,name=offered_admin,json=offeredAdmin,proto3" json:"offered_admin,omitempty"`
+}
+
+func (m *EventPolicyAdminOffered) Reset()         { *m = EventPolicyAdminOffered{} }
+func (m *EventPolicyAdminOffered) String() string { return proto.CompactTextString(m) }
+func (*EventPolicyAdminOffered) ProtoMessage()    {}
+func (*EventPolicyAdminOffered) Descriptor() ([]byte, []int) {
+	return fileDescriptor_b1e32ecff787e9b0, []int{2}
+}
+func (m *EventPolicyAdminOffered) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *EventPolicyAdminOffered) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_EventPolicyAdminOffered.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *EventPolicyAdminOffered) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_EventPolicyAdminOffered.Merge(m, src)
+}
+func (m *EventPolicyAdminOffered) XXX_Size() int {
+	return m.Size()
+}
+func (m *EventPolicyAdminOffered) XXX_DiscardUnknown() {
+	xxx_messageInfo_EventPolicyAdminOffered.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_EventPolicyAdminOffered proto.InternalMessageInfo
+
+func (m *EventPolicyAdminOffered) GetId() uint64 {
+	if m != nil {
+		return m.Id
+	}
+	return 0
+}
+
+func (m *EventPolicyAdminOffered) GetAdmin() string {
+	if m != nil {
+		return m.Admin
+	}
+	return ""
+}
+
+func (m *EventPolicyAdminOffered) GetOfferedAdmin() string {
+	if m != nil {
+		return m.OfferedAdmin
+	}
+	return ""
+}
+
+// Oferowany wpis przyjęty: konto z oferty jest jego adminem.
 type EventPolicyAdminSet struct {
 	// Numer wpisu.
 	Id uint64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Admin, który przekazał.
+	// Admin, który oferował wpis.
 	Admin string `protobuf:"bytes,2,opt,name=admin,proto3" json:"admin,omitempty"`
 	// Nowy admin.
 	NewAdmin string `protobuf:"bytes,3,opt,name=new_admin,json=newAdmin,proto3" json:"new_admin,omitempty"`
@@ -184,7 +248,7 @@ func (m *EventPolicyAdminSet) Reset()         { *m = EventPolicyAdminSet{} }
 func (m *EventPolicyAdminSet) String() string { return proto.CompactTextString(m) }
 func (*EventPolicyAdminSet) ProtoMessage()    {}
 func (*EventPolicyAdminSet) Descriptor() ([]byte, []int) {
-	return fileDescriptor_b1e32ecff787e9b0, []int{2}
+	return fileDescriptor_b1e32ecff787e9b0, []int{3}
 }
 func (m *EventPolicyAdminSet) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -237,31 +301,34 @@ func (m *EventPolicyAdminSet) GetNewAdmin() string {
 func init() {
 	proto.RegisterType((*EventPolicyCreated)(nil), "aura.policy.v1.EventPolicyCreated")
 	proto.RegisterType((*EventPolicyWritten)(nil), "aura.policy.v1.EventPolicyWritten")
+	proto.RegisterType((*EventPolicyAdminOffered)(nil), "aura.policy.v1.EventPolicyAdminOffered")
 	proto.RegisterType((*EventPolicyAdminSet)(nil), "aura.policy.v1.EventPolicyAdminSet")
 }
 
 func init() { proto.RegisterFile("aura/policy/v1/events.proto", fileDescriptor_b1e32ecff787e9b0) }
 
 var fileDescriptor_b1e32ecff787e9b0 = []byte{
-	// 287 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xa4, 0x91, 0xb1, 0x4b, 0xfc, 0x30,
-	0x1c, 0xc5, 0x2f, 0x77, 0xbd, 0xdf, 0xcf, 0x0b, 0x72, 0x43, 0x74, 0x08, 0x1c, 0x84, 0xd2, 0xa9,
-	0x4b, 0x5b, 0x8a, 0xa3, 0x93, 0x8a, 0xe0, 0x78, 0xd4, 0x41, 0x71, 0x91, 0xb4, 0xf9, 0x62, 0x83,
-	0x36, 0x39, 0xd2, 0x5c, 0xab, 0x8b, 0x7f, 0x83, 0x7f, 0x96, 0xe3, 0x8d, 0x8e, 0xd2, 0xfe, 0x23,
-	0xd2, 0x14, 0xc1, 0xdb, 0x04, 0x97, 0xf0, 0xde, 0xfb, 0x84, 0x97, 0xc0, 0xc3, 0x2b, 0xbe, 0x35,
-	0x3c, 0xd9, 0xe8, 0x27, 0x59, 0xbc, 0x24, 0x4d, 0x9a, 0x40, 0x03, 0xca, 0xd6, 0xf1, 0xc6, 0x68,
-	0xab, 0xc9, 0x72, 0x80, 0xf1, 0x08, 0xe3, 0x26, 0x0d, 0xd6, 0x98, 0x5c, 0x0e, 0x7c, 0xed, 0x92,
-	0x0b, 0x03, 0xdc, 0x82, 0x20, 0x4b, 0x3c, 0x95, 0x82, 0x22, 0x1f, 0x85, 0x5e, 0x36, 0x95, 0x82,
-	0x1c, 0xe3, 0x39, 0x17, 0x95, 0x54, 0x74, 0xea, 0xa3, 0x70, 0x91, 0x8d, 0x66, 0x48, 0x75, 0xab,
-	0xc0, 0xd0, 0x99, 0xbb, 0x38, 0x9a, 0xe0, 0x75, 0xaf, 0xf1, 0xc6, 0x48, 0x6b, 0x41, 0xfd, 0xa5,
-	0x91, 0x50, 0xfc, 0xbf, 0x01, 0x53, 0x4b, 0xad, 0xa8, 0xe7, 0xf2, 0x6f, 0x4b, 0x08, 0xf6, 0x4a,
-	0x5e, 0x97, 0x74, 0xee, 0xa3, 0xf0, 0x30, 0x73, 0x3a, 0xb8, 0xc5, 0x47, 0x3f, 0xde, 0x3f, 0x1b,
-	0x7a, 0xaf, 0xc1, 0xfe, 0xf2, 0x03, 0x2b, 0xbc, 0x50, 0xd0, 0xde, 0x8f, 0x64, 0xe6, 0xc8, 0x81,
-	0x82, 0xd6, 0xb5, 0x9c, 0xe7, 0xef, 0x1d, 0x43, 0xbb, 0x8e, 0xa1, 0xcf, 0x8e, 0xa1, 0xb7, 0x9e,
-	0x4d, 0x76, 0x3d, 0x9b, 0x7c, 0xf4, 0x6c, 0x72, 0x77, 0xf5, 0x20, 0x6d, 0xb9, 0xcd, 0xe3, 0x42,
-	0x57, 0x89, 0x82, 0x67, 0x1b, 0x55, 0xd2, 0x18, 0x6d, 0x72, 0xcd, 0x8d, 0xa8, 0x23, 0xb7, 0xc7,
-	0x70, 0x44, 0x45, 0xc9, 0xa5, 0x8a, 0x6a, 0xf1, 0x98, 0xec, 0x6f, 0x74, 0x3a, 0xaa, 0x26, 0xcd,
-	0xff, 0xb9, 0x99, 0x4e, 0xbe, 0x06, 0x00, 0x0a, 0x62, 0x81, 0xb3, 0xc5, 0x01, 0x00, 0x00,
+	// 315 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xa4, 0x92, 0xcf, 0x4a, 0x33, 0x31,
+	0x14, 0xc5, 0x9b, 0xfe, 0xf9, 0x3e, 0x1b, 0x6a, 0x17, 0x51, 0x30, 0x50, 0x08, 0x65, 0xdc, 0x74,
+	0x33, 0x33, 0x14, 0x97, 0xae, 0x54, 0x04, 0x77, 0x96, 0xba, 0x50, 0xdc, 0x48, 0xa6, 0xb9, 0x75,
+	0x82, 0x36, 0x29, 0x99, 0x74, 0xaa, 0x1b, 0x9f, 0xc1, 0xc7, 0x72, 0xd9, 0xa5, 0x4b, 0x99, 0x79,
+	0x11, 0x99, 0x44, 0xc1, 0x71, 0x55, 0x70, 0x33, 0xdc, 0x73, 0xce, 0xe4, 0x77, 0x08, 0xb9, 0x78,
+	0xc0, 0x57, 0x86, 0xc7, 0x4b, 0xfd, 0x28, 0x67, 0xcf, 0x71, 0x3e, 0x8e, 0x21, 0x07, 0x65, 0xb3,
+	0x68, 0x69, 0xb4, 0xd5, 0xa4, 0x5f, 0x85, 0x91, 0x0f, 0xa3, 0x7c, 0x1c, 0x4c, 0x30, 0x39, 0xaf,
+	0xf2, 0x89, 0x73, 0xce, 0x0c, 0x70, 0x0b, 0x82, 0xf4, 0x71, 0x53, 0x0a, 0x8a, 0x86, 0x68, 0xd4,
+	0x9e, 0x36, 0xa5, 0x20, 0xfb, 0xb8, 0xc3, 0xc5, 0x42, 0x2a, 0xda, 0x1c, 0xa2, 0x51, 0x77, 0xea,
+	0x45, 0xe5, 0xea, 0xb5, 0x02, 0x43, 0x5b, 0xee, 0x47, 0x2f, 0x82, 0x97, 0x1a, 0xf1, 0xda, 0x48,
+	0x6b, 0x41, 0xfd, 0x85, 0x48, 0x28, 0xfe, 0x9f, 0x83, 0xc9, 0xa4, 0x56, 0xb4, 0xed, 0xfc, 0x6f,
+	0x49, 0x08, 0x6e, 0xa7, 0x3c, 0x4b, 0x69, 0x67, 0x88, 0x46, 0xbd, 0xa9, 0x9b, 0x03, 0x81, 0x0f,
+	0x7e, 0xf4, 0x9f, 0x54, 0xdc, 0xcb, 0xf9, 0x1c, 0xcc, 0xd6, 0xd7, 0x3a, 0xc4, 0xbb, 0xda, 0x1f,
+	0xb8, 0xf3, 0x69, 0xcb, 0xa5, 0xbd, 0x2f, 0xd3, 0x11, 0x83, 0x1b, 0xbc, 0xf7, 0xbb, 0xe5, 0x0a,
+	0xec, 0x96, 0x0d, 0x03, 0xdc, 0x55, 0xb0, 0xae, 0xd1, 0x77, 0x14, 0xac, 0x1d, 0xe5, 0x34, 0x79,
+	0x2b, 0x18, 0xda, 0x14, 0x0c, 0x7d, 0x14, 0x0c, 0xbd, 0x96, 0xac, 0xb1, 0x29, 0x59, 0xe3, 0xbd,
+	0x64, 0x8d, 0xdb, 0x8b, 0x7b, 0x69, 0xd3, 0x55, 0x12, 0xcd, 0xf4, 0x22, 0x56, 0xf0, 0x64, 0xc3,
+	0x85, 0x34, 0x46, 0x9b, 0x44, 0x73, 0x23, 0xb2, 0xd0, 0xbd, 0x7a, 0xf5, 0x09, 0x67, 0x29, 0x97,
+	0x2a, 0xcc, 0xc4, 0x43, 0x5c, 0xdf, 0x84, 0x63, 0x3f, 0xe5, 0xe3, 0xe4, 0x9f, 0x5b, 0x86, 0xa3,
+	0xcf, 0x01, 0x00, 0xf7, 0xb8, 0x69, 0xa5, 0x2b, 0x02, 0x00, 0x00,
 }
 
 func (m *EventPolicyCreated) Marshal() (dAtA []byte, err error) {
@@ -340,6 +407,48 @@ func (m *EventPolicyWritten) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i = encodeVarintEvents(dAtA, i, uint64(m.Owner))
 		i--
 		dAtA[i] = 0x18
+	}
+	if len(m.Admin) > 0 {
+		i -= len(m.Admin)
+		copy(dAtA[i:], m.Admin)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.Admin)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if m.Id != 0 {
+		i = encodeVarintEvents(dAtA, i, uint64(m.Id))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EventPolicyAdminOffered) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EventPolicyAdminOffered) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *EventPolicyAdminOffered) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if len(m.OfferedAdmin) > 0 {
+		i -= len(m.OfferedAdmin)
+		copy(dAtA[i:], m.OfferedAdmin)
+		i = encodeVarintEvents(dAtA, i, uint64(len(m.OfferedAdmin)))
+		i--
+		dAtA[i] = 0x1a
 	}
 	if len(m.Admin) > 0 {
 		i -= len(m.Admin)
@@ -448,6 +557,26 @@ func (m *EventPolicyWritten) Size() (n int) {
 		n += 1 + sovEvents(uint64(m.Version))
 	}
 	l = len(m.Hash)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	return n
+}
+
+func (m *EventPolicyAdminOffered) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Id != 0 {
+		n += 1 + sovEvents(uint64(m.Id))
+	}
+	l = len(m.Admin)
+	if l > 0 {
+		n += 1 + l + sovEvents(uint64(l))
+	}
+	l = len(m.OfferedAdmin)
 	if l > 0 {
 		n += 1 + l + sovEvents(uint64(l))
 	}
@@ -751,6 +880,139 @@ func (m *EventPolicyWritten) Unmarshal(dAtA []byte) error {
 			if m.Hash == nil {
 				m.Hash = []byte{}
 			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipEvents(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EventPolicyAdminOffered) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowEvents
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EventPolicyAdminOffered: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EventPolicyAdminOffered: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+			}
+			m.Id = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Id |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Admin", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Admin = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field OfferedAdmin", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowEvents
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthEvents
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthEvents
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.OfferedAdmin = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
