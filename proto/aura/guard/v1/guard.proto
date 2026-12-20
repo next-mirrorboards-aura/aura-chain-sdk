@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+// Widok strażnika instalacji: na jakim stanie aury i Mirrorboards strażnik sprawdza wywołania.
+package aura.guard.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/guard/v1;guardv1";
+
+// Guard to usługa samego strażnika, pod jego adresem obok metod usługi za nim. Odpowiada bez
+// uwierzytelnienia: widok to jawne wysokości, bez treści stanu. Strażnik nie przyjmuje usługi
+// typu `aura.guard.v1.Guard`, więc ta usługa niczego nie zasłania.
+service Guard {
+  // View zwraca bieżący widok strażnika; Unavailable, gdy strażnik nie ma korzenia, którym
+  // sprawdza wywołania.
+  rpc View(ViewRequest) returns (ViewResponse);
+}
+
+// Prośba o widok.
+message ViewRequest {}
+
+// Widok: stan aury, z którego strażnik ma bieżący korzeń Mirrorboards, i stan Mirrorboards, który
+// tym korzeniem czyta. Wpis łańcucha Mirrorboards z wysokości h strażnik widzi, gdy
+// `mirrorboards_height` ≥ h.
+message ViewResponse {
+  // Chain-id aury instalacji.
+  string installation = 1;
+  // Wysokość stanu aury (nagłówek − 1), z którego jest bieżący korzeń.
+  uint64 aura_height = 2;
+  // Chain-id łańcucha Mirrorboards.
+  string mirrorboards_chain_id = 3;
+  // Wysokość stanu Mirrorboards, który strażnik czyta (nagłówek korzenia − 1).
+  uint64 mirrorboards_height = 4;
+  // Czas nagłówka Mirrorboards korzenia, w nanosekundach od epoki Unix.
+  uint64 mirrorboards_time = 5;
+}

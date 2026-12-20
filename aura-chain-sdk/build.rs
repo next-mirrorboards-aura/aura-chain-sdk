@@ -5,6 +5,7 @@ fn main() {
         "aura/catalog/v1/pin.proto",
         "aura/catalog/v1/query.proto",
         "aura/catalog/v1/tx.proto",
+        "aura/guard/v1/guard.proto",
         "aura/mirrorlink/v1/genesis.proto",
         "aura/mirrorlink/v1/mirrorlink.proto",
         "aura/mirrorlink/v1/query.proto",

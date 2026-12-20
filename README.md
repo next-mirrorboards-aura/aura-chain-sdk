@@ -3,7 +3,7 @@
 Reguły aura chaina w jednym miejscu, dla Go i Rust, z jednym zestawem wektorów (FW-71). Usługi
 i moduły importują te reguły i czytają wektory stąd; nie kopiują ich.
 
-SDK ma tylko nasze pakiety `aura.*.v1`: katalog, mirrorlink i politykę akcji, oraz klasy najmów (bez proto). Węzeł (`aura-node`,
+SDK ma tylko nasze pakiety `aura.*.v1`: katalog, mirrorlink, politykę akcji i widok strażnika (`aura.guard.v1`), oraz klasy najmów (bez proto). Węzeł (`aura-node`,
 fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
 
 ## Układ
