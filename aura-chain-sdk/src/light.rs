@@ -35,6 +35,7 @@ use tendermint::account;
 use tendermint::block::{CommitSig, Header};
 use tendermint::validator::{Info, Set};
 use tendermint::{Hash, Time};
+use tendermint_light_client_verifier::errors::VerificationErrorDetail;
 use tendermint_light_client_verifier::options::Options;
 use tendermint_light_client_verifier::types::{LightBlock, TrustThreshold};
 use tendermint_light_client_verifier::{ProdVerifier, Verdict, Verifier};
@@ -199,9 +200,9 @@ impl Trusted {
     pub fn check(&self, period: TrustPeriod, now: Time) -> Result<(), LightError> {
         let height = self.height();
         let time = self.time();
-        let behind = (time - CLOCK_DRIFT).map_err(|_| LightError::ClockBehind { height })?;
-        if now < behind {
-            return Err(LightError::ClockBehind { height });
+        let behind = LightError::ClockBehind { height, time, now };
+        if (time - CLOCK_DRIFT).is_ok_and(|earliest| now < earliest) {
+            return Err(behind);
         }
         let end = (time + period.duration()).map_err(|_| LightError::Expired { height })?;
         if now >= end {
@@ -358,11 +359,20 @@ pub enum LightError {
         /// Wysokość zaufanego nagłówka.
         height: u64,
     },
-    /// Chwila `now` jest wcześniejsza niż czas zaufanego nagłówka o więcej niż dryf.
-    #[error("the clock is behind the trusted header of height {height}")]
+    /// Zegar jest cofnięty: chwila `now` jest wcześniejsza niż czas `time` nagłówka, który
+    /// podpisali jego walidatorzy, o więcej niż [`CLOCK_DRIFT`]. Winny jest zegar, nie węzeł:
+    /// nagłówek z przyszłości, którego podpisy się nie zgadzają, to [`LightError::Invalid`].
+    #[error(
+        "the clock ({now}) is more than {} s behind the time {time} of the aura header of height {height}, which its validators signed: set the clock of this computer",
+        CLOCK_DRIFT.as_secs()
+    )]
     ClockBehind {
-        /// Wysokość zaufanego nagłówka.
+        /// Wysokość nagłówka.
         height: u64,
+        /// Czas nagłówka.
+        time: Time,
+        /// Chwila zegara.
+        now: Time,
     },
     /// Cel odświeżenia jest niższy od zaufanej wysokości.
     #[error("the target height {target} is below the trusted height {trusted}")]
@@ -575,6 +585,31 @@ impl Update {
                     &self.options,
                     now,
                 ))
+            };
+            // Weryfikator sprawdza czas przed podpisami: nagłówek z przyszłości, który przechodzi
+            // w chwili swojego czasu, podpisali zaufani walidatorzy, więc winny jest zegar. Każdy
+            // inny to odmowa od razu, także bez trzeciej części zaufanej mocy (bez bisekcji).
+            let verdict = match verdict {
+                Some(Verdict::Invalid(VerificationErrorDetail::HeaderFromTheFuture(future))) => {
+                    match verifier.verify_update_header(
+                        untrusted.as_untrusted_state(),
+                        self.trusted.block.as_trusted_state(),
+                        &self.options,
+                        future.header_time,
+                    ) {
+                        Verdict::Success => {
+                            return Err(LightError::ClockBehind {
+                                height,
+                                time: future.header_time,
+                                now,
+                            });
+                        }
+                        Verdict::NotEnoughTrust(_) | Verdict::Invalid(_) => Some(Verdict::Invalid(
+                            VerificationErrorDetail::HeaderFromTheFuture(future),
+                        )),
+                    }
+                }
+                other => other,
             };
             match verdict {
                 Some(Verdict::Success) => {

@@ -25,6 +25,15 @@ use tendermint_testgen::{Commit, Generator, Header, Validator};
 /// Wysokość, do której dochodzi odświeżenie zbioru zmienianego co blok, zanim skończą mu się bloki.
 const REACHED: u64 = 32;
 
+/// Cofnięty zegar `now` wobec nagłówka `height` łańcucha testów.
+fn behind(height: u64, now: Time) -> LightError {
+    LightError::ClockBehind {
+        height,
+        time: time(height),
+        now,
+    }
+}
+
 /// Odmowa weryfikatora dla wysokości `height` z powodem, który zawiera `text`.
 #[track_caller]
 fn invalid(error: LightError, height: u64, text: &str) {
@@ -139,7 +148,7 @@ fn the_checkpoint_block_enters_with_its_chain_height_and_hash() {
     let before = shifted(10, -DRIFT - 1);
     assert_eq!(
         refuse(point.clone(), first.clone(), before),
-        LightError::ClockBehind { height: 10 }
+        behind(10, shifted(10, -DRIFT - 1))
     );
     let within = shifted(10, -DRIFT);
     light::enter(&point, first, period(), within).unwrap();
@@ -225,7 +234,7 @@ fn an_update_to_the_trusted_height_is_done_and_below_it_is_refused() {
         );
         assert_eq!(
             Update::new(first.clone(), target, period(), shifted(10, -DRIFT - 1)).unwrap_err(),
-            LightError::ClockBehind { height: 10 }
+            behind(10, shifted(10, -DRIFT - 1))
         );
     }
     first.check(period(), after(10, PERIOD - 1)).unwrap();
@@ -384,25 +393,38 @@ fn forged_blocks_are_refused() {
     // Zegar dzwoniącego spóźniony o 5 s względem walidatorów to zwykła różnica zegarów.
     feed(chain[11].clone(), shifted(11, -5)).unwrap();
 
-    // Z przyszłości: czas nagłówka dalej niż dryf przed `now`.
+    // Z przyszłości: czas nagłówka dalej niż dryf przed `now`. Podpisany przez zaufanych
+    // walidatorów to cofnięty zegar, a z podpisem, który się nie zgadza, to odmowa węzła.
     let early = shifted(12, -DRIFT - 1);
-    invalid(
-        feed(chain[12].clone(), early).unwrap_err(),
-        12,
-        "header from the future: header_time=2027-01-15T08:01:00Z now=2027-01-15T08:00:49Z",
+    assert_eq!(
+        feed(chain[12].clone(), early),
+        Err(LightError::ClockBehind {
+            height: 12,
+            time: time(12),
+            now: early,
+        })
     );
     feed(chain[12].clone(), shifted(12, -DRIFT + 1)).unwrap();
+    let mut forged = chain[12].clone();
+    corrupt(&mut forged, "a1");
+    invalid(
+        feed(forged, early).unwrap_err(),
+        12,
+        "header from the future",
+    );
+    invalid(
+        feed(signed_by(12, &b, &b, &b), early).unwrap_err(),
+        12,
+        "header from the future",
+    );
 
     // Zaufany nagłówek wygasł albo zegar cofnął się poniżej niego.
     assert_eq!(
         feed(chain[11].clone(), after(10, PERIOD)),
         Err(LightError::Expired { height: 10 })
     );
-    let behind = shifted(10, -DRIFT - 1);
-    assert_eq!(
-        feed(chain[11].clone(), behind),
-        Err(LightError::ClockBehind { height: 10 })
-    );
+    let back = shifted(10, -DRIFT - 1);
+    assert_eq!(feed(chain[11].clone(), back), Err(behind(10, back)));
 }
 
 #[test]
@@ -979,7 +1001,7 @@ fn a_restored_block_passes_the_checks_of_the_checkpoint_but_its_hash() {
     );
     assert_eq!(
         refuse(saved.clone(), shifted(10, -DRIFT - 1)),
-        LightError::ClockBehind { height: 10 }
+        behind(10, shifted(10, -DRIFT - 1))
     );
     light::restore(CHAIN, saved, period(), shifted(10, -DRIFT)).unwrap();
 }
