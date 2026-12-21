@@ -1,5 +1,6 @@
-//! Węzeł CometBFT RPC z blokami testu (`/header`, `/commit`, `/validators`), który można
-//! zatrzymać, opóźnić albo kazać mu kłamać o wysokości; pamięta, o co go pytano.
+//! Węzeł CometBFT RPC z blokami testu (`/header`, `/commit`, `/validators`, a z treścią bloków
+//! także `/block` i `/block_results`), który można zatrzymać, opóźnić albo kazać mu kłamać
+//! o wysokości; pamięta, o co go pytano.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -9,7 +10,10 @@ use aura_chain_sdk::comet::{Answer, Fetch, FetchError, PER_PAGE};
 use serde_json::json;
 use tendermint_light_client_verifier::types::LightBlock;
 
-use crate::blocks::Chain;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+
+use crate::blocks::{Chain, Content};
 
 /// Węzeł aury z blokami `blocks` do wysokości `top`.
 #[derive(Debug)]
@@ -25,6 +29,8 @@ pub struct Node {
     pub header_down: Cell<bool>,
     /// Długość, do której węzeł dopełnia odpowiedzi `/commit` spacjami (0: bez dopełnienia).
     pub pad: Cell<usize>,
+    /// Treść bloków: transakcje i wyniki dla `/block` i `/block_results`.
+    pub contents: RefCell<BTreeMap<u64, Content>>,
     asked: RefCell<Vec<String>>,
     /// Chwile pytań `/header`: jedno na odświeżenie.
     headers: RefCell<Vec<tokio::time::Instant>>,
@@ -50,6 +56,7 @@ impl Node {
             delay: Cell::new(Duration::ZERO),
             header_down: Cell::new(false),
             pad: Cell::new(0),
+            contents: RefCell::new(BTreeMap::new()),
             asked: RefCell::new(Vec::new()),
             headers: RefCell::new(Vec::new()),
         }
@@ -116,6 +123,55 @@ impl Node {
                 header.time = self.chain.time(claims);
             }
             return result(&json!({ "header": header }));
+        }
+        let below_top = |prefix: &str| {
+            path.strip_prefix(prefix)
+                .map(|height| height.parse::<u64>().expect("a height"))
+                .map(|height| (height, height <= top && blocks.contains_key(&height)))
+        };
+        if let Some((height, known)) = below_top("/header?height=") {
+            if !known {
+                return above();
+            }
+            return result(&json!({ "header": blocks[&height].signed_header.header }));
+        }
+        if let Some((height, known)) = below_top("/block?height=") {
+            let contents = self.contents.borrow();
+            let Some(content) = contents.get(&height).filter(|_| known) else {
+                return above();
+            };
+            let txs: Vec<String> = content.txs.iter().map(|tx| STANDARD.encode(tx)).collect();
+            return result(&json!({
+                "block_id": {},
+                "block": {
+                    "header": blocks[&height].signed_header.header,
+                    "data": { "txs": txs },
+                },
+            }));
+        }
+        if let Some((height, known)) = below_top("/block_results?height=") {
+            let contents = self.contents.borrow();
+            let Some(content) = contents.get(&height).filter(|_| known) else {
+                return above();
+            };
+            let results: Vec<serde_json::Value> = content
+                .outcomes
+                .iter()
+                .map(|outcome| {
+                    json!({
+                        "code": outcome.code,
+                        "data": STANDARD.encode(&outcome.data),
+                        "log": "",
+                        "gas_wanted": outcome.gas_wanted.to_string(),
+                        "gas_used": outcome.gas_used.to_string(),
+                        "codespace": "",
+                    })
+                })
+                .collect();
+            return result(&json!({
+                "height": height.to_string(),
+                "txs_results": results,
+            }));
         }
         if let Some(height) = path.strip_prefix("/commit?height=") {
             let height: u64 = height.parse().expect("a commit height");

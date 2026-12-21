@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 
 use aura_chain_sdk::light::{CONSENSUS_HASH, Checkpoint};
+use aura_chain_sdk::outcome::{self, Outcome};
+use sha2::{Digest as _, Sha256};
 use tendermint::account;
 use tendermint::block::signed_header::SignedHeader;
 use tendermint::block::{self as tm_block, CommitSig};
@@ -11,6 +13,13 @@ use tendermint::vote::{self, SignedVote, ValidatorIndex};
 use tendermint::{AppHash, Hash, Time};
 use tendermint_light_client_verifier::types::LightBlock;
 use tendermint_testgen::{Commit, Generator, Header, Validator, Vote};
+
+/// Treść bloku: bajty transakcji i ich wyniki, w kolejności bloku.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Content {
+    pub txs: Vec<Vec<u8>>,
+    pub outcomes: Vec<Outcome>,
+}
 
 /// Odstęp bloków w sekundach.
 pub const BLOCK_SECONDS: i64 = 5;
@@ -70,10 +79,12 @@ impl Chain {
         signers: &[Validator],
         app_hash: Option<&[u8]>,
     ) -> LightBlock {
-        self.block_after(height, vals, next, signers, app_hash, None)
+        self.block_after(height, vals, next, signers, app_hash, None, None)
     }
 
-    /// Jak [`Chain::block`], z `last_block_id` o skrócie `last`, gdy jest.
+    /// Jak [`Chain::block`], z `last_block_id` o skrócie `last`, gdy jest, i z `data_hash` treści
+    /// bloku i `last_results_hash` wyników bloku poprzedniego, gdy są.
+    #[allow(clippy::too_many_arguments)]
     fn block_after(
         &self,
         height: u64,
@@ -82,6 +93,7 @@ impl Chain {
         signers: &[Validator],
         app_hash: Option<&[u8]>,
         last: Option<Hash>,
+        content: Option<(&Content, Option<&Content>)>,
     ) -> LightBlock {
         let mut header = self.header(height, vals, next);
         if let Some(last) = last {
@@ -92,12 +104,26 @@ impl Chain {
             .map(|signer| Vote::new(signer.clone(), header.clone()))
             .collect();
         let commit = Commit::new_with_votes(header.clone(), 1, votes);
-        signed(
+        signed_with(
             tendermint_testgen::LightBlock::new(header, commit)
                 .validators(vals)
                 .next_validators(next),
             signers,
-            app_hash,
+            |header| {
+                if let Some(app_hash) = app_hash {
+                    header.app_hash = AppHash::try_from(app_hash.to_vec()).expect("an app hash");
+                }
+                if let Some((content, below)) = content {
+                    let hashes: Vec<[u8; 32]> = content
+                        .txs
+                        .iter()
+                        .map(|tx| Sha256::digest(tx).into())
+                        .collect();
+                    header.data_hash = Some(Hash::Sha256(outcome::data_hash(&hashes)));
+                    header.last_results_hash =
+                        below.map(|below| Hash::Sha256(outcome::results_hash(&below.outcomes)));
+                }
+            },
         )
     }
 
@@ -130,8 +156,38 @@ impl Chain {
         heights
             .map(|height| {
                 let block =
-                    self.block_after(height, &vals, &vals, &vals, Some(&root(height)), last);
+                    self.block_after(height, &vals, &vals, &vals, Some(&root(height)), last, None);
                 last = Some(block.signed_header.header.hash());
+                (height, block)
+            })
+            .collect()
+    }
+
+    /// Jak [`Chain::linked_blocks`], z treścią `content(height)` każdego bloku: `data_hash` nad
+    /// skrótami jego transakcji i `last_results_hash` nad wynikami bloku poprzedniego.
+    pub fn linked_blocks_with(
+        &self,
+        heights: std::ops::RangeInclusive<u64>,
+        root: impl Fn(u64) -> Vec<u8>,
+        content: impl Fn(u64) -> Content,
+    ) -> BTreeMap<u64, LightBlock> {
+        let vals = validators(&["a", "b", "c"]);
+        let mut last = None;
+        let mut below: Option<Content> = None;
+        heights
+            .map(|height| {
+                let own = content(height);
+                let block = self.block_after(
+                    height,
+                    &vals,
+                    &vals,
+                    &vals,
+                    Some(&root(height)),
+                    last,
+                    Some((&own, below.as_ref())),
+                );
+                last = Some(block.signed_header.header.hash());
+                below = Some(own);
                 (height, block)
             })
             .collect()
@@ -146,12 +202,23 @@ pub fn signed(
     signers: &[Validator],
     app_hash: Option<&[u8]>,
 ) -> LightBlock {
+    signed_with(block, signers, |header| {
+        if let Some(app_hash) = app_hash {
+            header.app_hash = AppHash::try_from(app_hash.to_vec()).expect("an app hash");
+        }
+    })
+}
+
+/// Jak [`signed`], ze zmianą `change` nagłówka przed podpisem.
+fn signed_with(
+    block: tendermint_testgen::LightBlock,
+    signers: &[Validator],
+    change: impl FnOnce(&mut tendermint::block::Header),
+) -> LightBlock {
     let block = block.generate().expect("a testgen block");
     let mut header = block.signed_header.header;
     header.consensus_hash = Hash::Sha256(CONSENSUS_HASH);
-    if let Some(app_hash) = app_hash {
-        header.app_hash = AppHash::try_from(app_hash.to_vec()).expect("an app hash");
-    }
+    change(&mut header);
     let id = tm_block::Id {
         hash: header.hash(),
         part_set_header: tm_block::parts::Header::new(1, header.hash()).expect("a part set"),

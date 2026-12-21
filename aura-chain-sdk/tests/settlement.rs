@@ -295,7 +295,7 @@ fn a_transaction_is_void_in_the_block_where_the_sequence_passed_it_without_its_s
             &before,
             &after
         ),
-        Ok(Some(Void::Displaced { height: MOVED }))
+        Ok(Some(Void::Taken { height: MOVED }))
     );
     // Sukces nie jest „bez skutków”.
     let success = InBlock::Present(proven(MOVED, 0));

@@ -7,7 +7,7 @@
 //!   - (b) blok h z pełną listą skrótów, w którym żadne wystąpienie T nie ma kodu 0, a sekwencja
 //!     konta przeszła w nim przez sekwencję T: po h−1 nie większa, po h większa
 //!     ([`void_in_block`]). Gdy T w bloku nie ma, sekwencję zużyła inna treść: też bez skutków,
-//!     z alarmem ([`Void::Displaced`]).
+//!     z alarmem ([`Void::Taken`]).
 //!
 //! Wszystko inne to „nieznany”: funkcje dają wtedy `None`.
 //!
@@ -117,7 +117,7 @@ pub enum Void {
     Failed(Proven),
     /// (b) Sekwencję T zużyła w bloku `height` inna treść: druga kopia skarbca albo klucz poza
     /// skarbcem. T już nie wejdzie.
-    Displaced {
+    Taken {
         /// Wysokość bloku.
         height: u64,
     },
@@ -232,7 +232,7 @@ pub fn void_in_block(
     }
     Ok(Some(match found {
         InBlock::Present(proven) => Void::Failed(proven.clone()),
-        InBlock::Absent { height } => Void::Displaced { height: *height },
+        InBlock::Absent { height } => Void::Taken { height: *height },
     }))
 }
 
