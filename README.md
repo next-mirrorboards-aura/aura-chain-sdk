@@ -20,6 +20,10 @@ z Cosmos SDK typy grantów opłat (`cosmos.feegrant.v1beta1`, z `cosmos.base.v1b
   `seal_for_cell` i oddaje pakiet na stdout.
 - `aura-policy-cedar-diff/`: testy różnicowe silnika z Cedarem jako wyrocznią (FW-257); poza
   grafem produktu.
+- `aura-chain-testing/`: atrapy aury dla testów lekkiego klienta w SDK, strażniku i `x`: bloki
+  z tendermint-testgen podpisane prawdziwymi kluczami, węzeł CometBFT RPC i stany aury
+  z dowodami z wektorów (`testdata/light/states.json`, `staking.json`); tylko jako
+  dev-dependency, poza grafem produktu.
 - `testdata/`: wektory, czytane przez testy obu języków.
 - `generate` i `tool/`: deepcopy typów API komórek; `tool/` to osobny moduł Go poza `go.work`
   z `controller-gen` jako dyrektywą `tool`, w tej samej wersji co w `tool/` operatora aury.

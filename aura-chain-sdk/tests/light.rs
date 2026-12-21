@@ -370,9 +370,10 @@ fn forged_blocks_are_refused() {
         .chain_id("other")
         .next_validators(&a)
         .time(time(11));
-    let other = convert(
+    let other = signed(
         tendermint_testgen::LightBlock::new(header.clone(), Commit::new(header, 1)),
         &a,
+        None,
     );
     invalid(
         feed(other, after(11, 1)).unwrap_err(),
@@ -590,11 +591,12 @@ fn a_bad_header_is_refused_at_once_even_without_a_third_of_the_trusted_power() {
     );
     // Cel z czasem wcześniejszym niż zaufany.
     let early = header(30, &b, &b).time(time(5));
-    let target = convert(
+    let target = signed(
         tendermint_testgen::LightBlock::new(early.clone(), Commit::new(early, 1))
             .validators(&b)
             .next_validators(&b),
         &b,
+        None,
     );
     let (mut update, _) =
         Update::new(trusted(block(20, &a, &a)), 30, period(), after(30, 1)).unwrap();

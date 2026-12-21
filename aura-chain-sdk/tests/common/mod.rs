@@ -5,18 +5,15 @@
 
 use std::time::Duration;
 
-use aura_chain_sdk::light::{
-    self, CLOCK_DRIFT, CONSENSUS_HASH, Checkpoint, Linked, TRUST_PERIOD_CAP, TrustPeriod, Trusted,
-};
+use aura_chain_sdk::light::{self, CLOCK_DRIFT, Linked, TRUST_PERIOD_CAP, TrustPeriod, Trusted};
 use aura_chain_sdk::outcome::Outcome;
+pub use aura_chain_testing::blocks::{Chain, checkpoint, signed, validators};
 use serde::Deserialize;
+use tendermint::Time;
 use tendermint::block::signed_header::SignedHeader;
-use tendermint::block::{self as tm_block, CommitSig};
 use tendermint::validator::Set;
-use tendermint::vote::{self, SignedVote, ValidatorIndex};
-use tendermint::{Hash, Time};
 use tendermint_light_client_verifier::types::LightBlock;
-use tendermint_testgen::{Commit, Generator, Header, Validator, Vote};
+use tendermint_testgen::{Commit, Header, Validator};
 
 pub const CHAIN: &str = "aura-light-test";
 pub const DAY: u64 = 24 * 60 * 60;
@@ -31,20 +28,18 @@ pub const DRIFT: i64 = CLOCK_DRIFT.as_secs() as i64;
 /// Czas bloku 1 w sekundach od epoki; kolejne bloki co 5 s.
 pub const START: i64 = 1_800_000_000;
 
-pub fn validators(names: &[&str]) -> Vec<Validator> {
-    names
-        .iter()
-        .map(|name| Validator::new(name).voting_power(50))
-        .collect()
+/// Łańcuch testów.
+pub fn aura() -> Chain {
+    Chain::new(CHAIN, START)
 }
 
 pub fn time(height: u64) -> Time {
-    Time::from_unix_timestamp(START + 5 * height as i64, 0).unwrap()
+    aura().time(height)
 }
 
 /// Czas bloku `height` przesunięty o `seconds` (ujemne: wcześniej).
 pub fn shifted(height: u64, seconds: i64) -> Time {
-    Time::from_unix_timestamp(START + 5 * height as i64 + seconds, 0).unwrap()
+    aura().after(height, seconds)
 }
 
 pub fn after(height: u64, seconds: u64) -> Time {
@@ -52,11 +47,7 @@ pub fn after(height: u64, seconds: u64) -> Time {
 }
 
 pub fn header(height: u64, vals: &[Validator], next: &[Validator]) -> Header {
-    Header::new(vals)
-        .height(height)
-        .chain_id(CHAIN)
-        .next_validators(next)
-        .time(time(height))
+    aura().header(height, vals, next)
 }
 
 /// Blok wysokości `height` zbioru `vals` z następnym `next`, podpisany przez `signers`.
@@ -66,93 +57,19 @@ pub fn signed_by(
     next: &[Validator],
     signers: &[Validator],
 ) -> LightBlock {
-    let header = header(height, vals, next);
-    let votes = signers
-        .iter()
-        .map(|signer| Vote::new(signer.clone(), header.clone()))
-        .collect();
-    let commit = Commit::new_with_votes(header.clone(), 1, votes);
-    convert(
-        tendermint_testgen::LightBlock::new(header, commit)
-            .validators(vals)
-            .next_validators(next),
-        signers,
-    )
+    aura().block(height, vals, next, signers, None)
 }
 
 /// Blok wysokości `height` zbioru `vals` z następnym `next`, podpisany przez cały zbiór.
 pub fn block(height: u64, vals: &[Validator], next: &[Validator]) -> LightBlock {
     let header = header(height, vals, next);
-    convert(
+    signed(
         tendermint_testgen::LightBlock::new(header.clone(), Commit::new(header, 1))
             .validators(vals)
             .next_validators(next),
         vals,
+        None,
     )
-}
-
-/// Blok z testgen z `consensus_hash` protokołu (testgen wpisuje tam skrót walidatorów),
-/// podpisany od nowa przez tych z `signers`, którzy podpisali go w testgen: głosy jak w testgen
-/// (`Vote::generate`), z kluczem walidatora testgen.
-pub fn convert(block: tendermint_testgen::LightBlock, signers: &[Validator]) -> LightBlock {
-    let block = block.generate().unwrap();
-    let mut header = block.signed_header.header;
-    header.consensus_hash = Hash::Sha256(CONSENSUS_HASH);
-    let id = tm_block::Id {
-        hash: header.hash(),
-        part_set_header: tm_block::parts::Header::new(1, header.hash()).unwrap(),
-    };
-    let mut commit = block.signed_header.commit;
-    commit.block_id = id;
-    for (index, signature) in commit.signatures.iter_mut().enumerate() {
-        let CommitSig::BlockIdFlagCommit {
-            validator_address,
-            timestamp,
-            signature,
-        } = signature
-        else {
-            continue;
-        };
-        let signer = signers
-            .iter()
-            .find(|signer| signer.generate().unwrap().address == *validator_address)
-            .expect("a signer of the commit");
-        let vote = vote::Vote {
-            vote_type: vote::Type::Precommit,
-            height: header.height,
-            round: commit.round,
-            block_id: Some(id),
-            timestamp: Some(*timestamp),
-            validator_address: *validator_address,
-            validator_index: ValidatorIndex::try_from(index as u32).unwrap(),
-            // Miejsce na podpis jak w testgen: SignedVote bierze tylko głos z podpisem, a bajty do
-            // podpisu go nie obejmują.
-            signature: tendermint::Signature::new(vec![0; 64]).unwrap(),
-            extension: vec![],
-            extension_signature: None,
-        };
-        let bytes = SignedVote::from_vote(vote, header.chain_id.clone())
-            .unwrap()
-            .sign_bytes();
-        let key =
-            ed25519_consensus::SigningKey::try_from(signer.get_private_key().unwrap()).unwrap();
-        *signature = Some(key.sign(&bytes).into());
-    }
-    LightBlock::new(
-        SignedHeader::new(header, commit).unwrap(),
-        block.validators,
-        block.next_validators,
-        block.provider,
-    )
-}
-
-pub fn checkpoint(block: &LightBlock) -> Checkpoint {
-    let header = &block.signed_header.header;
-    Checkpoint {
-        chain_id: header.chain_id.to_string(),
-        height: header.height.value(),
-        hash: header.hash().as_bytes().try_into().unwrap(),
-    }
 }
 
 pub fn trusted(block: LightBlock) -> Trusted {

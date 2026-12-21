@@ -57,6 +57,7 @@ secrets = ["dep:curve25519-dalek", "dep:ed25519-consensus", "dep:hpke", "dep:x25
 
 [dev-dependencies]
 aura-chain-sdk = { workspace = true, features = ["rpc", "secrets"] }
+aura-chain-testing = { workspace = true }
 connectrpc = { workspace = true, features = ["client", "server"] }
 http = { workspace = true }
 korea = { workspace = true }
