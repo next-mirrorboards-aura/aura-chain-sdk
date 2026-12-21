@@ -10,7 +10,8 @@ The only shape of a grant is a google.protobuf.Any of cosmos.feegrant.v1beta1.Al
 whose allowed_messages are exactly MESSAGES and whose allowance is an Any of PeriodicAllowance:
 basic.spend_limit one coin and no expiration, period whole seconds within
 [LEAST_PERIOD_SECONDS, MOST_PERIOD_SECONDS], period_spend_limit one coin of the same denom, no
-period_can_spend and no period_reset. The denom follows the rule of the Cosmos SDK (a letter, then
+period_can_spend, and period_reset the zero time of Go (0001-01-01T00:00:00Z, seconds
+PERIOD_RESET_SECONDS), which Cosmos always encodes, so the grant has the bytes the node gives back. The denom follows the rule of the Cosmos SDK (a letter, then
 2 to 127 of [A-Za-z0-9/:._-]); amounts are canonical decimals (digits only, no leading zero) from
 1 to the largest u128, and spend_limit is at least period_limit. Every level is strict: no unknown
 field, and its bytes are its own canonical encoding (fields in order, each once, no field set
@@ -42,6 +43,7 @@ DENOM = "uakt"
 SPEND_LIMIT = 5_000_000_000
 PERIOD_SECONDS = 24 * 3600
 PERIOD_LIMIT = 500_000_000
+PERIOD_RESET_SECONDS = -62_135_596_800
 
 # Not validated by grant_message and revoke_message (the vault checks addresses).
 GRANTER = "akash1granter"
@@ -107,8 +109,9 @@ def basic(spend_limit=None, expiration=None, extra=b""):
 
 
 def periodic(basic_bytes=None, period=None, period_spend_limit=None, period_can_spend=(), period_reset=None, extra=b""):
-    """The bytes of PeriodicAllowance; basic_bytes or period False leaves the field out."""
+    """The bytes of PeriodicAllowance; basic_bytes, period or period_reset False leaves the field out."""
     basic_bytes = basic() if basic_bytes is None else basic_bytes
+    period_reset = timestamp(PERIOD_RESET_SECONDS) if period_reset is None else period_reset
     period = duration() if period is None else period
     period_spend_limit = [coin(amount=PERIOD_LIMIT)] if period_spend_limit is None else period_spend_limit
     out = b""
@@ -118,7 +121,7 @@ def periodic(basic_bytes=None, period=None, period_spend_limit=None, period_can_
         out += ldelim(2, period)
     out += b"".join(ldelim(3, c) for c in period_spend_limit)
     out += b"".join(ldelim(4, c) for c in period_can_spend)
-    if period_reset is not None:
+    if period_reset is not False:
         out += ldelim(5, period_reset)
     return out + extra
 
@@ -269,8 +272,10 @@ def refused_cases():
         refused("expiration", with_periodic(basic_bytes=basic(expiration=timestamp(1_800_000_000))), "expiration"),
         refused("expiration set and empty", with_periodic(basic_bytes=basic(expiration=b"")), "expiration"),
         refused("period_can_spend", with_periodic(period_can_spend=[coin(amount=1)]), "period_can_spend"),
-        refused("period_reset", with_periodic(period_reset=timestamp(1_800_000_000)), "period_reset"),
+        refused("period_reset of another time", with_periodic(period_reset=timestamp(1_800_000_000)), "period_reset"),
+        refused("period_reset of the zero time and one nanosecond", with_periodic(period_reset=timestamp(PERIOD_RESET_SECONDS, 1)), "period_reset"),
         refused("period_reset set and empty", with_periodic(period_reset=b""), "period_reset"),
+        refused("no period_reset", with_periodic(period_reset=False), "period_reset"),
         refused("no basic", with_periodic(basic_bytes=False), "coins"),
         refused("no spend limit coin", with_periodic(basic_bytes=basic(spend_limit=[])), "coins"),
         refused(

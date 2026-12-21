@@ -3,7 +3,10 @@
 //! wiadomościami [`MESSAGES`] nad `PeriodicAllowance` z jedną monetą: limitem całkowitym
 //! (`basic.spend_limit`, bez `expiration`) i limitem okresu (`period_spend_limit`) w tej samej
 //! monecie, okresem w pełnych sekundach z [`LEAST_PERIOD_SECONDS`]..=[`MOST_PERIOD_SECONDS`]
-//! i bez stanu okresu (`period_can_spend`, `period_reset`), który ustawia łańcuch.
+//! i bez stanu okresu, który ustawia łańcuch: `period_can_spend` pusty, a `period_reset` to czas
+//! zerowy Go ([`PERIOD_RESET_SECONDS`]). Cosmos koduje `period_reset` zawsze (`stdtime` bez
+//! `nullable`), więc węzeł oddaje transakcję i stan grantu z tym polem: grant z nim ma te same
+//! bajty co kodowanie węzła, a znaczy to samo co grant bez niego (pierwsze użycie ustawia okres).
 //!
 //! [`allowance`] buduje grant, a [`read`] czyta go ściśle na każdym poziomie (bez nieznanych pól,
 //! bajty każdego poziomu równe własnemu ponownemu zakodowaniu), więc [`allowance`] z wyniku
@@ -11,7 +14,7 @@
 //! `testdata/gen/grant.py`.
 
 use buffa::{Message, MessageName};
-use buffa_types::google::protobuf::{Any, Duration};
+use buffa_types::google::protobuf::{Any, Duration, Timestamp};
 use mirrorboards_chain_sdk::tx;
 
 use crate::proto::cosmos::base::v1beta1::Coin;
@@ -34,6 +37,10 @@ pub const LEAST_PERIOD_SECONDS: u64 = 3600;
 
 /// Najdłuższy okres grantu: 30 dni.
 pub const MOST_PERIOD_SECONDS: u64 = 30 * 24 * 3600;
+
+/// `period_reset` grantu: czas zerowy Go (`time.Time{}`, 0001-01-01T00:00:00Z) w sekundach Unix,
+/// który Cosmos koduje, gdy okresu jeszcze nie ma.
+pub const PERIOD_RESET_SECONDS: i64 = -62_135_596_800;
 
 /// Grant opłat w jedynym kształcie, który podpisuje skarbiec.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,8 +83,8 @@ pub enum GrantError {
     /// Grant ma `period_can_spend` (`period_can_spend`).
     #[error("the allowance has period_can_spend")]
     PeriodCanSpend,
-    /// Grant ma `period_reset` (`period_reset`).
-    #[error("the allowance has period_reset")]
+    /// `period_reset` to nie czas zerowy Go (`period_reset`).
+    #[error("the period_reset of the allowance is not the zero time")]
     PeriodReset,
     /// Limit całkowity albo limit okresu nie ma dokładnie jednej monety (`coins`).
     #[error("a limit of the allowance is not exactly one coin")]
@@ -127,6 +134,12 @@ pub fn allowance(a: &Allowance) -> Result<Any, GrantError> {
         }
         .into(),
         period_spend_limit: vec![coin(a.period_limit)],
+        period_reset: Timestamp {
+            seconds: PERIOD_RESET_SECONDS,
+            nanos: 0,
+            ..Default::default()
+        }
+        .into(),
         ..Default::default()
     };
     let allowed = AllowedMsgAllowance {
@@ -177,7 +190,11 @@ pub fn read(any: &Any) -> Result<Allowance, GrantError> {
     if !periodic.period_can_spend.is_empty() {
         return Err(GrantError::PeriodCanSpend);
     }
-    if periodic.period_reset.is_set() {
+    if !periodic
+        .period_reset
+        .as_option()
+        .is_some_and(|time| time.seconds == PERIOD_RESET_SECONDS && time.nanos == 0)
+    {
         return Err(GrantError::PeriodReset);
     }
 

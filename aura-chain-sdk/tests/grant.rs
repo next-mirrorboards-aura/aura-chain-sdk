@@ -265,3 +265,22 @@ fn the_vectors_come_from_the_generator() {
         "testdata/grant/vectors.json różni się od generatora"
     );
 }
+
+/// `PeriodicAllowance` grantu ma bajty, które Cosmos daje z tych samych pól: `Marshal`
+/// z `cosmossdk.io/x/feegrant` v0.2.0 (wersja węzła aury) dla limitów 5 uakt i okresu godziny
+/// koduje `period_reset` jako czas zerowy Go. Węzeł oddaje transakcję grantu tak zakodowaną, więc
+/// tylko taki grant ma po wysłaniu ten sam skrót co bajty z `GetTx`.
+#[test]
+fn a_periodic_allowance_has_the_bytes_of_cosmos() {
+    let from_cosmos =
+        "0a0b0a090a0475616b74120135120308901c1a090a0475616b741201352a0b088092b8c398feffffff01";
+    let any = grant::allowance(&Allowance {
+        denom: "uakt".to_owned(),
+        spend_limit: 5,
+        period_seconds: 3600,
+        period_limit: 5,
+    })
+    .unwrap();
+    let bytes: String = any.value.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert!(bytes.contains(from_cosmos), "{bytes}");
+}

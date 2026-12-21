@@ -318,8 +318,10 @@ Instalacje Mirrorboards płacą opłaty transakcji aury z grantu opłat (moduł 
   polityk;
 - w niej `Any` z `PeriodicAllowance`: `basic.spend_limit` jedna moneta bez `expiration`, okres
   w pełnych sekundach od `LEAST_PERIOD_SECONDS` (godzina) do `MOST_PERIOD_SECONDS` (30 dni),
-  `period_spend_limit` jedna moneta tej samej nazwy, bez `period_can_spend` i `period_reset`
-  (ustawia je łańcuch przy pierwszej opłacie z grantu);
+  `period_spend_limit` jedna moneta tej samej nazwy, bez `period_can_spend` i z `period_reset`
+  równym czasowi zerowemu Go (`grant::PERIOD_RESET_SECONDS`, 0001-01-01T00:00:00Z); stan okresu
+  ustawia łańcuch przy pierwszej opłacie z grantu. Cosmos koduje `period_reset` zawsze, więc
+  węzeł oddaje transakcję grantu z tym polem: grant bez niego miałby po `GetTx` inny skrót;
 - nazwa monety według reguły Cosmos SDK (litera, potem 2–127 znaków `[A-Za-z0-9/:._-]`), kwoty
   od 1 do `u128::MAX`, limit całkowity nie mniejszy niż limit okresu.
 
