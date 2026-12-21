@@ -20,10 +20,11 @@ const (
 
 	// GuardStateVolume i GuardStatePath to wolumen stanu strażnika i jego ścieżka: tylko
 	// w aura-cell, emptyDir w pamięci, bo stan strażnika nie wychodzi poza komórkę (restart poda
-	// zaczyna od punktu kontrolnego z koperty, FW-302).
+	// zaczyna od punktu kontrolnego z koperty, FW-302). Oba wolumeny w pamięci liczą się do pamięci
+	// aura-cell (CellMemory), który je zapisuje.
 	GuardStateVolume       = "aura-guard-state"
 	GuardStatePath         = "/var/lib/aura-guard"
-	GuardStateSize   int64 = 16 << 20
+	GuardStateSize   int64 = 4 << 20
 
 	// GuardTokenVolume i GuardTokenPath to wolumen tokenu strażnika: aura-cell pisze go do
 	// GuardTokenFile, usługa najmu czyta go tylko do odczytu. Podkatalog `guard` zakłada aura-cell

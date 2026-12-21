@@ -22,6 +22,7 @@ const (
 // CellSpec to komórka, którą provider zakłada dla usługi najmu. Poufność komórki jest stała: wynika
 // z zamówienia najmu na łańcuchu, a od niej zależy nazwa poda komórki (AF-Q223).
 // +kubebuilder:validation:XValidation:rule="(has(self.confidential) && self.confidential) == (has(oldSelf.confidential) && oldSelf.confidential)",message="the confidentiality of a cell is fixed"
+// +kubebuilder:validation:XValidation:rule="has(self.guard) == (has(self.confidential) && self.confidential)",message="a cell has the envelope of its guard exactly when its class has aura-cell"
 type CellSpec struct {
 	// Class to klasa komórki z listy standardu (aura-chain-sdk, FW-240), np. c-2vcpu-4gb.
 	// +kubebuilder:validation:MinLength=1
@@ -36,8 +37,9 @@ type CellSpec struct {
 	Template corev1.PodTemplateSpec `json:"template"`
 
 	// Guard to jawna koperta strażnika komórki z SDL (FW-306): zmienne z GuardEnvelopeNames, które
-	// operator daje aura-cell, a nie kontenerowi najemcy. Komórka z kopertą wymaga klasy
-	// z aura-cell.
+	// operator daje aura-cell, a nie kontenerowi najemcy. Ma ją dokładnie komórka, której klasa ma
+	// aura-cell, czyli do K17 S5.7 komórka poufna: bez aura-cell usługa działałaby bez strażnika
+	// (FW-307), a aura-cell bez koperty miałby strażnika, który nie wstaje.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
