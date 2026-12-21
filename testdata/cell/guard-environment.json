@@ -1,0 +1,37 @@
+{
+  "comment": "Zmienne kopert strażnika komórki (FW-306) i kto je ustawia: envelope z SDL przez Cell.spec.guard, operator jako stałe, cell sama aura-cell. Sprawdzają go aura-chain-sdk (Go), aura-guard i aura-cell.",
+  "envelope": [
+    "AURA_GUARD_AURA",
+    "AURA_GUARD_AURA_RPC",
+    "AURA_GUARD_BODY_TIMEOUT",
+    "AURA_GUARD_CALLS_PER_IDENTITY",
+    "AURA_GUARD_CHAIN",
+    "AURA_GUARD_CHAIN_ID",
+    "AURA_GUARD_CHAIN_TIMEOUT",
+    "AURA_GUARD_CHECKPOINT_HASH",
+    "AURA_GUARD_CHECKPOINT_HEIGHT",
+    "AURA_GUARD_EPOCH",
+    "AURA_GUARD_INSTALLATION",
+    "AURA_GUARD_LIGHT_TIMEOUT",
+    "AURA_GUARD_MAX_CALLS",
+    "AURA_GUARD_ROOT_REFRESH",
+    "AURA_GUARD_SENDER",
+    "AURA_GUARD_SERVICE",
+    "AURA_GUARD_SERVICE_IDENTITY",
+    "AURA_GUARD_SERVICE_TYPE",
+    "AURA_GUARD_STREAM_TIMEOUT",
+    "AURA_GUARD_UNARY_TIMEOUT",
+    "KOREA_SERVER_HTTP2_KEEPALIVE",
+    "KOREA_SERVER_LOG",
+    "KOREA_SERVER_MAX_STREAMS",
+    "KOREA_SERVER_SHUTDOWN_GRACE",
+    "KOREA_SERVER_SHUTDOWN_NOTICE"
+  ],
+  "operator": {
+    "AURA_GUARD_STATE": "/var/lib/aura-guard",
+    "KOREA_CALLER_GUARD_TOKEN_FILE": "/run/aura-guard/guard/token"
+  },
+  "cell": {
+    "KOREA_SERVER_LISTEN": "[::]:791"
+  }
+}

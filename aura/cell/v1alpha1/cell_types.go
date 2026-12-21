@@ -34,6 +34,15 @@ type CellSpec struct {
 	// Template to pod usługi zbudowany przez providera. Rozmieszczenie (pulę klasy, model GPU,
 	// sprzęt TEE) ustawia operator z klasy i poufności.
 	Template corev1.PodTemplateSpec `json:"template"`
+
+	// Guard to jawna koperta strażnika komórki z SDL (FW-306): zmienne z GuardEnvelopeNames, które
+	// operator daje aura-cell, a nie kontenerowi najemcy. Komórka z kopertą wymaga klasy
+	// z aura-cell.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	// +kubebuilder:validation:MaxItems=25
+	Guard []GuardVar `json:"guard,omitempty"`
 }
 
 // Typy warunków komórki.
