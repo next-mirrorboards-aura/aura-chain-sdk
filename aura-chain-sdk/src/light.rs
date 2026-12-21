@@ -622,6 +622,30 @@ pub fn restore(
     Ok(trusted)
 }
 
+/// Nagłówek zapisanego bloku `block`, któremu ktoś już kiedyś zaufał, jako początek łańcucha
+/// skrótów w dół: te same sprawdzenia co [`restore`] (chain-id, budowa bloku, parametry bloku,
+/// podpisy walidatorów) bez okresu zaufania i bez zegara. Fakty o blokach pod takim nagłówkiem
+/// zostają prawdą także po wygaśnięciu zaufania (L4 planu 5b); [`Linked`] nie prowadzi w górę,
+/// więc taki nagłówek nie przesunie zaufania.
+pub fn restore_linked(chain_id: &str, block: LightBlock) -> Result<Linked, LightError> {
+    let header = &block.signed_header.header;
+    let height = header.height.value();
+    if header.chain_id.as_str() != chain_id {
+        return Err(LightError::OtherChain {
+            chain_id: header.chain_id.to_string(),
+        });
+    }
+    sound(&block)?;
+    parameters(&block)?;
+    let verifier = ProdVerifier::default();
+    let untrusted = block.as_untrusted_state();
+    verdict(height, verifier.verify_validator_sets(&untrusted))?;
+    verdict(height, verifier.verify_commit(&untrusted))?;
+    Ok(Linked {
+        header: block.signed_header.header,
+    })
+}
+
 /// Krok odświeżenia: blok do pobrania albo nowy zaufany nagłówek.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {

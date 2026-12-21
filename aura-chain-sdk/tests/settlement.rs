@@ -27,11 +27,18 @@ const TOP: u64 = 30;
 /// Numer konta z wektora stanów.
 const NUMBER: u64 = 7;
 
-/// Bajty T konta o kluczu `public_key` z sekwencją `sequence` i `timeout_height` `timeout`.
+/// Typ jedynej wiadomości T.
+const MESSAGE: &str = "/aura.policy.v1.MsgCreatePolicy";
+
+/// Bajty T konta o kluczu `public_key` z sekwencją `sequence` i `timeout_height` `timeout`,
+/// z jedną wiadomością typu [`MESSAGE`].
 fn tx_raw(public_key: &[u8], sequence: u64, timeout: u64) -> Vec<u8> {
     tx::prepare(
         CHAIN,
-        Vec::new(),
+        vec![buffa_types::google::protobuf::Any {
+            type_url: MESSAGE.to_owned(),
+            ..Default::default()
+        }],
         Signer {
             public_key,
             account_number: NUMBER,
@@ -152,6 +159,7 @@ fn a_sent_transaction_is_what_its_bytes_say() {
             number: NUMBER,
             sequence: 12,
             timeout_height: 125,
+            messages: vec![MESSAGE.to_owned()],
         }
     );
 

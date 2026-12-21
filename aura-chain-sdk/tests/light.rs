@@ -1077,3 +1077,29 @@ fn a_restored_block_passes_the_checks_of_the_checkpoint_but_its_hash() {
     );
     light::restore(CHAIN, saved, period(), shifted(10, -DRIFT)).unwrap();
 }
+
+/// Zapisany blok jako początek łańcucha w dół: te same sprawdzenia co przy odtworzeniu, ale bez
+/// okresu zaufania, więc także długo po jego końcu.
+#[test]
+fn a_saved_block_links_down_after_its_trust_period_with_the_same_checks() {
+    let a = validators(&["a1", "a2", "a3"]);
+    let saved = block(10, &a, &a);
+    let late = after(10, 10 * PERIOD);
+    assert!(matches!(
+        light::restore(CHAIN, saved.clone(), period(), late),
+        Err(LightError::Expired { height: 10 })
+    ));
+    let linked = light::restore_linked(CHAIN, saved.clone()).unwrap();
+    assert_eq!(linked.header(), &saved.signed_header.header);
+    assert_eq!(
+        light::restore_linked("other", saved.clone()),
+        Err(LightError::OtherChain {
+            chain_id: CHAIN.to_owned()
+        })
+    );
+    invalid(
+        light::restore_linked(CHAIN, signed_by(10, &a, &a, &a[..2])).unwrap_err(),
+        10,
+        "insufficient signers overlap",
+    );
+}

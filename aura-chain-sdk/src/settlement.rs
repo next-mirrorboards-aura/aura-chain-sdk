@@ -43,6 +43,8 @@ pub struct Sent {
     pub sequence: u64,
     /// `timeout_height` T: ostatnia wysokość, na której T może wejść do bloku.
     pub timeout_height: u64,
+    /// Typy wiadomości T (`type_url`), w ich kolejności.
+    pub messages: Vec<String>,
 }
 
 /// Bajty T nie są transakcją, którą da się rozstrzygnąć.
@@ -99,6 +101,11 @@ impl Sent {
             number,
             sequence: signer.sequence,
             timeout_height: body.timeout_height,
+            messages: body
+                .messages
+                .iter()
+                .map(|message| message.type_url.clone())
+                .collect(),
         })
     }
 }
