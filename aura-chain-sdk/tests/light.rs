@@ -659,6 +659,13 @@ fn a_header_with_other_block_parameters_is_refused() {
         update.feed(foreign.clone(), after(10, 1)),
         Err(LightError::BlockParameters { height: 10 })
     );
+    // Podpisany nagłówek z przyszłości: najpierw parametry bloku (FW-300), dopiero potem zegar.
+    let early = shifted(10, -DRIFT - 1);
+    let (mut update, _) = Update::new(trusted(block(9, &a, &a)), 10, period(), early).unwrap();
+    assert_eq!(
+        update.feed(foreign.clone(), early),
+        Err(LightError::BlockParameters { height: 10 })
+    );
 
     // Nagłówek z innymi parametrami, którego walidatorzy nie podpisali (podmieniony AppHash):
     // to podróbka węzła, nie zmiana parametrów aury, więc odmowa weryfikatora, nie FW-300.
