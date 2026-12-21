@@ -14,6 +14,11 @@ const (
 	BlockMaxGas int64 = 100_000_000
 )
 
+// BlockMaxTxs to największa liczba transakcji w bloku aury (FW-303): węzeł nie proponuje
+// i nie przyjmuje większego bloku. Nie jest parametrem konsensusu CometBFT, więc nie wchodzi
+// do consensus_hash; pilnuje go handler propozycji węzła aury.
+const BlockMaxTxs = 10_000
+
 // ConsensusHash to consensus_hash nagłówka aury z parametrami BlockMaxBytes i BlockMaxGas:
 // skrót, który CometBFT liczy z samych parametrów bloku (ConsensusParams.Hash).
 func ConsensusHash() []byte {
