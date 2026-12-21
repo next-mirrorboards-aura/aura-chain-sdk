@@ -6,8 +6,9 @@ mod common;
 use std::time::Duration;
 
 use aura_chain_sdk::light::{
-    self, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, CONSENSUS_HASH, Checkpoint, LightError, Linked, MAX_BACK,
-    MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod, Trusted, Update,
+    self, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, BLOCK_MAX_TXS, CONSENSUS_HASH, Checkpoint, LightError,
+    Linked, MAX_BACK, MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod, Trusted,
+    Update,
 };
 use common::*;
 use serde::Deserialize;
@@ -607,6 +608,7 @@ struct Consensus {
     description: String,
     block_max_bytes: u64,
     block_max_gas: i64,
+    block_max_txs: usize,
     consensus_hash: String,
     max_validators: usize,
 }
@@ -620,6 +622,7 @@ fn the_block_parameters_are_those_of_the_go_vector() {
     let vector: Consensus = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     assert_eq!(vector.block_max_bytes, BLOCK_MAX_BYTES);
     assert_eq!(vector.block_max_gas, BLOCK_MAX_GAS);
+    assert_eq!(vector.block_max_txs, BLOCK_MAX_TXS);
     assert_eq!(vector.consensus_hash, hex::encode(CONSENSUS_HASH));
     assert_eq!(vector.max_validators, MAX_VALIDATORS);
 }

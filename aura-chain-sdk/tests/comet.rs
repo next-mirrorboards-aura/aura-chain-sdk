@@ -909,9 +909,27 @@ fn a_block_whose_transactions_take_more_than_a_block_is_refused_while_read() {
         }
     };
     let block_bytes = light::BLOCK_MAX_BYTES as usize;
-    // Pusta transakcja zajmuje w bloku 2 bajty.
-    let empty = serde_json::Value::Array(vec!["".into(); block_bytes / 2 + 1]);
-    assert!(refused(empty).contains("take more than"));
+    // Więcej transakcji niż FW-303, choć w bajtach bloku.
+    let many = serde_json::Value::Array(vec!["".into(); light::BLOCK_MAX_TXS + 1]);
+    assert!(refused(many).contains("more than the 10000 transactions"));
+    // Najwięcej transakcji przechodzi czytanie (i odpada dopiero na liczbie wyników).
+    let node = Node::new();
+    node.change("/block?height=5", |result| {
+        result["block"]["data"]["txs"] =
+            serde_json::Value::Array(vec!["".into(); light::BLOCK_MAX_TXS])
+    });
+    node.change("/block_results?height=5", |result| {
+        result["txs_results"] = serde_json::json!([{}])
+    });
+    assert_eq!(
+        block_on(Source::new(&node).prove(&top, 5, &[0; 32])),
+        Err(OutcomeError::Count {
+            height: 5,
+            txs: light::BLOCK_MAX_TXS,
+            results: 1
+        }
+        .into())
+    );
     // Jedna transakcja wielkości bloku z tagiem i długością przekracza blok.
     let whole = base64::Engine::encode(
         &base64::engine::general_purpose::STANDARD,

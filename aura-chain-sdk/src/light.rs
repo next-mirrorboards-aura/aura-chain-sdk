@@ -45,6 +45,11 @@ pub const BLOCK_MAX_BYTES: u64 = 2_097_152;
 /// Największy gaz bloku aury: stała protokołu (FW-300).
 pub const BLOCK_MAX_GAS: i64 = 100_000_000;
 
+/// Najwięcej transakcji w bloku aury: stała protokołu (FW-303, Go `light.BlockMaxTxs`, wektor
+/// `testdata/light/consensus.json`). Walidatorzy nie przyjmują większego bloku; nie jest parametrem
+/// konsensusu, więc nie wchodzi do [`CONSENSUS_HASH`].
+pub const BLOCK_MAX_TXS: usize = 10_000;
+
 /// `consensus_hash` nagłówka aury z parametrami [`BLOCK_MAX_BYTES`] i [`BLOCK_MAX_GAS`]: skrót,
 /// który CometBFT liczy z parametrów bloku (wektor Go `testdata/light/consensus.json`). Inny
 /// skrót znaczy, że aura ma inne parametry bloku, niż zna ten kod, więc wszystko, co z nich

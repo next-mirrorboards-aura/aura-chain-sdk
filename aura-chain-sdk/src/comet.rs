@@ -26,8 +26,8 @@ use tendermint::validator::{Info, Set};
 use tendermint_light_client_verifier::types::LightBlock;
 
 use crate::light::{
-    self, BLOCK_MAX_BYTES, Checkpoint, LightError, Linked, MAX_BACK, MAX_VALIDATORS, Step,
-    TrustPeriod, Trusted, Update,
+    self, BLOCK_MAX_BYTES, BLOCK_MAX_TXS, Checkpoint, LightError, Linked, MAX_BACK, MAX_VALIDATORS,
+    Step, TrustPeriod, Trusted, Update,
 };
 use crate::outcome::{self, Outcome, OutcomeError, Proven};
 
@@ -753,6 +753,11 @@ fn txs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 32]>, D::E
                 base64::engine::general_purpose::STANDARD
                     .decode_vec(tx.as_bytes(), &mut bytes)
                     .map_err(|_| de::Error::custom("a transaction is not base64"))?;
+                if hashes.len() == BLOCK_MAX_TXS {
+                    return Err(de::Error::custom(format!(
+                        "the block has more than the {BLOCK_MAX_TXS} transactions of a block"
+                    )));
+                }
                 encoded += encoded_length(bytes.len());
                 if encoded > BLOCK_MAX_BYTES {
                     return Err(de::Error::custom(format!(
@@ -769,9 +774,9 @@ fn txs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 32]>, D::E
 }
 
 /// Bajty transakcji o długości `length` w polu `txs` protobufu `Data`: tag, długość jako varint
-/// i treść. Pusta transakcja to 2 bajty, więc blok ma najwyżej `BLOCK_MAX_BYTES / 2` transakcji;
-/// to ogranicza listę skrótów i wyników przy czytaniu, a nie dopiero przy porównaniu skrótów
-/// (M-1 przeglądu kroku 3).
+/// i treść. Liczbę transakcji przy czytaniu ogranicza [`BLOCK_MAX_TXS`] (FW-303), a bajty
+/// [`BLOCK_MAX_BYTES`]: to ogranicza listę skrótów i wyników przy czytaniu, a nie dopiero przy
+/// porównaniu skrótów (M-1 przeglądu kroku 3).
 fn encoded_length(length: usize) -> u64 {
     let length = length as u64;
     let varint = u64::from(length.max(1).ilog2() / 7 + 1);

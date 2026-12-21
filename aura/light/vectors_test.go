@@ -29,6 +29,7 @@ type Consensus struct {
 	Description   string `json:"description"`
 	BlockMaxBytes int64  `json:"block_max_bytes"`
 	BlockMaxGas   int64  `json:"block_max_gas"`
+	BlockMaxTxs   int    `json:"block_max_txs"`
 	ConsensusHash string `json:"consensus_hash"`
 	MaxValidators int    `json:"max_validators"`
 }
@@ -183,11 +184,13 @@ func TestResultVectors(t *testing.T) {
 
 func TestConsensusVector(t *testing.T) {
 	written(t, consensusPath, Consensus{
-		Description: "The block parameters of aura (FW-300) and the consensus_hash of a header with them, as CometBFT " +
+		Description: "The block parameters of aura (FW-300), the most transactions of a block (FW-303), " +
+			"the consensus_hash of a header with the block parameters, as CometBFT " +
 			"computes it (ConsensusParams.Hash), and the most votes CometBFT takes in a commit (MaxVotesCount), " +
 			"the bound of a validator set. Written by go test -update in aura/light.",
 		BlockMaxBytes: light.BlockMaxBytes,
 		BlockMaxGas:   light.BlockMaxGas,
+		BlockMaxTxs:   light.BlockMaxTxs,
 		ConsensusHash: hex.EncodeToString(light.ConsensusHash()),
 		MaxValidators: cmttypes.MaxVotesCount,
 	})

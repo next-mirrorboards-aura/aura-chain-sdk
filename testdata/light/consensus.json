@@ -1,7 +1,8 @@
 {
-  "description": "The block parameters of aura (FW-300) and the consensus_hash of a header with them, as CometBFT computes it (ConsensusParams.Hash), and the most votes CometBFT takes in a commit (MaxVotesCount), the bound of a validator set. Written by go test -update in aura/light.",
+  "description": "The block parameters of aura (FW-300), the most transactions of a block (FW-303), the consensus_hash of a header with the block parameters, as CometBFT computes it (ConsensusParams.Hash), and the most votes CometBFT takes in a commit (MaxVotesCount), the bound of a validator set. Written by go test -update in aura/light.",
   "block_max_bytes": 2097152,
   "block_max_gas": 100000000,
+  "block_max_txs": 10000,
   "consensus_hash": "491287d0006b59cd45b2b2961cac1518a27b1f8934278d330cd7fc6062a876e0",
   "max_validators": 10000
 }
