@@ -14,6 +14,9 @@ const FILES: &[&str] = &[
     "aura/policy/v1/query.proto",
     "aura/policy/v1/tx.proto",
     "cosmos/base/query/v1beta1/pagination.proto",
+    "cosmos/base/v1beta1/coin.proto",
+    "cosmos/feegrant/v1beta1/feegrant.proto",
+    "cosmos/feegrant/v1beta1/tx.proto",
 ];
 
 fn main() {

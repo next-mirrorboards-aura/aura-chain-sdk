@@ -3,8 +3,9 @@
 Reguły aura chaina w jednym miejscu, dla Go i Rust, z jednym zestawem wektorów (FW-71). Usługi
 i moduły importują te reguły i czytają wektory stąd; nie kopiują ich.
 
-SDK ma tylko nasze pakiety `aura.*.v1`: katalog, mirrorlink, politykę akcji i widok strażnika (`aura.guard.v1`), oraz klasy najmów (bez proto). Węzeł (`aura-node`,
-fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
+SDK ma tylko nasze pakiety `aura.*.v1`: katalog, mirrorlink, politykę akcji i widok strażnika (`aura.guard.v1`), oraz klasy najmów (bez proto). Crate Rust bierze do tego
+z Cosmos SDK typy grantów opłat (`cosmos.feegrant.v1beta1`, z `cosmos.base.v1beta1.Coin`). Węzeł
+(`aura-node`, fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
 
 ## Układ
 
@@ -291,6 +292,51 @@ transakcji modułu w narzędziu (`policy::gas_limit`: ⌈gaz symulacji × 1,5⌉
 Transakcji modułu CLI węzła (`akash tx policy`) nie ma: wpisy zakłada i zmienia `x policy`
 (KP4); zapytania (`akash query policy`) zostają do diagnostyki. Adres konta aury w zapisie
 `account::of_key` sprawdza `account::is_address`.
+
+## Opłata
+
+Opłata transakcji aury z ceny gazu, tak jak liczy ją ante węzła
+(`checkTxFeeWithValidatorMinGasPrices` w `x/auth/ante/validator_tx_fee.go` forka Cosmos SDK
+Akasha): `gp.Amount.Mul(LegacyNewDec(int64(gas))).Ceil().RoundInt()`. `fee::price` (tylko Rust;
+opłatę wycenia `x`) bierze cenę gazu jako `LegacyDec` w jednostkach atto (10⁻¹⁸, jak na drucie
+`DecCoin.amount`) i limit gazu, a zwraca ⌈cena × gaz / 10¹⁸⌉, liczone dokładnie na 192 bitach.
+`None` dostaje gaz ponad `i64::MAX` (węzeł zamienia gaz na `int64`) i opłata ponad `u128`.
+
+Wektory `testdata/fee/vectors.json` (liczby jako napisy dziesiętne, `null` to brak opłaty)
+sprawdza pakiet Go `aura/fee`: liczy każdy przypadek z `cosmossdk.io/math` tak jak ante,
+a przypadki z gazem ponad `int64` pomija, bo odrzuca je tylko Rust.
+
+## Grant opłat
+
+Instalacje Mirrorboards płacą opłaty transakcji aury z grantu opłat (moduł `feegrant` Cosmos SDK,
+`cosmos.feegrant.v1beta1`). Skarbiec podpisuje `MsgGrantAllowance` tylko w jednym kształcie
+(`grant`, tylko Rust):
+
+- `Any` z `AllowedMsgAllowance`, której `allowed_messages` to dokładnie `grant::MESSAGES`, w tej
+  kolejności: `MsgPinPolicyRequest` katalogu i `MsgCreatePolicyRequest`,
+  `MsgWritePolicyRequest`, `MsgOfferPolicyAdminRequest`, `MsgAcceptPolicyAdminRequest` modułu
+  polityk;
+- w niej `Any` z `PeriodicAllowance`: `basic.spend_limit` jedna moneta bez `expiration`, okres
+  w pełnych sekundach od `LEAST_PERIOD_SECONDS` (godzina) do `MOST_PERIOD_SECONDS` (30 dni),
+  `period_spend_limit` jedna moneta tej samej nazwy, bez `period_can_spend` i `period_reset`
+  (ustawia je łańcuch przy pierwszej opłacie z grantu);
+- nazwa monety według reguły Cosmos SDK (litera, potem 2–127 znaków `[A-Za-z0-9/:._-]`), kwoty
+  od 1 do `u128::MAX`, limit całkowity nie mniejszy niż limit okresu.
+
+`grant::allowance` buduje grant z `Allowance{denom, spend_limit, period_seconds, period_limit}`,
+a `grant::read` czyta go ściśle na każdym poziomie: bez nieznanych pól i z bajtami każdego
+poziomu równymi ich ponownemu zakodowaniu (bez pól w innej kolejności, powtórzonych albo jawnie
+domyślnych), więc `allowance(read(x))` daje te same bajty. Oba odmawiają tego samego, każdy powód
+osobnym wariantem `GrantError`. `grant::grant_message` i `grant::revoke_message` budują
+`MsgGrantAllowance` i `MsgRevokeAllowance`; adresów nie sprawdzają (sprawdza je skarbiec).
+
+Wektory `testdata/grant/vectors.json` pisze niezależny generator z własnym kodowaniem protobuf
+(z katalogu repozytorium):
+
+```
+python3 -B testdata/gen/grant.py           # zapisuje wektory
+python3 -B testdata/gen/grant.py --check   # błąd, gdy plik się różni
+```
 
 ## Komórki
 

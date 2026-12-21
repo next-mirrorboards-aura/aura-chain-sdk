@@ -1,6 +1,6 @@
 [package]
 name = "aura-chain-sdk"
-description = "Reguły aura chaina dla Rust: typy katalogu aura.catalog.v1 z klientami, limity i reguła typu katalogu (FW-71)."
+description = "Reguły aura chaina dla Rust: typy katalogu aura.catalog.v1 z klientami, limity i reguła typu katalogu, opłata transakcji z ceny gazu i grant opłat skarbca (FW-71)."
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true

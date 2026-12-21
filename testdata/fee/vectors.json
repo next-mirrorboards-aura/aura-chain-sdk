@@ -1,0 +1,119 @@
+{
+  "description": "The fee of an aura transaction as the ante handler of the node prices it (x/auth/ante/validator_tx_fee.go of the Akash fork of the Cosmos SDK): ceil(gas_price * LegacyNewDec(int64(gas_limit))). gas_price_atto is the gas price as a LegacyDec in atto units (10^-18 of the smallest unit of the coin), as on the wire of DecCoin.amount; fee is in the smallest units of the coin. All numbers are decimal strings. fee is null when the fee does not fit u128 or gas_limit is above the largest int64 (the node converts the gas to int64); Go checks every case with cosmossdk.io/math and skips the cases with gas above the largest int64, which only Rust refuses.",
+  "cases": [
+    {
+      "name": "0.25 uakt times 200000 gas",
+      "gas_price_atto": "250000000000000000",
+      "gas_limit": "200000",
+      "fee": "50000"
+    },
+    {
+      "name": "1 atto times 1 gas rounds up to 1",
+      "gas_price_atto": "1",
+      "gas_limit": "1",
+      "fee": "1"
+    },
+    {
+      "name": "0.025 uakt times 3 gas rounds 0.075 up to 1",
+      "gas_price_atto": "25000000000000000",
+      "gas_limit": "3",
+      "fee": "1"
+    },
+    {
+      "name": "0.25 uakt times 200001 gas rounds 50000.25 up",
+      "gas_price_atto": "250000000000000000",
+      "gas_limit": "200001",
+      "fee": "50001"
+    },
+    {
+      "name": "1 uakt times 200000 gas is exact",
+      "gas_price_atto": "1000000000000000000",
+      "gas_limit": "200000",
+      "fee": "200000"
+    },
+    {
+      "name": "0.5 uakt times 4 gas is exact",
+      "gas_price_atto": "500000000000000000",
+      "gas_limit": "4",
+      "fee": "2"
+    },
+    {
+      "name": "0.000001 uakt times 10^6 gas is exact",
+      "gas_price_atto": "1000000000000",
+      "gas_limit": "1000000",
+      "fee": "1"
+    },
+    {
+      "name": "price 0",
+      "gas_price_atto": "0",
+      "gas_limit": "200000",
+      "fee": "0"
+    },
+    {
+      "name": "gas 0",
+      "gas_price_atto": "250000000000000000",
+      "gas_limit": "0",
+      "fee": "0"
+    },
+    {
+      "name": "price 0 and gas 0",
+      "gas_price_atto": "0",
+      "gas_limit": "0",
+      "fee": "0"
+    },
+    {
+      "name": "1 atto times the largest gas",
+      "gas_price_atto": "1",
+      "gas_limit": "9223372036854775807",
+      "fee": "10"
+    },
+    {
+      "name": "the largest price times 1 gas",
+      "gas_price_atto": "340282366920938463463374607431768211455",
+      "gas_limit": "1",
+      "fee": "340282366920938463464"
+    },
+    {
+      "name": "the largest price times 10^18 gas is the largest fee, exact",
+      "gas_price_atto": "340282366920938463463374607431768211455",
+      "gas_limit": "1000000000000000000",
+      "fee": "340282366920938463463374607431768211455"
+    },
+    {
+      "name": "rounding up gives the largest fee",
+      "gas_price_atto": "340282366920938463123092240510829748331",
+      "gas_limit": "1000000000000000001",
+      "fee": "340282366920938463463374607431768211455"
+    },
+    {
+      "name": "rounding up past the largest fee overflows",
+      "gas_price_atto": "340282366920938463123092240510829748332",
+      "gas_limit": "1000000000000000001",
+      "fee": null
+    },
+    {
+      "name": "the largest price times 10^18 + 1 gas overflows",
+      "gas_price_atto": "340282366920938463463374607431768211455",
+      "gas_limit": "1000000000000000001",
+      "fee": null
+    },
+    {
+      "name": "the largest price times the largest gas overflows",
+      "gas_price_atto": "340282366920938463463374607431768211455",
+      "gas_limit": "9223372036854775807",
+      "fee": null
+    },
+    {
+      "name": "gas one above the largest int64",
+      "gas_price_atto": "1",
+      "gas_limit": "9223372036854775808",
+      "fee": null
+    },
+    {
+      "name": "gas the largest uint64",
+      "gas_price_atto": "250000000000000000",
+      "gas_limit": "18446744073709551615",
+      "fee": null
+    }
+  ]
+}
