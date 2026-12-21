@@ -16,7 +16,7 @@ use ed25519_consensus::SigningKey;
 use hpke::rand_core::{RngCore, SeedableRng};
 use mirrorboards_chain_sdk::envelope::Suite;
 use rand_chacha::ChaCha20Rng;
-use serde_json::{Value, json};
+use serde::Serialize;
 use zeroize::Zeroizing;
 
 const FILE: &str = concat!(
@@ -55,7 +55,38 @@ fn first_32(seed: [u8; 32]) -> [u8; 32] {
     ikm
 }
 
-fn vector() -> Value {
+/// Wektor w ustalonej kolejności pól: kolejność kluczy `serde_json::Value` zależy od cechy
+/// `preserve_order`, którą graf workspace'u włącza albo nie, zależnie od tego, co się buduje.
+#[derive(Serialize)]
+struct Vector {
+    description: &'static str,
+    lease: &'static str,
+    service: &'static str,
+    chain_id: &'static str,
+    cell_seed: String,
+    cell_ikm: String,
+    cell_hpke_key: String,
+    nonce: String,
+    report: String,
+    epoch: u64,
+    issued_at: u64,
+    min_height: u64,
+    config: String,
+    sender_seed: String,
+    sender_key: String,
+    seal_seed: String,
+    ephemeral_ikm: String,
+    secrets: Vec<Secret>,
+    package: String,
+}
+
+#[derive(Serialize)]
+struct Secret {
+    name: &'static str,
+    value: String,
+}
+
+fn vector() -> Vector {
     let lease = Lease::parse(LEASE).unwrap();
     let service = Service::parse(SERVICE).unwrap();
     let hpke = HpkeSecret::generate(&mut ChaCha20Rng::from_seed(CELL_SEED));
@@ -106,30 +137,33 @@ fn vector() -> Value {
     let delivered = secrets::open_in_cell(&package, &recipient, hpke).unwrap();
     assert_eq!(delivered.secrets, all);
 
-    json!({
-        "description": DESCRIPTION,
-        "lease": LEASE,
-        "service": SERVICE,
-        "chain_id": LOCALNET_CHAIN_ID,
-        "cell_seed": hex::encode(CELL_SEED),
-        "cell_ikm": hex::encode(first_32(CELL_SEED)),
-        "cell_hpke_key": hex::encode(public),
-        "nonce": hex::encode(NONCE),
-        "report": offer.quote.report,
-        "epoch": TERMS.epoch,
-        "issued_at": TERMS.issued_at,
-        "min_height": TERMS.min_height,
-        "config": hex::encode(TERMS.config),
-        "sender_seed": hex::encode(SENDER_SEED),
-        "sender_key": hex::encode(sender.verification_key().to_bytes()),
-        "seal_seed": hex::encode(SEAL_SEED),
-        "ephemeral_ikm": hex::encode(first_32(SEAL_SEED)),
-        "secrets": SECRETS
+    Vector {
+        description: DESCRIPTION,
+        lease: LEASE,
+        service: SERVICE,
+        chain_id: LOCALNET_CHAIN_ID,
+        cell_seed: hex::encode(CELL_SEED),
+        cell_ikm: hex::encode(first_32(CELL_SEED)),
+        cell_hpke_key: hex::encode(public),
+        nonce: hex::encode(NONCE),
+        report: offer.quote.report,
+        epoch: TERMS.epoch,
+        issued_at: TERMS.issued_at,
+        min_height: TERMS.min_height,
+        config: hex::encode(TERMS.config),
+        sender_seed: hex::encode(SENDER_SEED),
+        sender_key: hex::encode(sender.verification_key().to_bytes()),
+        seal_seed: hex::encode(SEAL_SEED),
+        ephemeral_ikm: hex::encode(first_32(SEAL_SEED)),
+        secrets: SECRETS
             .iter()
-            .map(|(name, value)| json!({"name": name, "value": hex::encode(value)}))
-            .collect::<Vec<_>>(),
-        "package": hex::encode(&package),
-    })
+            .map(|(name, value)| Secret {
+                name,
+                value: hex::encode(value),
+            })
+            .collect(),
+        package: hex::encode(&package),
+    }
 }
 
 #[test]
