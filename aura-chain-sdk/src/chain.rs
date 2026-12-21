@@ -1,11 +1,12 @@
 //! Rozmowa z węzłem aura chaina przez gRPC Cosmos SDK: klienci connectrpc nad dowolnym
 //! transportem, w kształcie `Chain` z `mirrorboards-chain-sdk`. Odczyt katalogu i przypięć,
-//! kopii nagłówków Mirrorboards (`mirrorlink`) i wpisów magazynów aury z dowodem, a także konta,
+//! kopii nagłówków Mirrorboards (`mirrorlink`) i wpisów magazynów aury z dowodem (konto i wpis
+//! katalogu tylko z dowodem: [`crate::account::proven`], [`crate::catalog::proven_entry`]), a także
 //! symulacja i wysłanie transakcji ([`Transactions`], wspólne z łańcuchem Mirrorboards).
 
 use connectrpc::client::{CallOptions, ClientConfig, ClientTransport};
 use connectrpc::{ConnectError, ErrorCode};
-use mirrorboards_chain_sdk::chain::{Account, Included, Latest, Node, Transactions};
+use mirrorboards_chain_sdk::chain::{Included, Latest, Node, Transactions};
 use mirrorboards_chain_sdk::proof::Proven;
 
 use buffa::Message as _;
@@ -13,9 +14,7 @@ use mirrorboards_chain_sdk::identity::{STORE_KEY as IDENTITY_STORE_KEY, identity
 use mirrorboards_chain_sdk::proto::mirrorboards::identity::v1::Identity;
 
 use crate::catalog::ServiceProof;
-use crate::proto::aura::catalog::v1::{
-    Entry, Pin, QueryClient as CatalogClient, QueryLatestRequest, QueryPinRequest,
-};
+use crate::proto::aura::catalog::v1::{Pin, QueryClient as CatalogClient, QueryPinRequest};
 use crate::proto::aura::mirrorlink::v1::{
     Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
 };
@@ -37,10 +36,12 @@ pub const MESSAGE_LIMIT: usize = 64 * 1024;
 /// mieści głębsze drzewo, zdarzenia i kodowanie odpowiedzi.
 pub const CONTENT_MESSAGE_LIMIT: usize = 160 * 1024;
 
-/// Najwięcej bajtów odpowiedzi węzła aury z wpisem katalogu (`Query/Latest`): deskryptor do
-/// [`crate::catalog::MAX_DESCRIPTOR_SET_BYTES`], typ do `MAX_TYPE_LENGTH` znaków, adres wydawcy
-/// i numer wersji; zapas mieści kodowanie odpowiedzi. Największa odpowiedź, o którą pyta `x`.
-pub const CATALOG_MESSAGE_LIMIT: usize = crate::catalog::MAX_DESCRIPTOR_SET_BYTES + 4 * 1024;
+/// Najwięcej bajtów odpowiedzi węzła aury z wpisem katalogu z dowodem: dowód wpisu niesie jego
+/// bajty drugi raz, więc wpis z deskryptorem [`crate::catalog::MAX_DESCRIPTOR_SET_BYTES`] to
+/// 262 191 bajtów wartości i 262 577 bajtów operacji dowodu (wektory
+/// `testdata/catalog/proofs.json`); zapas mieści głębsze drzewo, klucz i kodowanie odpowiedzi.
+/// Największa odpowiedź, o którą pyta `x`.
+pub const CATALOG_MESSAGE_LIMIT: usize = 2 * crate::catalog::MAX_DESCRIPTOR_SET_BYTES + 16 * 1024;
 
 /// Klient węzła aura chaina.
 pub struct Chain<T> {
@@ -132,24 +133,6 @@ where
             policy: PolicyClient::new(transport.clone(), config.clone()),
             transactions: Transactions::new(transport, config),
         }
-    }
-
-    /// Najnowsza wersja typu `type` w katalogu albo `None`, gdy typu nie ma.
-    pub async fn latest(&self, r#type: &str) -> Result<Option<Entry>, ChainError> {
-        let request = QueryLatestRequest {
-            r#type: r#type.to_owned(),
-            ..Default::default()
-        };
-        let response = match self.catalog.latest(request).await {
-            Ok(response) => response.into_owned(),
-            Err(error) if error.code == ErrorCode::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
-        };
-        response
-            .entry
-            .into_option()
-            .map(Some)
-            .ok_or(ChainError::Unreadable("a latest answer without an entry"))
     }
 
     /// Wpis pod kluczem `key` magazynu aury `store` na wysokości `height`, z dowodem, jeszcze
@@ -384,11 +367,6 @@ where
             policy: response.policy,
             offered_admin: response.offered_admin,
         }))
-    }
-
-    /// Konto aury o adresie `address` albo `None`, gdy go nie ma.
-    pub async fn account(&self, address: &str) -> Result<Option<Account>, ChainError> {
-        Ok(self.transactions.account(address).await?)
     }
 
     /// Gaz, który transakcja `tx` zużyła w symulacji na najnowszym stanie aury.

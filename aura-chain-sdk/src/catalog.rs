@@ -18,14 +18,22 @@ pub fn is_type(name: &str) -> bool {
 /// Nazwa magazynu modułu katalogu w drzewie magazynów aury.
 pub const STORE_KEY: &str = "catalog";
 
+/// Przedrostek wpisów: (typ, wersja) → `Entry` (`collections.Map` z kluczem
+/// `PairKeyCodec(StringKey, Uint64Key)`). Klucz wpisu buduje [`entry_key`].
+pub const ENTRIES_PREFIX: u8 = 2;
+
+/// Przedrostek najnowszej wersji typu: typ → wersja (`collections.Map` z `StringKey`
+/// i `Uint64Value`, 8 bajtów big-endian). Klucz buduje [`latest_key`].
+pub const LATEST_PREFIX: u8 = 3;
+
 /// Przedrostek przypięć: numer usługi (u64 BE) → `Pin` (`collections.Map`). Ten sam kontrakt ma
 /// Go (`catalogv1.PinKey`), a obie strony czytają wektory `testdata/catalog/pin.json`.
 pub const PINS_PREFIX: u8 = 4;
 
-pub use crate::proto::aura::catalog::v1::{Pin, PinContent};
+pub use crate::proto::aura::catalog::v1::{Entry, Pin, PinContent};
 
 use buffa_types::google::protobuf::Any;
-use mirrorboards_chain_sdk::proof::Proven;
+use mirrorboards_chain_sdk::proof::{self, InvalidProof, Proven};
 use mirrorboards_chain_sdk::tx;
 
 use crate::proto::aura::catalog::v1::{MsgPinPolicyRequest, ProofOp};
@@ -186,4 +194,86 @@ pub fn decode_pin(bytes: &[u8]) -> Option<Pin> {
     use buffa::Message;
 
     Pin::decode_from_slice(bytes).ok()
+}
+
+/// Surowy klucz najnowszej wersji typu `type` w magazynie katalogu: przedrostek
+/// [`LATEST_PREFIX`] i bajty typu (`StringKey` na końcu klucza).
+pub fn latest_key(r#type: &str) -> Vec<u8> {
+    let mut key = Vec::with_capacity(1 + r#type.len());
+    key.push(LATEST_PREFIX);
+    key.extend_from_slice(r#type.as_bytes());
+    key
+}
+
+/// Surowy klucz wpisu typu `type` w wersji `version`: przedrostek [`ENTRIES_PREFIX`], bajty
+/// typu z bajtem zero (`StringKey` w środku klucza) i wersja u64 BE. Typ katalogu
+/// ([`is_type`]) nie ma bajtu zero, więc klucz wskazuje jedną parę.
+pub fn entry_key(r#type: &str, version: u64) -> Vec<u8> {
+    let mut key = Vec::with_capacity(1 + r#type.len() + 1 + 8);
+    key.push(ENTRIES_PREFIX);
+    key.extend_from_slice(r#type.as_bytes());
+    key.push(0);
+    key.extend_from_slice(&version.to_be_bytes());
+    key
+}
+
+/// Wpisu katalogu nie da się przeczytać z dowodem.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CatalogError {
+    /// Dowód nie dowodzi wpisu (ani jego braku) względem AppHash.
+    #[error(transparent)]
+    Proof(#[from] InvalidProof),
+    /// Udowodnione bajty nie są wersją albo wpisem.
+    #[error("a proven catalog entry that does not decode")]
+    Undecodable,
+    /// Udowodniony wpis mówi o innym typie albo innej wersji niż jego klucz.
+    #[error("a proven catalog entry of another type or version than its key")]
+    Entry,
+}
+
+/// Najnowsza wersja typu `type` z wpisu `proven` (zapytanie o [`latest_key`] magazynu
+/// [`STORE_KEY`] na wysokości h−1), sprawdzona AppHashem `app_hash` zaufanego nagłówka h:
+/// `None`, gdy dowód dowodzi, że katalog nie ma typu. Liczy skróty dowodu: wołający spoza
+/// wątków asynchronicznych.
+pub fn proven_latest(
+    app_hash: &[u8],
+    r#type: &str,
+    proven: &Proven,
+) -> Result<Option<u64>, CatalogError> {
+    let key = latest_key(r#type);
+    if proven.value.is_empty() {
+        proof::verify_non_membership(app_hash, STORE_KEY, &proven.ops, &key)?;
+        return Ok(None);
+    }
+    proof::verify_membership(app_hash, STORE_KEY, &proven.ops, &key, &proven.value)?;
+    let version: [u8; 8] = proven
+        .value
+        .as_slice()
+        .try_into()
+        .map_err(|_| CatalogError::Undecodable)?;
+    Ok(Some(u64::from_be_bytes(version)))
+}
+
+/// Wpis typu `type` w wersji `version` z wpisu `proven` (zapytanie o [`entry_key`] na tej samej
+/// wysokości co wersja), sprawdzony AppHashem `app_hash`: `None`, gdy dowód dowodzi, że wpisu
+/// nie ma. Liczy skróty dowodu: wołający spoza wątków asynchronicznych.
+pub fn proven_entry(
+    app_hash: &[u8],
+    r#type: &str,
+    version: u64,
+    proven: &Proven,
+) -> Result<Option<Entry>, CatalogError> {
+    use buffa::Message;
+
+    let key = entry_key(r#type, version);
+    if proven.value.is_empty() {
+        proof::verify_non_membership(app_hash, STORE_KEY, &proven.ops, &key)?;
+        return Ok(None);
+    }
+    proof::verify_membership(app_hash, STORE_KEY, &proven.ops, &key, &proven.value)?;
+    let entry = Entry::decode_from_slice(&proven.value).map_err(|_| CatalogError::Undecodable)?;
+    if entry.r#type != r#type || entry.version != version {
+        return Err(CatalogError::Entry);
+    }
+    Ok(Some(entry))
 }

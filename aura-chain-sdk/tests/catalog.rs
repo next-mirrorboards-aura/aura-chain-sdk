@@ -75,25 +75,131 @@ fn a_publication_and_an_entry_keep_their_bytes() {
     );
 }
 
-/// Odpowiedź z największym wpisem, który przyjmuje katalog, mieści się w
-/// [`CATALOG_MESSAGE_LIMIT`]; treść największej polityki z dowodem mieści się w nim także.
+/// Odpowiedź z dowodem największego wpisu, który przyjmuje katalog (wartość i operacje dowodu
+/// z wektorów, klucz najdłuższego typu, pola odpowiedzi ABCI), mieści się w
+/// [`CATALOG_MESSAGE_LIMIT`], a limit nie jest dużo większy; treść największej polityki z dowodem
+/// mieści się w nim także.
 #[test]
-fn the_largest_catalog_entry_fits_in_the_catalog_message_limit() {
+fn the_proof_of_the_largest_catalog_entry_fits_in_the_catalog_message_limit() {
     use aura_chain_sdk::chain::{CATALOG_MESSAGE_LIMIT, CONTENT_MESSAGE_LIMIT};
-    use aura_chain_sdk::proto::aura::catalog::v1::{Entry, QueryLatestResponse};
-    use buffa::Message as _;
-    let answer = QueryLatestResponse {
-        entry: Entry {
-            r#type: "a".repeat(mirrorboards_chain_sdk::services::MAX_TYPE_LENGTH),
-            version: u64::MAX,
-            publisher: format!("aura1{}", "q".repeat(85)),
-            descriptor_set: vec![0xff; aura_chain_sdk::catalog::MAX_DESCRIPTOR_SET_BYTES],
-            ..Default::default()
-        }
-        .into(),
-        ..Default::default()
-    };
-    let size = answer.encode_to_vec().len();
+    let largest = proof_vectors().largest;
+    assert!(largest.value_bytes > aura_chain_sdk::catalog::MAX_DESCRIPTOR_SET_BYTES);
+    let key = catalog::entry_key(
+        &"a".repeat(mirrorboards_chain_sdk::services::MAX_TYPE_LENGTH),
+        u64::MAX,
+    );
+    // Klucz w odpowiedzi i w dowodzie; pola odpowiedzi, długości i głębsze drzewo w zapasie.
+    let size = largest.value_bytes + largest.proof_bytes + 2 * key.len() + 4 * 1024;
     assert!(size <= CATALOG_MESSAGE_LIMIT, "{size} bytes");
+    assert!(CATALOG_MESSAGE_LIMIT - size < 16 * 1024, "{size} bytes");
     const { assert!(CONTENT_MESSAGE_LIMIT <= CATALOG_MESSAGE_LIMIT) };
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProofVectors {
+    #[allow(dead_code)]
+    description: String,
+    store: String,
+    largest: Largest,
+    cases: Vec<ProofCase>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Largest {
+    value_bytes: usize,
+    proof_bytes: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProofCase {
+    name: String,
+    kind: String,
+    r#type: String,
+    version: Option<u64>,
+    key: String,
+    root: String,
+    ops: Vec<VectorOp>,
+    value: Option<String>,
+    error: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VectorOp {
+    #[serde(rename = "type")]
+    kind: String,
+    key: String,
+    data: String,
+}
+
+fn proof_vectors() -> ProofVectors {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../testdata/catalog/proofs.json"
+    );
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+/// Najnowsza wersja typu i wpis z dowodem na wektorach `testdata/catalog/proofs.json`
+/// (kolekcje keepera katalogu, `go test ./aura/catalog/v1 -run TestProofVectors -args
+/// -update-proofs`): klucze są te same co w Go, brak typu dowiedziony to `None`, a podmieniona
+/// wersja, dowód starszego wpisu, wpis innego typu pod kluczem i bajty, które nie są wpisem,
+/// odpadają.
+#[test]
+fn the_latest_entry_of_a_type_comes_from_its_proofs_in_the_vectors() {
+    use catalog::CatalogError;
+    use mirrorboards_chain_sdk::proof::{Op, Proven};
+
+    let vectors = proof_vectors();
+    assert_eq!(vectors.store, catalog::STORE_KEY);
+    assert!(vectors.cases.len() >= 10);
+    for case in vectors.cases {
+        let name = &case.name;
+        let unhex = |text: &str| hex::decode(text).unwrap();
+        let proven = Proven {
+            value: case.value.as_deref().map(unhex).unwrap_or_default(),
+            ops: case
+                .ops
+                .iter()
+                .map(|op| Op {
+                    kind: op.kind.clone(),
+                    key: unhex(&op.key),
+                    data: unhex(&op.data),
+                })
+                .collect(),
+        };
+        let root = unhex(&case.root);
+        let (key, result) = match case.kind.as_str() {
+            "latest" => (
+                catalog::latest_key(&case.r#type),
+                catalog::proven_latest(&root, &case.r#type, &proven)
+                    .map(|version| version.map(|version| version.to_be_bytes().to_vec())),
+            ),
+            "entry" => {
+                let version = case.version.unwrap();
+                (
+                    catalog::entry_key(&case.r#type, version),
+                    catalog::proven_entry(&root, &case.r#type, version, &proven)
+                        .map(|entry| entry.map(|entry| entry.encode_to_vec())),
+                )
+            }
+            other => panic!("{name}: the kind {other}"),
+        };
+        assert_eq!(key, unhex(&case.key), "{name}");
+        match case.error.as_deref() {
+            None => assert_eq!(result, Ok(case.value.as_deref().map(unhex)), "{name}"),
+            Some(error) => {
+                let matches = match error {
+                    "proof" => matches!(result, Err(CatalogError::Proof(_))),
+                    "undecodable" => result == Err(CatalogError::Undecodable),
+                    "entry" => result == Err(CatalogError::Entry),
+                    other => panic!("{name}: the error {other}"),
+                };
+                assert!(matches, "{name}: {result:?}");
+            }
+        }
+    }
 }

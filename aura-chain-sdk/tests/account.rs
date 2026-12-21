@@ -23,3 +23,130 @@ fn an_aura_address_has_the_prefix_of_aura() {
     assert!(!account::is_address(&ADDRESS.to_uppercase()));
     assert!(!account::is_address("akash1bad"));
 }
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Vectors {
+    #[allow(dead_code)]
+    description: String,
+    store: String,
+    prefix: String,
+    cases: Vec<Case>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Case {
+    name: String,
+    address: String,
+    key: String,
+    root: String,
+    ops: Vec<VectorOp>,
+    value: Option<String>,
+    account: Option<Numbers>,
+    error: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VectorOp {
+    #[serde(rename = "type")]
+    kind: String,
+    key: String,
+    data: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Numbers {
+    number: u64,
+    sequence: u64,
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    hex::decode(text).unwrap()
+}
+
+/// Numer i sekwencja konta z dowodem na wektorach `testdata/light/account.json` (konta
+/// zapisane kolekcją keepera auth, `go test ./aura/light -run TestAccountVectors -update`):
+/// konto osoby przechodzi, brak dowiedziony to `None`, a podmieniona sekwencja, dowód innego
+/// konta, konto modułu, konto pod cudzym kluczem i bajty, które nie są kontem, odpadają.
+#[test]
+fn the_account_comes_from_its_proof_in_the_vectors() {
+    use aura_chain_sdk::account::AccountError;
+    use mirrorboards_chain_sdk::proof::{Op, Proven};
+
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../testdata/light/account.json"
+    );
+    let vectors: Vectors = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(vectors.store, account::STORE_KEY);
+    assert_eq!(unhex(&vectors.prefix), [account::ACCOUNTS_PREFIX]);
+    assert!(vectors.cases.len() >= 10);
+    for case in vectors.cases {
+        let name = &case.name;
+        assert_eq!(
+            account::key(&case.address).unwrap().to_vec(),
+            unhex(&case.key),
+            "{name}"
+        );
+        let proven = Proven {
+            value: case.value.as_deref().map(unhex).unwrap_or_default(),
+            ops: case
+                .ops
+                .iter()
+                .map(|op| Op {
+                    kind: op.kind.clone(),
+                    key: unhex(&op.key),
+                    data: unhex(&op.data),
+                })
+                .collect(),
+        };
+        let result = account::proven(&unhex(&case.root), &case.address, &proven);
+        match (case.error.as_deref(), case.account) {
+            (None, Some(numbers)) => assert_eq!(
+                result,
+                Ok(Some(account::Account {
+                    number: numbers.number,
+                    sequence: numbers.sequence,
+                })),
+                "{name}"
+            ),
+            (None, None) => assert_eq!(result, Ok(None), "{name}"),
+            (Some(error), None) => {
+                let matches = match error {
+                    "proof" => matches!(result, Err(AccountError::Proof(_))),
+                    "undecodable" => result == Err(AccountError::Undecodable),
+                    "kind" => result == Err(AccountError::Kind),
+                    "address" => result == Err(AccountError::Address),
+                    other => panic!("{name}: the error {other}"),
+                };
+                assert!(matches, "{name}: {result:?}");
+            }
+            (Some(_), Some(_)) => panic!("{name}: an error with an account"),
+        }
+    }
+}
+
+#[test]
+fn the_key_of_an_account_is_only_of_an_aura_address() {
+    use aura_chain_sdk::account::AccountError;
+
+    let key = account::key(ADDRESS).unwrap();
+    assert_eq!(key[0], account::ACCOUNTS_PREFIX);
+    let public = hex::decode(KEY).unwrap();
+    let mirrorboards = mirrorboards_chain_sdk::address::of_key(&public).unwrap();
+    for text in [
+        mirrorboards.as_str(),
+        &ADDRESS.to_uppercase(),
+        "akash1bad",
+        "",
+    ] {
+        assert_eq!(
+            account::key(text),
+            Err(AccountError::NotAnAddress),
+            "{text}"
+        );
+    }
+}

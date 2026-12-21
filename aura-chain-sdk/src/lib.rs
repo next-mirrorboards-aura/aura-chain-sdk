@@ -1,6 +1,6 @@
 //! Reguły aura chaina dla Rust (FW-71): typy katalogu `aura.catalog.v1` i kopii nagłówków
 //! Mirrorboards `aura.mirrorlink.v1` z klientami connectrpc, limity katalogu i klient węzła
-//! (`chain::Chain` z cechą `rpc`: także konta i transakcje), adres konta aury ([`account`]),
+//! (`chain::Chain` z cechą `rpc`: także transakcje), adres i konto aury z dowodem ([`account`]),
 //! bieżący korzeń mirrorlink z dowodem ([`mirrorlink`]), lekki klient ([`light`]) z dostawcą
 //! bloków z CometBFT RPC ([`comet`]), wynik transakcji z dowodem ([`outcome`]), klasy najmów
 //! ([`class`]), opłatę transakcji z ceny gazu ([`fee`]) i jedyny kształt grantu opłat, który

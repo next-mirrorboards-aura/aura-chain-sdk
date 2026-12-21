@@ -104,8 +104,17 @@ dekodowanie. Limit gazu transakcji przypięcia w narzędziu to `PinMaxGas` z zap
 `PinGasAdjustment` (`gas.go`); sprawdza go test gazu w aura-node.
 
 Klient węzła w Rust: `chain::Chain` nad dowolnym transportem connectrpc, w kształcie `Chain`
-z `mirrorboards-chain-sdk`. `latest(type)` zwraca najnowszy wpis typu albo `None`, gdy typu nie
-ma (`NotFound` węzła). `mirrorboards_root()` czyta kopię nagłówków Mirrorboards: korzeń
+z `mirrorboards-chain-sdk`. Katalogu i konta nie czyta bez dowodu (FW-296): `proven(store, key,
+height)` daje wpis magazynu z dowodem ICS-23, a sprawdza go AppHash nagłówka `height + 1`, któremu
+ufa lekki klient. `catalog::latest_key(type)` i `catalog::proven_latest` dają najnowszą wersję
+typu (`None` z dowodem braku), `catalog::entry_key(type, version)` i `catalog::proven_entry` wpis
+tej wersji (typ i wersja wpisu muszą być tymi z klucza), a `account::key(address)`
+i `account::proven` numer i sekwencję konta (`BaseAccount` pod kluczem swojego adresu; konto
+modułu, inny adres albo bajty, które się nie dekodują, to błąd; `None` z dowodem braku). Wektory
+z przypadkami odrzuconymi są w `testdata/catalog/proofs.json` (`go test ./aura/catalog/v1 -run
+TestProofVectors -args -update-proofs`) i `testdata/light/account.json` (`go test ./aura/light
+-run TestAccountVectors -update`); `CATALOG_MESSAGE_LIMIT` mieści dowód największego wpisu
+z wektorów. `mirrorboards_root()` czyta kopię nagłówków Mirrorboards: korzeń
 najnowszego nagłówka przypiętego klienta razem z przypięciem (klient, chain-id, limit wieku)
 z jednej odpowiedzi, czyli z tego samego stanu aury; `mirrorboards_root_at(height)` czyta to samo
 w stanie aury na wysokości `height` (nagłówek gRPC `x-cosmos-block-height`, `HEIGHT_HEADER`)
@@ -127,12 +136,13 @@ korzeń był widoczny w stanie symulacji: zaraz po zapisie bloku H zapytania wid
 symulacja i CheckTx jeszcze H − 1, więc korzeń najnowszy w H byłby dla nich „ponad najnowszym”;
 korzeń z H − 1 jest w nich najnowszy albo starszy, w oknie 30 s (FW-282). Odmowa dowodu
 w symulacji to wtedy prawdziwy błąd, nie wyścig. Dalej `catalog::pin_message` buduje z treści, podpisu
-i dowodu `MsgPinPolicyRequest`. Konto aury, symulacja, wysłanie i blok
+i dowodu `MsgPinPolicyRequest`. Symulacja, wysłanie i blok
 idą przez `Transactions` z `mirrorboards-chain-sdk`; adres konta aury to `account::of_key`
 (przedrostek `akash`). Limit gazu przypięcia w narzędziu (`catalog::pin_gas_limit`) i kody
 odmów, po których narzędzie dowodzi jeszcze raz albo mówi, co jest przypięte, są w wektorach
 `testdata/catalog/pin.json`. Testy: `tests/chain.rs` z atrapami usług zapytań i węzła na serwerze Korei
-i `tests/localnet.rs` na świeżym localnecie (echo w katalogu z bajtami wpisu z kitu):
+i `tests/localnet.rs` na świeżym localnecie (echo w katalogu z bajtami wpisu z kitu, z dowodem
+względem nagłówka lekkiego klienta):
 
 ```
 axmx localnet up
