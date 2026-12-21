@@ -147,7 +147,8 @@
         }
       ],
       "value": "0a202f636f736d6f732e617574682e763162657461312e426173654163636f756e74127a0a2c616b61736831733378327968633471663539676635336877736e686b6837677161336572797875747036363512460a1f2f636f736d6f732e63727970746f2e736563703235366b312e5075624b657912230a2103c6713b2ac2495d1a879dc136abc06129a7bf355da486cd25f757e0a5f6f40f741807200b",
-      "error": "proof"
+      "error": "proof",
+      "reason": "value_not_proven"
     },
     {
       "name": "the proof of another account",
@@ -167,7 +168,8 @@
         }
       ],
       "value": "0a202f636f736d6f732e617574682e763162657461312e426173654163636f756e7412300a2c616b6173683173397a7a65336d6e397a6b636a71643278683677756a716a396b61306d7a33366464346e6c6e1808",
-      "error": "proof"
+      "error": "proof",
+      "reason": "key_operation"
     },
     {
       "name": "the proof of another account with its op key rewritten",
@@ -187,7 +189,8 @@
         }
       ],
       "value": "0a202f636f736d6f732e617574682e763162657461312e426173654163636f756e7412300a2c616b6173683173397a7a65336d6e397a6b636a71643278683677756a716a396b61306d7a33366464346e6c6e1808",
-      "error": "proof"
+      "error": "proof",
+      "reason": "value_not_proven"
     },
     {
       "name": "no account in the store",
@@ -226,7 +229,8 @@
         }
       ],
       "value": null,
-      "error": "proof"
+      "error": "proof",
+      "reason": "not_non_existence"
     },
     {
       "name": "the absence of another key is not the absence of a present account",
@@ -246,7 +250,8 @@
         }
       ],
       "value": null,
-      "error": "proof"
+      "error": "proof",
+      "reason": "absence_not_proven"
     },
     {
       "name": "a proof checked with the root of another height",
@@ -266,7 +271,8 @@
         }
       ],
       "value": "0a202f636f736d6f732e617574682e763162657461312e426173654163636f756e74127a0a2c616b61736831733378327968633471663539676635336877736e686b6837677161336572797875747036363512460a1f2f636f736d6f732e63727970746f2e736563703235366b312e5075624b657912230a2103c6713b2ac2495d1a879dc136abc06129a7bf355da486cd25f757e0a5f6f40f741807200c",
-      "error": "proof"
+      "error": "proof",
+      "reason": "store_not_in_root"
     }
   ]
 }

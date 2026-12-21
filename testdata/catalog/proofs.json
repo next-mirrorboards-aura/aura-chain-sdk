@@ -217,7 +217,8 @@
         }
       ],
       "value": "0000000000000001",
-      "error": "proof"
+      "error": "proof",
+      "reason": "value_not_proven"
     },
     {
       "name": "the proof of the entry of an older version",
@@ -239,7 +240,8 @@
         }
       ],
       "value": "0a1478626f617264732e6563686f2e76312e4563686f10011a0f616b617368317075626c6973686572220f6563686f2c2076657273696f6e2031",
-      "error": "proof"
+      "error": "proof",
+      "reason": "key_operation"
     },
     {
       "name": "the proof of an older entry with its op key rewritten",
@@ -261,7 +263,8 @@
         }
       ],
       "value": "0a1478626f617264732e6563686f2e76312e4563686f10011a0f616b617368317075626c6973686572220f6563686f2c2076657273696f6e2031",
-      "error": "proof"
+      "error": "proof",
+      "reason": "value_not_proven"
     },
     {
       "name": "no latest version of a type that is not in the catalog",
@@ -302,7 +305,8 @@
         }
       ],
       "value": null,
-      "error": "proof"
+      "error": "proof",
+      "reason": "not_non_existence"
     },
     {
       "name": "no entry of a version that is not in the catalog",
@@ -345,7 +349,8 @@
         }
       ],
       "value": null,
-      "error": "proof"
+      "error": "proof",
+      "reason": "not_non_existence"
     },
     {
       "name": "the absence of another type is not the absence of a present type",
@@ -366,7 +371,8 @@
         }
       ],
       "value": null,
-      "error": "proof"
+      "error": "proof",
+      "reason": "absence_not_proven"
     },
     {
       "name": "a proof checked with the root of another height",
@@ -387,7 +393,8 @@
         }
       ],
       "value": "0000000000000002",
-      "error": "proof"
+      "error": "proof",
+      "reason": "store_not_in_root"
     }
   ]
 }

@@ -124,6 +124,8 @@ struct ProofCase {
     ops: Vec<VectorOp>,
     value: Option<String>,
     error: Option<String>,
+    /// Powód odmowy dowodu (`proof::Reason`), tylko przy `error` = `proof`.
+    reason: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -189,11 +191,20 @@ fn the_latest_entry_of_a_type_comes_from_its_proofs_in_the_vectors() {
             other => panic!("{name}: the kind {other}"),
         };
         assert_eq!(key, unhex(&case.key), "{name}");
+        assert_eq!(
+            case.reason.is_some(),
+            case.error.as_deref() == Some("proof"),
+            "{name}: a reason goes only with a refused proof"
+        );
         match case.error.as_deref() {
             None => assert_eq!(result, Ok(case.value.as_deref().map(unhex)), "{name}"),
             Some(error) => {
                 let matches = match error {
-                    "proof" => matches!(result, Err(CatalogError::Proof(_))),
+                    "proof" => matches!(
+                        &result,
+                        Err(CatalogError::Proof(invalid))
+                            if Some(invalid.reason.as_str()) == case.reason.as_deref()
+                    ),
                     "undecodable" => result == Err(CatalogError::Undecodable),
                     "entry" => result == Err(CatalogError::Entry),
                     other => panic!("{name}: the error {other}"),

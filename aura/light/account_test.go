@@ -36,7 +36,7 @@ type Accounts struct {
 // AccountCase to dowód konta Address (klucz Key magazynu Store) z zapytania na wysokości
 // zatwierdzenia o korzeniu Root: obecność Value albo, przy Value null, brak. Account to numer
 // i sekwencja konta, gdy przypadek przechodzi i konto jest; Error to nazwa odmowy: proof,
-// undecodable, kind albo address.
+// undecodable, kind albo address; Reason to przy proof powód z proof.Reason.
 type AccountCase struct {
 	Name    string    `json:"name"`
 	Address string    `json:"address"`
@@ -46,6 +46,7 @@ type AccountCase struct {
 	Value   *string   `json:"value"`
 	Account *Account  `json:"account,omitempty"`
 	Error   string    `json:"error,omitempty"`
+	Reason  string    `json:"reason,omitempty"`
 }
 
 // Account to numer i sekwencja konta.
@@ -269,6 +270,31 @@ func accountVectors(t *testing.T) Accounts {
 	later.Ops = s.prove(s.key(signer), height)
 	later.Root = next
 	cases = append(cases, later)
+
+	// Powód odmowy każdego dowodu, który musi odpaść: nazwa proof.Reason, ta sama w Go i w Rust.
+	// Każdy przypadek z odmową proof ma powód i każdy powód ma przypadek.
+	reasons := map[string]string{
+		"a sequence the proof does not prove":                                "value_not_proven",
+		"the proof of another account":                                       "key_operation",
+		"the proof of another account with its op key rewritten":             "value_not_proven",
+		"a present account is not absent":                                    "not_non_existence",
+		"the absence of another key is not the absence of a present account": "absence_not_proven",
+		"a proof checked with the root of another height":                    "store_not_in_root",
+	}
+	for i := range cases {
+		if cases[i].Error != "proof" {
+			continue
+		}
+		reason, ok := reasons[cases[i].Name]
+		if !ok {
+			t.Fatalf("no reason for %q", cases[i].Name)
+		}
+		cases[i].Reason = reason
+		delete(reasons, cases[i].Name)
+	}
+	if len(reasons) != 0 {
+		t.Fatalf("reasons without a case: %v", reasons)
+	}
 
 	return Accounts{
 		Description: "Proofs of the accounts of the auth module of aura (the number and the sequence of the account " +

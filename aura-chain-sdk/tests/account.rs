@@ -45,6 +45,8 @@ struct Case {
     value: Option<String>,
     account: Option<Numbers>,
     error: Option<String>,
+    /// Powód odmowy dowodu (`proof::Reason`), tylko przy `error` = `proof`.
+    reason: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -104,6 +106,11 @@ fn the_account_comes_from_its_proof_in_the_vectors() {
                 .collect(),
         };
         let result = account::proven(&unhex(&case.root), &case.address, &proven);
+        assert_eq!(
+            case.reason.is_some(),
+            case.error.as_deref() == Some("proof"),
+            "{name}: a reason goes only with a refused proof"
+        );
         match (case.error.as_deref(), case.account) {
             (None, Some(numbers)) => assert_eq!(
                 result,
@@ -116,7 +123,11 @@ fn the_account_comes_from_its_proof_in_the_vectors() {
             (None, None) => assert_eq!(result, Ok(None), "{name}"),
             (Some(error), None) => {
                 let matches = match error {
-                    "proof" => matches!(result, Err(AccountError::Proof(_))),
+                    "proof" => matches!(
+                        &result,
+                        Err(AccountError::Proof(invalid))
+                            if Some(invalid.reason.as_str()) == case.reason.as_deref()
+                    ),
                     "undecodable" => result == Err(AccountError::Undecodable),
                     "kind" => result == Err(AccountError::Kind),
                     "address" => result == Err(AccountError::Address),

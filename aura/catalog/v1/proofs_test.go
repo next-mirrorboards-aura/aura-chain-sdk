@@ -50,7 +50,7 @@ type Largest struct {
 // ProofCase to dowód wpisu Key magazynu katalogu (Kind: latest albo entry typu Type w wersji
 // Version) sprawdzany korzeniem Root zatwierdzenia: obecność Value albo, przy Value null, brak.
 // Error to nazwa odmowy: proof, undecodable albo entry (wpis innego typu albo innej wersji niż
-// jego klucz).
+// jego klucz); Reason to przy proof powód z proof.Reason.
 type ProofCase struct {
 	Name    string    `json:"name"`
 	Kind    string    `json:"kind"`
@@ -61,6 +61,7 @@ type ProofCase struct {
 	Ops     []ProofOp `json:"ops"`
 	Value   *string   `json:"value"`
 	Error   string    `json:"error,omitempty"`
+	Reason  string    `json:"reason,omitempty"`
 }
 
 // ProofOp to operacja dowodu z kluczem i danymi w hex.
@@ -297,6 +298,32 @@ func buildCatalogProofs(t *testing.T) ProofVectors {
 	proofBytes := 0
 	for _, op := range largestOps {
 		proofBytes += len(op.Type) + len(op.Key)/2 + len(op.Data)/2
+	}
+
+	// Powód odmowy każdego dowodu, który musi odpaść: nazwa proof.Reason, ta sama w Go i w Rust.
+	// Każdy przypadek z odmową proof ma powód i każdy powód ma przypadek.
+	reasons := map[string]string{
+		"a version the proof does not prove":                               "value_not_proven",
+		"the proof of the entry of an older version":                       "key_operation",
+		"the proof of an older entry with its op key rewritten":            "value_not_proven",
+		"a present type is not absent":                                     "not_non_existence",
+		"a present entry is not absent":                                    "not_non_existence",
+		"the absence of another type is not the absence of a present type": "absence_not_proven",
+		"a proof checked with the root of another height":                  "store_not_in_root",
+	}
+	for i := range cases {
+		if cases[i].Error != "proof" {
+			continue
+		}
+		reason, ok := reasons[cases[i].Name]
+		if !ok {
+			t.Fatalf("no reason for %q", cases[i].Name)
+		}
+		cases[i].Reason = reason
+		delete(reasons, cases[i].Name)
+	}
+	if len(reasons) != 0 {
+		t.Fatalf("reasons without a case: %v", reasons)
 	}
 
 	return ProofVectors{
