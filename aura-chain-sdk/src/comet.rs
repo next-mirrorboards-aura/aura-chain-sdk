@@ -62,7 +62,9 @@ pub const BLOCK_LIMIT: usize = 4 * BLOCK_MAX_BYTES as usize + COMMIT_LIMIT;
 /// każdy stały limit; wtedy wynik jest [`CometError::TooLarge`], czyli nieznany, nigdy porażka.
 pub const RESULTS_LIMIT: usize = 32 * 1024 * 1024;
 
-/// Najwięcej bajtów wszystkich odpowiedzi jednego [`Source::update`]: bisekcja [`light::MAX_BLOCKS`]
+/// Najwięcej bajtów wszystkich odpowiedzi jednego [`Source::update`] u wołającego, który nie
+/// potrzebuje mniejszego budżetu (`x`), i jednego [`Source::enter`] albo [`Source::prove`]:
+/// bisekcja [`light::MAX_BLOCKS`]
 /// bloków ze zbiorami rzędu tysiąca walidatorów. Więcej to węzeł, który karmi klienta zmyślonymi
 /// dużymi zbiorami (M2 planu kroku 3). Przy zbiorach blisko [`MAX_VALIDATORS`] (około 7 MB na
 /// blok ze zmianą zbioru) budżet mieści około 9 bloków; postęp zostaje w [`Stopped`], więc
@@ -154,9 +156,15 @@ pub enum CometError {
         /// Opis.
         reason: String,
     },
-    /// Odświeżenie pobrałoby więcej niż [`UPDATE_BUDGET`] bajtów.
-    #[error("the update would fetch more than {UPDATE_BUDGET} bytes")]
-    Budget,
+    /// Odświeżenie pobrałoby więcej bajtów niż jego budżet.
+    #[error("the update would fetch more than {limit} bytes")]
+    Budget {
+        /// Budżet w bajtach.
+        limit: usize,
+    },
+    /// Termin odświeżenia minął przed następnym żądaniem do węzła.
+    #[error("the update ran out of its time")]
+    Deadline,
     /// Nagłówek h+1 dowodu wyniku jest wyżej niż zaufany: najpierw odświeżenie.
     #[error("the header of height {height} is above the trusted height {trusted}")]
     NotTrusted {
@@ -174,6 +182,10 @@ pub struct Stopped {
     pub error: CometError,
     /// Postęp.
     pub trusted: Trusted,
+    /// Front bisekcji: wysokość bloku, po który odświeżenie szło, gdy minął termin albo skończył
+    /// się budżet ([`CometError::Deadline`], [`CometError::Budget`]). Następne odświeżenie
+    /// z tym celem nie zaczyna od pierwotnego celu, który już się nie zmieścił.
+    pub frontier: Option<u64>,
 }
 
 /// Dostawca bloków z węzła CometBFT RPC.
@@ -190,7 +202,9 @@ impl<F: Fetch> Source<F> {
 
     /// Wysokość najnowszego nagłówka węzła: tylko cel odświeżenia, nic więcej.
     pub async fn latest(&self) -> Result<u64, CometError> {
-        let header = self.header("/header".to_owned(), &mut 0).await?;
+        let header = self
+            .header("/header".to_owned(), &mut Meter::new(UPDATE_BUDGET))
+            .await?;
         Ok(header.height.value())
     }
 
@@ -201,37 +215,62 @@ impl<F: Fetch> Source<F> {
         period: TrustPeriod,
         now: Time,
     ) -> Result<Trusted, CometError> {
-        let block = self.light_block(checkpoint.height, &mut 0).await?;
+        let block = self
+            .light_block(checkpoint.height, &mut Meter::new(UPDATE_BUDGET))
+            .await?;
         Ok(light::enter(checkpoint, block, period, now)?)
     }
 
-    /// Odświeża zaufanie do wysokości `target` ([`Update`]); `now` podaje chwilę przy każdym bloku,
-    /// bo pobieranie trwa. Po błędzie zwraca postęp.
+    /// Odświeża zaufanie do wysokości `target` ([`Update`]) najwyżej `budget` bajtami odpowiedzi;
+    /// `now` podaje chwilę przy każdym bloku, bo pobieranie trwa, a `expired` mówi przed każdym
+    /// żądaniem do węzła po pierwszym bloku, także między stronami zbioru walidatorów jednego bloku,
+    /// czy minął termin wołającego (bez zegara w rdzeniu, więc także w wasm32). Pierwszy blok idzie
+    /// bez terminu, więc każda aktualizacja posuwa się choćby o blok. Po błędzie,
+    /// także po terminie, zwraca postęp: każdy przyjęty blok zostaje. Bloki bisekcji, którym
+    /// jeszcze nie ufamy, przepadają, więc termin musi mieścić log₂ odstępu pobrań, zanim zaufanie
+    /// pójdzie dalej (przy zbiorze, który ma 1/3 mocy zaufanego, wystarcza jedno), albo wołający
+    /// celuje następnym razem we front bisekcji ([`Stopped::frontier`]).
     pub async fn update(
         &self,
         trusted: Trusted,
         target: u64,
         period: TrustPeriod,
+        budget: usize,
         now: impl Fn() -> Time,
+        expired: impl Fn() -> bool,
     ) -> Result<Trusted, Box<Stopped>> {
         let stopped = |error: CometError, trusted: &Trusted| {
             Box::new(Stopped {
                 error,
                 trusted: trusted.clone(),
+                frontier: None,
             })
         };
         let start = trusted.clone();
         let (mut update, mut step) = Update::new(trusted, target, period, now())
             .map_err(|error| stopped(error.into(), &start))?;
-        let mut spent = 0;
+        // Pierwszy blok idzie zawsze w całości, bez terminu: każda aktualizacja posuwa bisekcję
+        // (front) choćby o jeden blok, a termin przekracza najwyżej o jeden blok.
+        let first = std::cell::Cell::new(true);
+        let after_first = || !first.get() && expired();
+        let mut meter = Meter::within(budget, &after_first);
         loop {
             match step {
                 Step::Done(trusted) => return Ok(*trusted),
                 Step::Fetch(height) => {
                     let block = self
-                        .light_block(height, &mut spent)
+                        .light_block(height, &mut meter)
                         .await
-                        .map_err(|error| stopped(error, update.trusted()))?;
+                        .map_err(|error| {
+                            let frontier =
+                                matches!(error, CometError::Deadline | CometError::Budget { .. })
+                                    .then_some(height);
+                            Box::new(Stopped {
+                                frontier,
+                                ..*stopped(error, update.trusted())
+                            })
+                        })?;
+                    first.set(false);
                     step = update
                         .feed(block, now())
                         .map_err(|error| stopped(error.into(), update.trusted()))?;
@@ -274,15 +313,20 @@ impl<F: Fetch> Source<F> {
             let mut headers = Vec::with_capacity(MAX_BACK);
             for below in (next..top).rev() {
                 headers.push(
-                    self.header(format!("/header?height={below}"), &mut 0)
-                        .await?,
+                    self.header(
+                        format!("/header?height={below}"),
+                        &mut Meter::new(UPDATE_BUDGET),
+                    )
+                    .await?,
                 );
             }
             trusted.back(&headers)?
         };
 
         let path = format!("/block?height={height}");
-        let answer = self.get(&path, BLOCK_LIMIT, &mut 0).await?;
+        let answer = self
+            .get(&path, BLOCK_LIMIT, &mut Meter::new(UPDATE_BUDGET))
+            .await?;
         let (header, tx_hashes) = parse(&path, &answer, PhantomData::<BlockResult>)?
             .and_then(|result| result.block)
             .map(|block| (block.header, block.tx_hashes))
@@ -294,7 +338,9 @@ impl<F: Fetch> Source<F> {
         }
 
         let path = format!("/block_results?height={height}");
-        let answer = self.get(&path, RESULTS_LIMIT, &mut 0).await?;
+        let answer = self
+            .get(&path, RESULTS_LIMIT, &mut Meter::new(UPDATE_BUDGET))
+            .await?;
         let results = parse(
             &path,
             &answer,
@@ -317,8 +363,8 @@ impl<F: Fetch> Source<F> {
     }
 
     /// Nagłówek z `/header` (od węzła, bez sprawdzenia).
-    async fn header(&self, path: String, spent: &mut usize) -> Result<Header, CometError> {
-        let answer = self.get(&path, HEADER_LIMIT, spent).await?;
+    async fn header(&self, path: String, meter: &mut Meter<'_>) -> Result<Header, CometError> {
+        let answer = self.get(&path, HEADER_LIMIT, meter).await?;
         parse(&path, &answer, PhantomData::<HeaderResult>)?
             .and_then(|result| result.header)
             .ok_or_else(|| unavailable(&path, "no header"))
@@ -327,9 +373,13 @@ impl<F: Fetch> Source<F> {
     /// Lekki blok wysokości `height`: podpisany nagłówek i oba zbiory walidatorów, zbudowane przez
     /// rdzeń ([`light::validators`]). Zbiór następny jest pobierany tylko wtedy, gdy nagłówek
     /// zapowiada inny niż swój.
-    async fn light_block(&self, height: u64, spent: &mut usize) -> Result<LightBlock, CometError> {
+    async fn light_block(
+        &self,
+        height: u64,
+        meter: &mut Meter<'_>,
+    ) -> Result<LightBlock, CometError> {
         let path = format!("/commit?height={height}");
-        let answer = self.get(&path, COMMIT_LIMIT, spent).await?;
+        let answer = self.get(&path, COMMIT_LIMIT, meter).await?;
         let signed_header = parse(&path, &answer, PhantomData::<CommitResult>)?
             .map(|result| result.signed_header)
             .ok_or_else(|| unavailable(&path, "no commit"))?;
@@ -339,12 +389,12 @@ impl<F: Fetch> Source<F> {
                 format!("the height {}", signed_header.header.height),
             ));
         }
-        let validators = self.validators(height, spent).await?;
+        let validators = self.validators(height, meter).await?;
         let header = &signed_header.header;
         let next_validators = if header.next_validators_hash == header.validators_hash {
             validators.clone()
         } else {
-            self.validators(height + 1, spent).await?
+            self.validators(height + 1, meter).await?
         };
         Ok(LightBlock::new(
             signed_header,
@@ -355,12 +405,12 @@ impl<F: Fetch> Source<F> {
     }
 
     /// Zbiór walidatorów wysokości `height` ze wszystkich stron `/validators`.
-    async fn validators(&self, height: u64, spent: &mut usize) -> Result<Set, CometError> {
+    async fn validators(&self, height: u64, meter: &mut Meter<'_>) -> Result<Set, CometError> {
         let mut all: Vec<Info> = Vec::new();
         let mut total = None;
         for page in 1..=MAX_PAGES {
             let path = format!("/validators?height={height}&page={page}&per_page={PER_PAGE}");
-            let answer = self.get(&path, VALIDATORS_LIMIT, spent).await?;
+            let answer = self.get(&path, VALIDATORS_LIMIT, meter).await?;
             let result = parse(&path, &answer, PhantomData::<ValidatorsResult>)?
                 .ok_or_else(|| unavailable(&path, "no validators"))?;
             let count = result.validators.len();
@@ -398,8 +448,17 @@ impl<F: Fetch> Source<F> {
         ))
     }
 
-    /// Odpowiedź na `path` najwyżej `limit` bajtów, licząca bajty do budżetu odświeżenia.
-    async fn get(&self, path: &str, limit: usize, spent: &mut usize) -> Result<Answer, CometError> {
+    /// Odpowiedź na `path` najwyżej `limit` bajtów, licząca bajty do budżetu odświeżenia, o ile
+    /// termin odświeżenia jeszcze nie minął.
+    async fn get(
+        &self,
+        path: &str,
+        limit: usize,
+        meter: &mut Meter<'_>,
+    ) -> Result<Answer, CometError> {
+        if (meter.expired)() {
+            return Err(CometError::Deadline);
+        }
         let answer = self
             .fetch
             .get(path, limit)
@@ -420,11 +479,41 @@ impl<F: Fetch> Source<F> {
                 limit,
             });
         }
-        *spent += answer.body.len();
-        if *spent > UPDATE_BUDGET {
-            return Err(CometError::Budget);
+        meter.spent += answer.body.len();
+        if meter.spent > meter.budget {
+            return Err(CometError::Budget {
+                limit: meter.budget,
+            });
         }
         Ok(answer)
+    }
+}
+
+/// Bajty odpowiedzi jednego wywołania [`Source`] wobec jego budżetu.
+struct Meter<'a> {
+    spent: usize,
+    budget: usize,
+    /// Czy minął termin wołającego: sprawdzane przed każdym żądaniem.
+    expired: &'a dyn Fn() -> bool,
+}
+
+impl Meter<'static> {
+    fn new(budget: usize) -> Self {
+        Self {
+            spent: 0,
+            budget,
+            expired: &|| false,
+        }
+    }
+}
+
+impl<'a> Meter<'a> {
+    fn within(budget: usize, expired: &'a dyn Fn() -> bool) -> Self {
+        Self {
+            spent: 0,
+            budget,
+            expired,
+        }
     }
 }
 

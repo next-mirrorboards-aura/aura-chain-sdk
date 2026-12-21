@@ -28,6 +28,9 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
+use buffa::Message as _;
+use mirrorboards_chain_sdk::proof::{self, InvalidProof, Proven};
+use mirrorboards_chain_sdk::proto::cosmos::staking::v1beta1::Params;
 use tendermint::account;
 use tendermint::block::{CommitSig, Header};
 use tendermint::validator::{Info, Set};
@@ -80,10 +83,80 @@ impl TrustPeriod {
         Self(TRUST_PERIOD_CAP.min(unbonding / 3 * 2))
     }
 
+    /// Okres zaufania z parametrów modułu staking aury: wpis `proven` (zapytanie o
+    /// [`STAKING_PARAMS_KEY`] magazynu [`STAKING_STORE`] na wysokości h−1), sprawdzony AppHashem
+    /// `app_hash` zaufanego nagłówka h. Tylko dowód obecności: brak parametrów to odmowa, nigdy
+    /// okres domyślny. Liczy skróty dowodu: wołający spoza wątków asynchronicznych.
+    pub fn proven(app_hash: &[u8], proven: &Proven) -> Result<Self, UnbondingError> {
+        if proven.value.is_empty() {
+            proof::verify_non_membership(
+                app_hash,
+                STAKING_STORE,
+                &proven.ops,
+                &STAKING_PARAMS_KEY,
+            )?;
+            return Err(UnbondingError::Absent);
+        }
+        proof::verify_membership(
+            app_hash,
+            STAKING_STORE,
+            &proven.ops,
+            &STAKING_PARAMS_KEY,
+            &proven.value,
+        )?;
+        let params =
+            Params::decode_from_slice(&proven.value).map_err(|_| UnbondingError::Undecodable)?;
+        let unbonding = params
+            .unbonding_time
+            .as_option()
+            .ok_or(UnbondingError::Invalid {
+                reason: "no unbonding time".to_owned(),
+            })?;
+        let (seconds, nanos) = (unbonding.seconds, unbonding.nanos);
+        let invalid = || UnbondingError::Invalid {
+            reason: format!("the unbonding time of {seconds} s and {nanos} ns"),
+        };
+        let seconds = u64::try_from(seconds)
+            .ok()
+            .filter(|seconds| *seconds > 0)
+            .ok_or_else(invalid)?;
+        let nanos = u32::try_from(nanos)
+            .ok()
+            .filter(|nanos| *nanos < 1_000_000_000)
+            .ok_or_else(invalid)?;
+        Ok(Self::of_unbonding(Duration::new(seconds, nanos)))
+    }
+
     /// Długość okresu.
     pub fn duration(self) -> Duration {
         self.0
     }
+}
+
+/// Magazyn modułu staking w drzewie magazynów aury (`stakingtypes.StoreKey`).
+pub const STAKING_STORE: &str = "staking";
+
+/// Klucz parametrów modułu staking (`stakingtypes.ParamsKey`, `collections.Item`).
+pub const STAKING_PARAMS_KEY: [u8; 1] = [0x51];
+
+/// Okresu zaufania nie da się wyprowadzić z parametrów staking z dowodem.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum UnbondingError {
+    /// Dowód nie dowodzi wpisu (ani jego braku) względem AppHash.
+    #[error(transparent)]
+    Proof(#[from] InvalidProof),
+    /// Dowód dowodzi, że parametrów nie ma.
+    #[error("aura has no staking params")]
+    Absent,
+    /// Udowodnione bajty nie są parametrami staking.
+    #[error("proven staking params that do not decode")]
+    Undecodable,
+    /// Okres odwiązania nie jest dodatnim czasem.
+    #[error("proven staking params with {reason}")]
+    Invalid {
+        /// Co jest nie tak.
+        reason: String,
+    },
 }
 
 /// Punkt kontrolny instalacji: nagłówek aury, któremu ufa się bez sprawdzania podpisami

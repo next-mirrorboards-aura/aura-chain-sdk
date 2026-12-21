@@ -140,7 +140,8 @@ fn the_answers_of_cometbft_give_the_trusted_headers_of_the_vectors() {
     let top = block_on(source.latest()).unwrap();
     assert_eq!(top, 8);
     node.asked.borrow_mut().clear();
-    let done = block_on(source.update(first, top, period(), comet_now)).unwrap();
+    let done =
+        block_on(source.update(first, top, period(), UPDATE_BUDGET, comet_now, || false)).unwrap();
     assert_eq!(done.block(), &chain[8]);
     // Bisekcja przez nagłówek 4, który zapowiada zbiór B: jego zbiór następny to strona
     // wysokości 5.
@@ -711,18 +712,33 @@ fn an_update_stops_at_its_byte_budget_and_keeps_its_progress() {
 
     // Bez dopełnienia odpowiedzi węzła dają ten sam łańcuch co bloki.
     let node = testgen_node(&chain, 0);
-    let done =
-        block_on(Source::new(&node).update(trusted(chain[1].clone()), 5, period(), || after(5, 1)))
-            .unwrap();
+    let done = block_on(Source::new(&node).update(
+        trusted(chain[1].clone()),
+        5,
+        period(),
+        UPDATE_BUDGET,
+        || after(5, 1),
+        || false,
+    ))
+    .unwrap();
     assert_eq!(done, trusted(chain[5].clone()));
 
     let node = testgen_node(&chain, COMMIT_LIMIT - 1024);
-    let stopped =
-        block_on(
-            Source::new(&node).update(trusted(chain[1].clone()), last, period(), || after(last, 1)),
-        )
-        .unwrap_err();
-    assert_eq!(stopped.error, CometError::Budget);
+    let stopped = block_on(Source::new(&node).update(
+        trusted(chain[1].clone()),
+        last,
+        period(),
+        UPDATE_BUDGET,
+        || after(last, 1),
+        || false,
+    ))
+    .unwrap_err();
+    assert_eq!(
+        stopped.error,
+        CometError::Budget {
+            limit: UPDATE_BUDGET
+        }
+    );
     let commits = node
         .asked()
         .iter()
@@ -750,9 +766,14 @@ fn an_update_may_spend_exactly_its_byte_budget() {
         .collect();
     let update = |node: &Node| {
         node.asked.borrow_mut().clear();
-        block_on(
-            Source::new(node).update(trusted(chain[1].clone()), last, period(), || after(last, 1)),
-        )
+        block_on(Source::new(node).update(
+            trusted(chain[1].clone()),
+            last,
+            period(),
+            UPDATE_BUDGET,
+            || after(last, 1),
+            || false,
+        ))
     };
 
     // Odpowiedzi bez dopełnienia, potem dopełnione spacjami do sumy równej budżetowi.
@@ -798,7 +819,12 @@ fn an_update_may_spend_exactly_its_byte_budget() {
         .unwrap()
         .body
         .push(b' ');
-    assert_eq!(update(&node).unwrap_err().error, CometError::Budget);
+    assert_eq!(
+        update(&node).unwrap_err().error,
+        CometError::Budget {
+            limit: UPDATE_BUDGET
+        }
+    );
 }
 
 #[test]
@@ -908,4 +934,184 @@ fn a_block_whose_transactions_take_more_than_a_block_is_refused_while_read() {
         block_on(Source::new(&node).prove(&top, 5, &[0; 32])),
         Err(OutcomeError::DataHash { height: 5 }.into())
     );
+}
+
+#[test]
+fn an_update_past_its_deadline_keeps_every_block_it_took_and_goes_on_from_them() {
+    // Każda wysokość ma nowy zbiór: odświeżenie od 1 do 24 idzie blok po bloku przez bisekcję.
+    let last = 24;
+    let sets: Vec<Vec<Validator>> = (0..=last + 1)
+        .map(|height| validators(&[&format!("v{height}a"), &format!("v{height}b")]))
+        .collect();
+    let chain: Vec<LightBlock> = (0..=last)
+        .map(|height| {
+            let height = height.max(1);
+            block(height, &sets[height as usize], &sets[height as usize + 1])
+        })
+        .collect();
+    let node = testgen_node(&chain, 0);
+    let source = Source::new(&node);
+
+    // Termin mija po sześciu pobranych blokach, po trzy żądania (commit i dwa zbiory; bisekcja
+    // odstępu 23 bez wspólnych walidatorów potrzebuje pięciu bloków do pierwszego przyjętego);
+    // każde następne odświeżenie zaczyna od postępu.
+    let mut trusted = trusted(chain[1].clone());
+    let mut rounds = 0;
+    let done = loop {
+        rounds += 1;
+        let requests = std::cell::Cell::new(0);
+        let expired = || {
+            requests.set(requests.get() + 1);
+            requests.get() > 18
+        };
+        match block_on(source.update(
+            trusted.clone(),
+            last,
+            period(),
+            UPDATE_BUDGET,
+            || after(last, 1),
+            expired,
+        )) {
+            Ok(done) => break done,
+            Err(stopped) => {
+                assert_eq!(stopped.error, CometError::Deadline);
+                assert!(stopped.trusted.height() >= trusted.height());
+                trusted = stopped.trusted;
+            }
+        }
+        assert!(rounds < 20, "no progress");
+    };
+    assert_eq!(done, trusted_fn(&chain, last));
+    assert!(rounds > 1);
+
+    // Termin na dwa bloki: bisekcja od celu nie zdąży do bloku, który przyjmie, ale cel we froncie
+    // poprzedniej próby idzie dalej.
+    let mut trusted = trusted_fn(&chain, 1);
+    let mut frontier = None;
+    let mut rounds = 0;
+    while trusted.height() < last {
+        rounds += 1;
+        let requests = std::cell::Cell::new(0);
+        let target = frontier.unwrap_or(last);
+        match block_on(source.update(
+            trusted.clone(),
+            target,
+            period(),
+            UPDATE_BUDGET,
+            || after(last, 1),
+            || {
+                requests.set(requests.get() + 1);
+                requests.get() > 6
+            },
+        )) {
+            Ok(done) => {
+                trusted = done;
+                frontier = None;
+            }
+            Err(stopped) => {
+                assert_eq!(stopped.error, CometError::Deadline);
+                assert!(stopped.frontier.is_some_and(|height| height <= target));
+                trusted = stopped.trusted;
+                frontier = stopped.frontier;
+            }
+        }
+        assert!(rounds < 200, "no progress");
+    }
+
+    // Termin, który minął od razu: pierwszy blok idzie i tak (cel, któremu zaufany zbiór nie
+    // ufa), a front to następny blok bisekcji; postęp to stan wejściowy.
+    node.asked.borrow_mut().clear();
+    let start = trusted_fn(&chain, 1);
+    let stopped = block_on(source.update(
+        start.clone(),
+        last,
+        period(),
+        UPDATE_BUDGET,
+        || after(last, 1),
+        || true,
+    ))
+    .unwrap_err();
+    let pivot = stopped.frontier.expect("a frontier");
+    assert!((2..last).contains(&pivot), "{pivot}");
+    assert_eq!(
+        (stopped.error, stopped.trusted),
+        (CometError::Deadline, start.clone())
+    );
+    let first = [
+        format!("/commit?height={last}"),
+        format!("/validators?height={last}&page=1&per_page={PER_PAGE}"),
+        format!("/validators?height={}&page=1&per_page={PER_PAGE}", last + 1),
+    ];
+    assert_eq!(node.asked(), first);
+    node.asked.borrow_mut().clear();
+
+    // Termin, który mija w środku drugiego bloku: po commicie i zbiorze, przed zbiorem
+    // następnym.
+    let requests = std::cell::Cell::new(0);
+    let stopped = block_on(source.update(
+        start.clone(),
+        last,
+        period(),
+        UPDATE_BUDGET,
+        || after(last, 1),
+        || {
+            requests.set(requests.get() + 1);
+            requests.get() > 2
+        },
+    ))
+    .unwrap_err();
+    assert_eq!(
+        (stopped.error, stopped.trusted, stopped.frontier),
+        (CometError::Deadline, start.clone(), Some(pivot))
+    );
+    let mut asked = first.to_vec();
+    asked.push(format!("/commit?height={pivot}"));
+    asked.push(format!(
+        "/validators?height={pivot}&page=1&per_page={PER_PAGE}"
+    ));
+    assert_eq!(node.asked(), asked);
+
+    // Mniejszy budżet wołającego.
+    let stopped = block_on(source.update(
+        trusted_fn(&chain, 1),
+        last,
+        period(),
+        1024,
+        || after(last, 1),
+        || false,
+    ))
+    .unwrap_err();
+    assert_eq!(stopped.error, CometError::Budget { limit: 1024 });
+    assert_eq!(stopped.frontier, Some(last));
+
+    // Inny błąd węzła: bez frontu, bo pierwotny cel się mieścił.
+    node.answers.borrow_mut().insert(
+        format!("/commit?height={last}"),
+        Answer {
+            status: 500,
+            body: b"{}".to_vec(),
+        },
+    );
+    let stopped = block_on(source.update(
+        trusted_fn(&chain, 1),
+        last,
+        period(),
+        UPDATE_BUDGET,
+        || after(last, 1),
+        || false,
+    ))
+    .unwrap_err();
+    assert!(
+        !matches!(
+            stopped.error,
+            CometError::Deadline | CometError::Budget { .. }
+        ),
+        "{:?}",
+        stopped.error
+    );
+    assert_eq!(stopped.frontier, None);
+}
+
+fn trusted_fn(chain: &[LightBlock], height: u64) -> light::Trusted {
+    trusted(chain[height as usize].clone())
 }
