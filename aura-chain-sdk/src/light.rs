@@ -316,6 +316,12 @@ pub enum LightError {
     /// Blok nie jest blokiem punktu kontrolnego.
     #[error("the block is not the checkpoint: {0}")]
     NotTheCheckpoint(String),
+    /// Zapisany blok jest innego łańcucha niż instalacja.
+    #[error("the block is of the chain {chain_id}, not of this installation")]
+    OtherChain {
+        /// Chain-id bloku.
+        chain_id: String,
+    },
     /// Zbiór walidatorów jest zły sam w sobie (pusty, za duży, adres nie z klucza albo
     /// powtórzony, moc zerowa albo za duża).
     #[error("the validators of height {height} are invalid: {reason}")]
@@ -415,6 +421,38 @@ pub fn enter(
             header.hash(),
             hex::encode_upper(checkpoint.hash)
         )));
+    }
+    sound(&block)?;
+    parameters(&block)?;
+
+    let verifier = ProdVerifier::default();
+    let untrusted = block.as_untrusted_state();
+    verdict(height, verifier.verify_validator_sets(&untrusted))?;
+    verdict(height, verifier.verify_commit(&untrusted))?;
+
+    let trusted = Trusted { block };
+    trusted.check(period, now)?;
+
+    Ok(trusted)
+}
+
+/// Wraca do zaufania z bloku, któremu wołający już ufał i który przechował uwierzytelniony
+/// (FW-302: plik stanu strażnika z tagiem HMAC): te same sprawdzenia co [`enter`] bez skrótu
+/// punktu, który zastępuje tag pliku. `block` ma chain-id `chain_id`, zdrowe zbiory walidatorów
+/// zgodne z nagłówkiem, parametry protokołu, podpisy +2/3 mocy swojego zbioru i czas w okresie
+/// zaufania `period` w chwili `now`.
+pub fn restore(
+    chain_id: &str,
+    block: LightBlock,
+    period: TrustPeriod,
+    now: Time,
+) -> Result<Trusted, LightError> {
+    let header = &block.signed_header.header;
+    let height = header.height.value();
+    if header.chain_id.as_str() != chain_id {
+        return Err(LightError::OtherChain {
+            chain_id: header.chain_id.to_string(),
+        });
     }
     sound(&block)?;
     parameters(&block)?;

@@ -912,3 +912,69 @@ fn the_check_without_signatures_keeps_the_verdict_of_the_verifier() {
         "{trusted_seen} {bisected}"
     );
 }
+
+/// Powrót z bloku, któremu wołający już ufał (FW-302): te same sprawdzenia co przy punkcie poza
+/// jego skrótem, a chain-id to chain-id instalacji.
+#[test]
+fn a_restored_block_passes_the_checks_of_the_checkpoint_but_its_hash() {
+    let a = validators(&["a1", "a2", "a3"]);
+    let saved = block(10, &a, &a);
+    let restored = light::restore(CHAIN, saved.clone(), period(), after(10, 1)).unwrap();
+    assert_eq!(restored.height(), 10);
+    assert_eq!(restored.chain_id(), CHAIN);
+    assert_eq!(restored.time(), time(10));
+    assert_eq!(restored.block(), &saved);
+
+    let refuse =
+        |block: LightBlock, now: Time| light::restore(CHAIN, block, period(), now).unwrap_err();
+    assert_eq!(
+        light::restore("other", saved.clone(), period(), after(10, 1)),
+        Err(LightError::OtherChain {
+            chain_id: CHAIN.to_owned()
+        })
+    );
+    invalid(
+        refuse(signed_by(10, &a, &a, &a[..2]), after(10, 1)),
+        10,
+        "insufficient signers overlap",
+    );
+    let b = validators(&["b1", "b2", "b3"]);
+    let mut swapped = saved.clone();
+    swapped.next_validators = block(10, &b, &b).validators;
+    invalid(
+        refuse(swapped, after(10, 1)),
+        10,
+        "invalid next validator set",
+    );
+    let mut repeated = saved.clone();
+    let mut infos = repeated.validators.validators().clone();
+    infos.push(infos[0].clone());
+    repeated.validators = Set::without_proposer(infos);
+    assert!(
+        matches!(refuse(repeated, after(10, 1)), LightError::Validators { height: 10, reason } if reason.contains("twice"))
+    );
+    let header = header(10, &a, &a);
+    let raw = tendermint_testgen::LightBlock::new(header.clone(), Commit::new(header, 1))
+        .generate()
+        .unwrap();
+    let foreign = LightBlock::new(
+        raw.signed_header,
+        raw.validators,
+        raw.next_validators,
+        raw.provider,
+    );
+    assert_eq!(
+        refuse(foreign, after(10, 1)),
+        LightError::BlockParameters { height: 10 }
+    );
+
+    assert_eq!(
+        refuse(saved.clone(), after(10, PERIOD)),
+        LightError::Expired { height: 10 }
+    );
+    assert_eq!(
+        refuse(saved.clone(), shifted(10, -DRIFT - 1)),
+        LightError::ClockBehind { height: 10 }
+    );
+    light::restore(CHAIN, saved, period(), shifted(10, -DRIFT)).unwrap();
+}
