@@ -10,8 +10,8 @@ use std::cell::RefCell;
 
 use aura_chain_sdk::secrets::{
     self, Cell, Delivered, FORMAT, HpkeSecret, MOST_SECRETS, MOST_VALUE_BYTES, Offer, OpenError,
-    PACKAGE_TAG, Recipient, SealError, Secrets, SenderKey, ServiceBinding, Terms, held_proof,
-    verify_held,
+    PACKAGE_TAG, Recipient, STATE_KEY_SECRET, SealError, Secrets, SenderKey, ServiceBinding, Terms,
+    held_proof, verify_held,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -548,4 +548,54 @@ fn the_held_proof_binds_the_state_key_and_the_hpke_key_of_the_delivery() {
     let mut bent = proof;
     bent[31] ^= 1;
     assert!(!verify_held(&state, &hpke, &bent));
+}
+
+/// Klucz stanu wychodzi z pakietu tylko jako jedyny sekret `state-key` o 32 bajtach; odmowa
+/// i `Debug` podają nazwy i warunki, nigdy wartości.
+#[test]
+fn the_state_key_is_the_only_secret_of_its_package() {
+    let delivered = |pairs: &[(&str, &[u8])]| {
+        let mut secrets = Secrets::new();
+        for (name, value) in pairs {
+            secrets
+                .insert(name, Zeroizing::new(value.to_vec()))
+                .unwrap();
+        }
+        Delivered {
+            secrets,
+            issued_at: 7,
+            min_height: 9,
+        }
+    };
+    let key = delivered(&[(STATE_KEY_SECRET, &[0x5e; 32])])
+        .into_state_key()
+        .unwrap();
+    assert_eq!(**key.key, [0x5e; 32]);
+    assert_eq!((key.issued_at, key.min_height), (7, 9));
+    let shown = format!("{key:?}");
+    assert!(!shown.contains("94") && !shown.contains("5e"), "{shown}");
+
+    for (pairs, names) in [
+        (
+            vec![(STATE_KEY_SECRET, &[0x5e; 31][..])],
+            vec![STATE_KEY_SECRET],
+        ),
+        (
+            vec![(STATE_KEY_SECRET, &[0x5e; 33][..])],
+            vec![STATE_KEY_SECRET],
+        ),
+        (vec![("other", &[0x5e; 32][..])], vec!["other"]),
+        (
+            vec![
+                (STATE_KEY_SECRET, &[0x5e; 32][..]),
+                ("other", &[0x5e; 32][..]),
+            ],
+            vec!["other", STATE_KEY_SECRET],
+        ),
+    ] {
+        let refused = delivered(&pairs).into_state_key().unwrap_err();
+        assert_eq!(refused.names, names);
+        let shown = refused.to_string();
+        assert!(!shown.contains("94") && !shown.contains("5e"), "{shown}");
+    }
 }

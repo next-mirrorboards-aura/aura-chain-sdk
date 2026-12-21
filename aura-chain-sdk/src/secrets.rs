@@ -67,6 +67,13 @@ use crate::cell::report_data::{self, HPKE_KEY_BYTES, Service};
 /// Znacznik podpisu nadawcy i `info` HPKE pakietu.
 pub const PACKAGE_TAG: &[u8] = b"aura-cell/v1/secrets-package";
 
+/// Nazwa jedynego sekretu pakietu dla strażnika komórki: klucz stanu (FW-302), dokładnie
+/// [`STATE_KEY_BYTES`] bajtów ([`Delivered::into_state_key`]).
+pub const STATE_KEY_SECRET: &str = "state-key";
+
+/// Długość klucza stanu strażnika.
+pub const STATE_KEY_BYTES: usize = 32;
+
 /// Znacznik dowodu, że strażnik trzyma klucz stanu ([`held_proof`]).
 pub const HELD_TAG: &[u8] = b"aura-cell/v1/held";
 
@@ -547,6 +554,65 @@ pub struct Delivered {
     pub min_height: u64,
 }
 
+impl Delivered {
+    /// Klucz stanu strażnika z pakietu, który niesie dokładnie jeden sekret [`STATE_KEY_SECRET`]
+    /// o [`STATE_KEY_BYTES`] bajtach, z czasem i wysokością pakietu. Odmowa podaje nazwy
+    /// sekretów, nigdy wartości.
+    pub fn into_state_key(self) -> Result<DeliveredKey, NotAStateKey> {
+        let key = (self.secrets.len() == 1)
+            .then(|| self.secrets.get(STATE_KEY_SECRET))
+            .flatten()
+            .filter(|bytes| bytes.len() == STATE_KEY_BYTES)
+            .map(|bytes| {
+                // Wprost na stertę, bez kopii na stosie.
+                let mut key = Box::new(Zeroizing::new([0; STATE_KEY_BYTES]));
+                key.copy_from_slice(bytes);
+                key
+            })
+            .ok_or_else(|| NotAStateKey {
+                names: self.secrets.names().map(str::to_owned).collect(),
+            })?;
+        Ok(DeliveredKey {
+            key,
+            issued_at: self.issued_at,
+            min_height: self.min_height,
+        })
+    }
+}
+
+/// Klucz stanu strażnika z otwartego pakietu i warunki pakietu (FW-309). `Debug` nie pokazuje
+/// klucza.
+#[derive(PartialEq, Eq)]
+pub struct DeliveredKey {
+    /// Klucz stanu, na stercie.
+    pub key: Box<Zeroizing<[u8; STATE_KEY_BYTES]>>,
+    /// Czas podpisu pakietu, sekundy Unix.
+    pub issued_at: u64,
+    /// Najmniejsza wysokość aury, którą strażnik musi zaufać.
+    pub min_height: u64,
+}
+
+impl fmt::Debug for DeliveredKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("DeliveredKey")
+            .field("issued_at", &self.issued_at)
+            .field("min_height", &self.min_height)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Pakiet nie niesie dokładnie jednego sekretu [`STATE_KEY_SECRET`] o [`STATE_KEY_BYTES`]
+/// bajtach.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error(
+    "the package must hold exactly one secret {STATE_KEY_SECRET} of {STATE_KEY_BYTES} bytes; it holds {names:?}"
+)]
+pub struct NotAStateKey {
+    /// Nazwy sekretów pakietu.
+    pub names: Vec<String>,
+}
+
 /// Powód, dla którego komórka nie otwiera pakietu.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum OpenError {
@@ -598,7 +664,10 @@ pub fn open_in_cell(
 /// przyjęciu i przy „już mam klucz”, a nadawca sprawdza swoim kluczem stanu
 /// ([`verify_held`]): sama odpowiedź „przyjęty” od komórki, którą ktoś karmi własnym kluczem,
 /// niczego nie dowodzi (przegląd planu K17 S4, M5). Klucz HPKE wiąże dowód z tą dostawą.
-pub fn held_proof(state_key: &[u8; 32], hpke_public: &[u8; HPKE_KEY_BYTES]) -> [u8; 32] {
+pub fn held_proof(
+    state_key: &[u8; STATE_KEY_BYTES],
+    hpke_public: &[u8; HPKE_KEY_BYTES],
+) -> [u8; 32] {
     held_mac(state_key, hpke_public)
         .finalize()
         .into_bytes()
@@ -608,14 +677,14 @@ pub fn held_proof(state_key: &[u8; 32], hpke_public: &[u8; HPKE_KEY_BYTES]) -> [
 /// Czy `proof` to [`held_proof`] klucza stanu `state_key` dla klucza HPKE `hpke_public`;
 /// porównanie w stałym czasie.
 pub fn verify_held(
-    state_key: &[u8; 32],
+    state_key: &[u8; STATE_KEY_BYTES],
     hpke_public: &[u8; HPKE_KEY_BYTES],
     proof: &[u8; 32],
 ) -> bool {
     held_mac(state_key, hpke_public).verify_slice(proof).is_ok()
 }
 
-fn held_mac(state_key: &[u8; 32], hpke_public: &[u8; HPKE_KEY_BYTES]) -> Hmac<Sha256> {
+fn held_mac(state_key: &[u8; STATE_KEY_BYTES], hpke_public: &[u8; HPKE_KEY_BYTES]) -> Hmac<Sha256> {
     let mut mac =
         <Hmac<Sha256>>::new_from_slice(state_key).expect("HMAC takes a key of any length");
     mac.update(HELD_TAG);
