@@ -2,7 +2,8 @@
 //! Mirrorboards `aura.mirrorlink.v1` z klientami connectrpc, limity katalogu i klient węzła
 //! (`chain::Chain` z cechą `rpc`: także transakcje), adres i konto aury z dowodem ([`account`]),
 //! bieżący korzeń mirrorlink z dowodem ([`mirrorlink`]), lekki klient ([`light`]) z dostawcą
-//! bloków z CometBFT RPC ([`comet`]), wynik transakcji z dowodem ([`outcome`]), klasy najmów
+//! bloków z CometBFT RPC ([`comet`]), wynik transakcji z dowodem ([`outcome`]) i jej
+//! rozstrzygnięcie ([`settlement`]), klasy najmów
 //! ([`class`]), opłatę transakcji z ceny gazu ([`fee`]) i jedyny kształt grantu opłat, który
 //! podpisuje skarbiec ([`grant`]) oraz najem, `report_data` i sprawdzenie raportu komórki ([`cell`]) z pakietem jej sekretów (`secrets`,
 //! cecha `secrets`). Te same reguły ma pakiet Go w tym repozytorium (opłatę sprawdza
@@ -25,6 +26,7 @@ pub mod policy;
 pub mod proto;
 #[cfg(feature = "secrets")]
 pub mod secrets;
+pub mod settlement;
 
 // Zależność tylko dla cechy `zeroize` (klucz prywatny HPKE czyści się przy zwolnieniu).
 #[cfg(feature = "secrets")]

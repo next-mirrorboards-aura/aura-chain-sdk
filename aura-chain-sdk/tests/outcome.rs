@@ -4,7 +4,7 @@
 mod common;
 
 use aura_chain_sdk::light::Linked;
-use aura_chain_sdk::outcome::{self, Outcome, OutcomeError, Proven};
+use aura_chain_sdk::outcome::{self, InBlock, Outcome, OutcomeError, Proven};
 use common::*;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -41,6 +41,14 @@ struct Result {
     info: String,
     #[allow(dead_code)]
     codespace: String,
+}
+
+/// Wynik transakcji obecnej w bloku.
+fn present(found: std::result::Result<InBlock, OutcomeError>) -> Proven {
+    match found {
+        Ok(InBlock::Present(proven)) => proven,
+        other => panic!("{other:?}"),
+    }
 }
 
 fn hash(text: &str) -> [u8; 32] {
@@ -117,19 +125,19 @@ fn every_transaction_of_a_cometbft_block_is_proven_with_its_result() {
                 .unwrap_or(indices[0]);
             assert_eq!(
                 outcome::prove(&block, &next, tx_hashes, outcomes, &tx),
-                Ok(Proven {
+                Ok(InBlock::Present(Proven {
                     height: height as u64,
                     index,
                     indices,
                     outcome: outcomes[index].clone(),
-                })
+                }))
             );
             proven += 1;
         }
         // Transakcji spoza bloku nie ma w nim, także w bloku pustym.
         assert_eq!(
             outcome::prove(&block, &next, tx_hashes, outcomes, &[0xee; 32]),
-            Err(OutcomeError::NotInBlock {
+            Ok(InBlock::Absent {
                 height: height as u64
             })
         );
@@ -148,7 +156,13 @@ fn a_transaction_twice_in_a_block_has_the_result_of_its_success() {
             outcomes,
             ..
         } = &chain[height];
-        outcome::prove(&block, &next, tx_hashes, outcomes, &tx_hashes[index]).unwrap()
+        present(outcome::prove(
+            &block,
+            &next,
+            tx_hashes,
+            outcomes,
+            &tx_hashes[index],
+        ))
     };
 
     // Wysokość 3: przechodzi pierwsze wystąpienie, powtórka pada.
@@ -196,7 +210,7 @@ fn a_result_is_not_proven_with_other_headers_transactions_or_results() {
     let prove = |hashes: &[[u8; 32]], outcomes: &[Outcome]| {
         outcome::prove(&block, &next, hashes, outcomes, &tx)
     };
-    assert_eq!(prove(tx_hashes, outcomes).unwrap().index, 1);
+    assert_eq!(present(prove(tx_hashes, outcomes)).index, 1);
 
     // Nagłówek nie z następnej wysokości.
     assert_eq!(
@@ -276,5 +290,213 @@ fn a_result_is_not_proven_with_other_headers_transactions_or_results() {
     assert_eq!(
         prove(tx_hashes, &swapped),
         Err(OutcomeError::ResultsHash { height: 5 })
+    );
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Leaves {
+    #[allow(dead_code)]
+    description: String,
+    trees: Vec<LeafTree>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LeafTree {
+    count: usize,
+    leaf_hashes: Vec<String>,
+    last_results_hash: String,
+}
+
+/// Wynik transakcji i drzewa liści: ten sam wzór co `leafResult` w Go.
+fn leaf_outcome(i: usize) -> Outcome {
+    Outcome {
+        code: (i % 3) as u32,
+        data: vec![(i % 251) as u8; i % 4],
+        gas_wanted: 1000 + i as i64,
+        gas_used: 500 + i as i64,
+    }
+}
+
+#[test]
+fn the_results_hash_from_leaf_hashes_is_the_one_cometbft_computes() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../testdata/light/leaves.json");
+    let vector: Leaves = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let counts: Vec<usize> = vector.trees.iter().map(|tree| tree.count).collect();
+    assert_eq!(
+        counts,
+        [1, 2, 3, 5, 8, 9, aura_chain_sdk::light::BLOCK_MAX_TXS]
+    );
+    for tree in vector.trees {
+        let outcomes: Vec<Outcome> = (0..tree.count).map(leaf_outcome).collect();
+        let leaves: Vec<[u8; 32]> = outcomes.iter().map(Outcome::leaf_hash).collect();
+        if tree.count < 10 {
+            let expected: Vec<[u8; 32]> = tree.leaf_hashes.iter().map(|text| hash(text)).collect();
+            assert_eq!(leaves, expected, "{} leaves", tree.count);
+        }
+        let root = hash(&tree.last_results_hash);
+        assert_eq!(
+            outcome::results_hash_of_leaves(&leaves),
+            root,
+            "{} leaves",
+            tree.count
+        );
+        assert_eq!(
+            outcome::results_hash(&outcomes),
+            root,
+            "{} leaves",
+            tree.count
+        );
+    }
+}
+
+#[test]
+fn a_compact_proof_is_refused_with_its_reason() {
+    use outcome::Compact;
+    let (chain, _) = comet();
+    // Blok 5: cztery transakcje, druga powtórzona na końcu, oba wystąpienia padają.
+    let Comet {
+        tx_hashes,
+        outcomes,
+        ..
+    } = &chain[5];
+    let block = chain[5].block.signed_header.header.clone();
+    let next = linked_at(&chain[6].block);
+    let tx = tx_hashes[1];
+    let compact = Compact::of_block(5, tx_hashes, outcomes, &tx).unwrap();
+    assert_eq!(compact.outcomes, [outcomes[1].clone(), outcomes[3].clone()]);
+    let verify = |compact: &Compact, tx: &[u8; 32]| outcome::verify(&block, &next, compact, tx);
+    assert_eq!(
+        verify(&compact, &tx),
+        outcome::prove(&block, &next, tx_hashes, outcomes, &tx)
+    );
+    assert_eq!(present(verify(&compact, &tx)).indices, [1, 3]);
+
+    // Brak T: sama lista skrótów, bez wyników.
+    let absent = Compact::of_block(5, tx_hashes, outcomes, &[0xee; 32]).unwrap();
+    assert!(absent.outcomes.is_empty());
+    assert_eq!(
+        verify(&absent, &[0xee; 32]),
+        Ok(InBlock::Absent { height: 5 })
+    );
+
+    // Wynik mniej, więcej albo dla T, którego w bloku nie ma.
+    let mut fewer = compact.clone();
+    fewer.outcomes.pop();
+    assert_eq!(
+        verify(&fewer, &tx),
+        Err(OutcomeError::Outcomes {
+            height: 5,
+            positions: 2,
+            outcomes: 1
+        })
+    );
+    let mut more = compact.clone();
+    more.outcomes.push(outcomes[0].clone());
+    assert_eq!(
+        verify(&more, &tx),
+        Err(OutcomeError::Outcomes {
+            height: 5,
+            positions: 2,
+            outcomes: 3
+        })
+    );
+    let mut stray = absent.clone();
+    stray.outcomes.push(outcomes[1].clone());
+    assert_eq!(
+        verify(&stray, &[0xee; 32]),
+        Err(OutcomeError::Outcomes {
+            height: 5,
+            positions: 0,
+            outcomes: 1
+        })
+    );
+
+    // Wynik innej pozycji podany jako wynik pozycji T, także zamienione wyniki obu wystąpień
+    // (porażka przedstawiona jako sukces wymagałaby innego liścia).
+    let mut other = compact.clone();
+    other.outcomes[0] = outcomes[0].clone();
+    assert_eq!(
+        verify(&other, &tx),
+        Err(OutcomeError::Leaf {
+            height: 5,
+            index: 1
+        })
+    );
+    let mut swapped = compact.clone();
+    swapped.outcomes.swap(0, 1);
+    assert_eq!(
+        verify(&swapped, &tx),
+        Err(OutcomeError::Leaf {
+            height: 5,
+            index: 1
+        })
+    );
+    let mut success = compact.clone();
+    success.outcomes[1].code = 0;
+    assert_eq!(
+        verify(&success, &tx),
+        Err(OutcomeError::Leaf {
+            height: 5,
+            index: 3
+        })
+    );
+
+    // Liście wyników: o jeden mniej, zmieniony liść innej transakcji.
+    let mut short = compact.clone();
+    short.result_leaves.pop();
+    assert_eq!(
+        verify(&short, &tx),
+        Err(OutcomeError::Count {
+            height: 5,
+            txs: 4,
+            results: 3
+        })
+    );
+    let mut changed = compact.clone();
+    changed.result_leaves[0][0] ^= 1;
+    assert_eq!(
+        verify(&changed, &tx),
+        Err(OutcomeError::ResultsHash { height: 5 })
+    );
+
+    // Lista skrótów transakcji bez jednej albo z inną kolejnością.
+    let mut missing = compact.clone();
+    missing.tx_hashes.remove(0);
+    missing.result_leaves.remove(0);
+    assert_eq!(
+        verify(&missing, &tx),
+        Err(OutcomeError::DataHash { height: 5 })
+    );
+    let mut moved = compact.clone();
+    moved.tx_hashes.swap(0, 2);
+    assert_eq!(
+        verify(&moved, &tx),
+        Err(OutcomeError::DataHash { height: 5 })
+    );
+
+    // Więcej transakcji, niż aura przyjmuje w bloku: odmowa przed liczeniem drzew.
+    let many = Compact {
+        tx_hashes: vec![[0; 32]; aura_chain_sdk::light::BLOCK_MAX_TXS + 1],
+        result_leaves: vec![[0; 32]; aura_chain_sdk::light::BLOCK_MAX_TXS + 1],
+        outcomes: Vec::new(),
+    };
+    assert_eq!(
+        verify(&many, &tx),
+        Err(OutcomeError::TooMany {
+            height: 5,
+            txs: aura_chain_sdk::light::BLOCK_MAX_TXS + 1
+        })
+    );
+
+    // Pełne listy o różnej długości.
+    assert_eq!(
+        Compact::of_block(5, tx_hashes, &outcomes[..3], &tx),
+        Err(OutcomeError::Count {
+            height: 5,
+            txs: 4,
+            results: 3
+        })
     );
 }

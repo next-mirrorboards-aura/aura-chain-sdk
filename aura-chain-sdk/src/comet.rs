@@ -3,8 +3,9 @@
 //! nie z pól odpowiedzi.
 //!
 //! Nic, co węzeł podał, nie wychodzi stąd niesprawdzone: publiczne wyjścia [`Source`] to
-//! [`Trusted`] (przez rdzeń), [`Proven`] (przez `outcome::prove` z nagłówkiem [`Linked`]) i sama
-//! wysokość najnowszego nagłówka ([`Source::latest`]), która tylko wskazuje cel odświeżenia.
+//! [`Trusted`] (przez rdzeń), [`Linked`] (łańcuchem skrótów od nagłówka na zaufanym łańcuchu),
+//! [`InBlock`] (przez `outcome::prove` z nagłówkiem [`Linked`]) i sama wysokość najnowszego
+//! nagłówka ([`Source::latest`]), która tylko wskazuje cel odświeżenia.
 //! Parsowanie jest prywatne.
 //!
 //! Wejście-wyjście podaje wołający przez [`Fetch`] (strażnik i `x` przez HTTP, przeglądarka
@@ -26,10 +27,10 @@ use tendermint::validator::{Info, Set};
 use tendermint_light_client_verifier::types::LightBlock;
 
 use crate::light::{
-    self, BLOCK_MAX_BYTES, BLOCK_MAX_TXS, Checkpoint, LightError, Linked, MAX_BACK, MAX_VALIDATORS,
-    Step, TrustPeriod, Trusted, Update,
+    self, Anchor, BLOCK_MAX_BYTES, BLOCK_MAX_TXS, Checkpoint, LightError, Linked, MAX_BACK,
+    MAX_VALIDATORS, Step, TrustPeriod, Trusted, Update,
 };
-use crate::outcome::{self, Outcome, OutcomeError, Proven};
+use crate::outcome::{self, InBlock, Outcome, OutcomeError};
 
 #[cfg(feature = "rpc")]
 mod http;
@@ -279,50 +280,77 @@ impl<F: Fetch> Source<F> {
         }
     }
 
-    /// Dowodzi wyniku transakcji o skrócie `tx` w bloku wysokości `height` (FW-296): blok
-    /// i wyniki od węzła, nagłówek h+1 zaufany albo związany z zaufanym (`trusted` musi być na
-    /// wysokości co najmniej h+1, najwyżej [`MAX_BACK`] wyżej).
+    /// Nagłówki od wysokości o 1 niższej niż `top` w dół do `lowest` włącznie, każdy związany
+    /// z `top` łańcuchem skrótów (najwyżej [`MAX_BACK`]); pusto, gdy `lowest` to wysokość `top`.
+    pub async fn chain(&self, top: &Linked, lowest: u64) -> Result<Vec<Linked>, CometError> {
+        let height = top.height();
+        if lowest > height {
+            return Err(CometError::NotTrusted {
+                height: lowest,
+                trusted: height,
+            });
+        }
+        let back = height - lowest;
+        if back == 0 {
+            return Ok(Vec::new());
+        }
+        // Porównanie w u64, przed rzutowaniem (na wasm32 usize ma 32 bity).
+        if back > MAX_BACK as u64 {
+            return Err(LightError::Unlinked {
+                height: lowest,
+                reason: format!("{back} headers back, more than {MAX_BACK}"),
+            }
+            .into());
+        }
+        let mut headers = Vec::with_capacity(MAX_BACK);
+        for below in (lowest..height).rev() {
+            headers.push(
+                self.header(
+                    format!("/header?height={below}"),
+                    &mut Meter::new(UPDATE_BUDGET),
+                )
+                .await?,
+            );
+        }
+        Ok(top.chain(&headers)?)
+    }
+
+    /// Nagłówek przystanku `anchor` od węzła, gdy jest dokładnie nim ([`Linked::anchored`]).
+    pub async fn anchored(&self, anchor: &Anchor) -> Result<Linked, CometError> {
+        let header = self
+            .header(
+                format!("/header?height={}", anchor.height()),
+                &mut Meter::new(UPDATE_BUDGET),
+            )
+            .await?;
+        Ok(Linked::anchored(anchor, header)?)
+    }
+
+    /// Co blok wysokości `height` mówi o transakcji o skrócie `tx` (FW-296): blok i wyniki od
+    /// węzła, nagłówek h+1 to `top` albo nagłówek związany z nim (`top` co najmniej na h+1,
+    /// najwyżej [`MAX_BACK`] wyżej).
     pub async fn prove(
         &self,
-        trusted: &Trusted,
+        top: &Linked,
         height: u64,
         tx: &[u8; 32],
-    ) -> Result<Proven, CometError> {
+    ) -> Result<InBlock, CometError> {
         // Wysokość od wołającego (np. z węzła): bez przepełnienia, u64::MAX jest zawsze ponad
         // zaufaną.
         let next = height.saturating_add(1);
-        let top = trusted.height();
-        if next > top {
-            return Err(CometError::NotTrusted {
-                height: next,
-                trusted: top,
-            });
-        }
-        let back = top - next;
-        let linked = if back == 0 {
-            Linked::from(trusted)
-        } else {
-            // Porównanie w u64, przed rzutowaniem (na wasm32 usize ma 32 bity).
-            if back > MAX_BACK as u64 {
-                return Err(LightError::Unlinked {
-                    height: next,
-                    reason: format!("{back} headers back, more than {MAX_BACK}"),
-                }
-                .into());
-            }
-            let mut headers = Vec::with_capacity(MAX_BACK);
-            for below in (next..top).rev() {
-                headers.push(
-                    self.header(
-                        format!("/header?height={below}"),
-                        &mut Meter::new(UPDATE_BUDGET),
-                    )
-                    .await?,
-                );
-            }
-            trusted.back(&headers)?
+        let next = match self.chain(top, next).await?.pop() {
+            Some(linked) => linked,
+            None => top.clone(),
         };
+        self.in_block(&next, tx).await
+    }
 
+    /// Co blok o 1 niższy od `next` mówi o transakcji o skrócie `tx`: blok i wyniki od węzła.
+    pub async fn in_block(&self, next: &Linked, tx: &[u8; 32]) -> Result<InBlock, CometError> {
+        let height = next.height().saturating_sub(1);
+        if height == 0 {
+            return Err(invalid("/block", "no block below the first header"));
+        }
         let path = format!("/block?height={height}");
         let answer = self
             .get(&path, BLOCK_LIMIT, &mut Meter::new(UPDATE_BUDGET))
@@ -355,7 +383,7 @@ impl<F: Fetch> Source<F> {
 
         Ok(outcome::prove(
             &header,
-            &linked,
+            next,
             &tx_hashes,
             &results.outcomes,
             tx,

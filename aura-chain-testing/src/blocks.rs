@@ -70,7 +70,23 @@ impl Chain {
         signers: &[Validator],
         app_hash: Option<&[u8]>,
     ) -> LightBlock {
-        let header = self.header(height, vals, next);
+        self.block_after(height, vals, next, signers, app_hash, None)
+    }
+
+    /// Jak [`Chain::block`], z `last_block_id` o skrócie `last`, gdy jest.
+    fn block_after(
+        &self,
+        height: u64,
+        vals: &[Validator],
+        next: &[Validator],
+        signers: &[Validator],
+        app_hash: Option<&[u8]>,
+        last: Option<Hash>,
+    ) -> LightBlock {
+        let mut header = self.header(height, vals, next);
+        if let Some(last) = last {
+            header = header.last_block_id_hash(last);
+        }
         let votes = signers
             .iter()
             .map(|signer| Vote::new(signer.clone(), header.clone()))
@@ -96,6 +112,26 @@ impl Chain {
             .into_iter()
             .map(|height| {
                 let block = self.block(height, &vals, &vals, &vals, Some(&root(height)));
+                (height, block)
+            })
+            .collect()
+    }
+
+    /// Bloki kolejnych wysokości `heights` jednego zbioru trzech walidatorów, każdy z AppHash
+    /// `root(height)`, związane jak na prawdziwym łańcuchu: `last_block_id` każdego to skrót
+    /// nagłówka poprzedniego.
+    pub fn linked_blocks(
+        &self,
+        heights: std::ops::RangeInclusive<u64>,
+        root: impl Fn(u64) -> Vec<u8>,
+    ) -> BTreeMap<u64, LightBlock> {
+        let vals = validators(&["a", "b", "c"]);
+        let mut last = None;
+        heights
+            .map(|height| {
+                let block =
+                    self.block_after(height, &vals, &vals, &vals, Some(&root(height)), last);
+                last = Some(block.signed_header.header.hash());
                 (height, block)
             })
             .collect()

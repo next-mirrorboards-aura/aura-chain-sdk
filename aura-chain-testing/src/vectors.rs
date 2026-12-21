@@ -78,7 +78,9 @@ struct StatesVector {
     #[allow(dead_code)]
     description: String,
     address: String,
+    public_key: String,
     absent: String,
+    absent_public_key: String,
     states: Vec<StateVector>,
 }
 
@@ -145,11 +147,14 @@ impl State {
     }
 }
 
-/// Kolejne stany aury z `states.json`: adres konta, adres konta, którego nie ma, i stany.
+/// Kolejne stany aury z `states.json`: adres konta i jego klucz publiczny, adres konta, którego
+/// nie ma, i jego klucz, oraz stany.
 #[derive(Debug, Clone)]
 pub struct States {
     pub address: String,
+    pub public_key: Vec<u8>,
     pub absent: String,
+    pub absent_public_key: Vec<u8>,
     pub states: Vec<State>,
 }
 
@@ -158,7 +163,9 @@ impl States {
         let vector: StatesVector = read("states.json");
         Self {
             address: vector.address,
+            public_key: unhex(&vector.public_key),
             absent: vector.absent,
+            absent_public_key: unhex(&vector.absent_public_key),
             states: vector
                 .states
                 .into_iter()

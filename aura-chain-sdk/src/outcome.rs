@@ -21,19 +21,27 @@
 //! `log`, `info` i zdarzenia nie są pod skrótem, więc znaczenie niezerowego kodu (zależne od
 //! `codespace`) nie jest dowiedzione i żadna decyzja od niego nie zależy.
 //!
-//! Drzewo liczy tendermint (`merkle::simple_hash_from_byte_vectors`), a wynik koduje jego
-//! `Protobuf`: bez własnego kodu Merkle i kodowania. Całe listy skrótów i wyników pobiera `x`;
-//! demon skarbca dostaje je bez bloku. Wektory: Go `aura/light`, `testdata/light/results.json`.
+//! Brak T w bloku jest dowiedziony samą listą skrótów zgodną z `data_hash` ([`InBlock::Absent`]).
+//!
+//! Dowód ma postać zwięzłą ([`Compact`]): pełna lista skrótów transakcji, skróty liści wszystkich
+//! wyników i pełne wyniki tylko na pozycjach T. Mieści się w ramce demona skarbca niezależnie od
+//! rozmiaru `/block_results` (`x` pobiera całe wyniki i składa z nich [`Compact`]). Liście wyników
+//! T sprawdzający koduje i skraca sam, a pozycje bierze z listy skrótów transakcji, więc dowód
+//! nie niesie indeksów ani ścieżek.
+//!
+//! Drzewo liczy tendermint (`merkle::MerkleHash`, ta sama rekursja co
+//! `simple_hash_from_byte_vectors`), a wynik koduje jego `Protobuf`: bez własnego kodu Merkle
+//! i kodowania. Wektory: Go `aura/light`, `testdata/light/results.json`.
 
 use tendermint::abci::types::ExecTxResult;
 use tendermint::crypto::default::Sha256;
-use tendermint::merkle::simple_hash_from_byte_vectors;
+use tendermint::merkle::{Hash, MerkleHash, simple_hash_from_byte_vectors};
 use tendermint_proto::Protobuf;
 use tendermint_proto::v0_38::abci::ExecTxResult as RawExecTxResult;
 
 use tendermint::block::Header;
 
-use crate::light::Linked;
+use crate::light::{BLOCK_MAX_TXS, Linked};
 
 /// Wynik transakcji w tej części, którą obejmuje `last_results_hash`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +68,11 @@ impl Outcome {
         };
         <ExecTxResult as Protobuf<RawExecTxResult>>::encode_vec(result)
     }
+
+    /// Skrót liścia drzewa wyników (`0x00 || liść`).
+    pub fn leaf_hash(&self) -> [u8; 32] {
+        Sha256::default().leaf_hash(&self.leaf())
+    }
 }
 
 /// Transakcja bloku z wynikiem, dowiedziona nagłówkami h i h+1.
@@ -73,6 +86,54 @@ pub struct Proven {
     pub indices: Vec<usize>,
     /// Wynik wystąpienia z pozycji `index`.
     pub outcome: Outcome,
+}
+
+/// Co blok mówi o transakcji, z dowodem.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InBlock {
+    /// Transakcja jest w bloku z tym wynikiem.
+    Present(Proven),
+    /// Transakcji nie ma w bloku tej wysokości: pełna lista skrótów daje `data_hash`.
+    Absent {
+        /// Wysokość bloku.
+        height: u64,
+    },
+}
+
+/// Zwięzły dowód wyniku transakcji T w bloku (opis modułu).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Compact {
+    /// Skróty SHA-256 wszystkich transakcji bloku w kolejności bloku.
+    pub tx_hashes: Vec<[u8; 32]>,
+    /// Skróty liści ([`Outcome::leaf_hash`]) wszystkich wyników bloku w tej samej kolejności.
+    pub result_leaves: Vec<[u8; 32]>,
+    /// Pełne wyniki na pozycjach T w liście skrótów, rosnąco; pusta, gdy T w bloku nie ma.
+    pub outcomes: Vec<Outcome>,
+}
+
+impl Compact {
+    /// Zwięzły dowód dla `tx` z pełnych list skrótów transakcji i wyników bloku.
+    pub fn of_block(
+        height: u64,
+        tx_hashes: &[[u8; 32]],
+        outcomes: &[Outcome],
+        tx: &[u8; 32],
+    ) -> Result<Self, OutcomeError> {
+        if tx_hashes.len() != outcomes.len() {
+            return Err(OutcomeError::Count {
+                height,
+                txs: tx_hashes.len(),
+                results: outcomes.len(),
+            });
+        }
+        Ok(Self {
+            tx_hashes: tx_hashes.to_vec(),
+            result_leaves: outcomes.iter().map(Outcome::leaf_hash).collect(),
+            outcomes: positions(tx_hashes, tx)
+                .map(|index| outcomes[index].clone())
+                .collect(),
+        })
+    }
 }
 
 /// Dlaczego wyniku transakcji nie dowiedziono.
@@ -116,11 +177,33 @@ pub enum OutcomeError {
         /// Wysokość bloku.
         height: u64,
     },
-    /// Transakcji nie ma w bloku.
-    #[error("the transaction is not in the block of height {height}")]
-    NotInBlock {
+    /// Blok ma więcej transakcji, niż aura przyjmuje w bloku (FW-303).
+    #[error("the block of height {height} has {txs} transactions, more than {BLOCK_MAX_TXS}")]
+    TooMany {
         /// Wysokość bloku.
         height: u64,
+        /// Liczba skrótów transakcji.
+        txs: usize,
+    },
+    /// Wyników transakcji na jej pozycjach jest inna liczba niż tych pozycji.
+    #[error(
+        "the block of height {height} has the transaction {positions} times and {outcomes} of its results"
+    )]
+    Outcomes {
+        /// Wysokość bloku.
+        height: u64,
+        /// Liczba pozycji transakcji w bloku.
+        positions: usize,
+        /// Liczba podanych wyników.
+        outcomes: usize,
+    },
+    /// Wynik nie jest liściem drzewa wyników na pozycji transakcji.
+    #[error("the result at {index} is not the result of the block of height {height} there")]
+    Leaf {
+        /// Wysokość bloku.
+        height: u64,
+        /// Pozycja w bloku.
+        index: usize,
     },
 }
 
@@ -135,16 +218,61 @@ pub fn results_hash(outcomes: &[Outcome]) -> [u8; 32] {
     simple_hash_from_byte_vectors::<Sha256>(&leaves)
 }
 
-/// Dowodzi wyniku transakcji o skrócie `tx` w bloku nagłówka `block` (od węzła, bez sprawdzenia):
-/// `next` to nagłówek następnej wysokości na zaufanym łańcuchu, który wskazuje `block`,
-/// a `tx_hashes` i `outcomes` to skróty transakcji i wyniki całego bloku w kolejności bloku. Wynik to skutek transakcji (opis modułu przy powtórzeniach).
+/// `last_results_hash` z gotowych skrótów liści: rekursja tendermint
+/// ([`MerkleHash::hash_byte_vectors`]), w której liściem jest już jego skrót.
+pub fn results_hash_of_leaves(leaves: &[[u8; 32]]) -> [u8; 32] {
+    Leaves(Sha256::default()).hash_byte_vectors(leaves)
+}
+
+/// Drzewo nad skrótami liści: skrót liścia przechodzi bez zmiany, reszta jak w tendermint.
+struct Leaves(Sha256);
+
+impl MerkleHash for Leaves {
+    fn empty_hash(&mut self) -> Hash {
+        self.0.empty_hash()
+    }
+
+    fn leaf_hash(&mut self, bytes: &[u8]) -> Hash {
+        // Wołane tylko z `hash_byte_vectors` nad `[[u8; 32]]`.
+        bytes.try_into().expect("a leaf hash has 32 bytes")
+    }
+
+    fn inner_hash(&mut self, left: Hash, right: Hash) -> Hash {
+        self.0.inner_hash(left, right)
+    }
+}
+
+/// Pozycje transakcji `tx` w liście `tx_hashes`, rosnąco.
+fn positions<'a>(tx_hashes: &'a [[u8; 32]], tx: &'a [u8; 32]) -> impl Iterator<Item = usize> + 'a {
+    tx_hashes
+        .iter()
+        .enumerate()
+        .filter(move |(_, hash)| *hash == tx)
+        .map(|(index, _)| index)
+}
+
+/// Dowodzi, co blok nagłówka `block` (od węzła, bez sprawdzenia) mówi o transakcji o skrócie
+/// `tx`: `next` to nagłówek następnej wysokości na zaufanym łańcuchu, który wskazuje `block`,
+/// a `tx_hashes` i `outcomes` to skróty transakcji i wyniki całego bloku w kolejności bloku.
+/// Wynik to skutek transakcji (opis modułu przy powtórzeniach) albo jej brak.
 pub fn prove(
     block: &Header,
     next: &Linked,
     tx_hashes: &[[u8; 32]],
     outcomes: &[Outcome],
     tx: &[u8; 32],
-) -> Result<Proven, OutcomeError> {
+) -> Result<InBlock, OutcomeError> {
+    let compact = Compact::of_block(block.height.value(), tx_hashes, outcomes, tx)?;
+    verify(block, next, &compact, tx)
+}
+
+/// Jak [`prove`], ze zwięzłego dowodu `compact`.
+pub fn verify(
+    block: &Header,
+    next: &Linked,
+    compact: &Compact,
+    tx: &[u8; 32],
+) -> Result<InBlock, OutcomeError> {
     let height = block.height.value();
     if next.height() != height + 1 {
         return Err(OutcomeError::NotNext {
@@ -159,11 +287,22 @@ pub fn prove(
             next: next.height(),
         });
     }
-    if tx_hashes.len() != outcomes.len() {
+    let Compact {
+        tx_hashes,
+        result_leaves,
+        outcomes,
+    } = compact;
+    if tx_hashes.len() > BLOCK_MAX_TXS {
+        return Err(OutcomeError::TooMany {
+            height,
+            txs: tx_hashes.len(),
+        });
+    }
+    if tx_hashes.len() != result_leaves.len() {
         return Err(OutcomeError::Count {
             height,
             txs: tx_hashes.len(),
-            results: outcomes.len(),
+            results: result_leaves.len(),
         });
     }
     if block.data_hash.map(|hash| hash.as_bytes().to_vec()) != Some(data_hash(tx_hashes).to_vec()) {
@@ -172,26 +311,39 @@ pub fn prove(
     if next_header
         .last_results_hash
         .map(|hash| hash.as_bytes().to_vec())
-        != Some(results_hash(outcomes).to_vec())
+        != Some(results_hash_of_leaves(result_leaves).to_vec())
     {
         return Err(OutcomeError::ResultsHash { height });
     }
-    let indices: Vec<usize> = tx_hashes
-        .iter()
-        .enumerate()
-        .filter(|(_, hash)| *hash == tx)
-        .map(|(index, _)| index)
-        .collect();
-    let first = *indices.first().ok_or(OutcomeError::NotInBlock { height })?;
-    let index = indices
+    let indices: Vec<usize> = positions(tx_hashes, tx).collect();
+    if indices.len() != outcomes.len() {
+        return Err(OutcomeError::Outcomes {
+            height,
+            positions: indices.len(),
+            outcomes: outcomes.len(),
+        });
+    }
+    for (index, outcome) in indices.iter().zip(outcomes) {
+        if outcome.leaf_hash() != result_leaves[*index] {
+            return Err(OutcomeError::Leaf {
+                height,
+                index: *index,
+            });
+        }
+    }
+    let Some(first) = indices.first().copied() else {
+        return Ok(InBlock::Absent { height });
+    };
+    let (index, outcome) = indices
         .iter()
         .copied()
-        .find(|index| outcomes[*index].code == 0)
-        .unwrap_or(first);
-    Ok(Proven {
+        .zip(outcomes)
+        .find(|(_, outcome)| outcome.code == 0)
+        .unwrap_or((first, &outcomes[0]));
+    Ok(InBlock::Present(Proven {
         height,
         index,
         indices,
-        outcome: outcomes[index].clone(),
-    })
+        outcome: outcome.clone(),
+    }))
 }

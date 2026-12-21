@@ -10,8 +10,8 @@ use aura_chain_sdk::comet::{
     Answer, COMMIT_LIMIT, CometError, Fetch, FetchError, HEADER_LIMIT, PER_PAGE, Source,
     UPDATE_BUDGET,
 };
-use aura_chain_sdk::light::{self, LightError, MAX_BACK, MAX_VALIDATORS};
-use aura_chain_sdk::outcome::{self, OutcomeError};
+use aura_chain_sdk::light::{self, LightError, Linked, MAX_BACK, MAX_VALIDATORS};
+use aura_chain_sdk::outcome::{self, InBlock, OutcomeError};
 use common::*;
 use serde::Deserialize;
 use tendermint_light_client_verifier::types::LightBlock;
@@ -178,7 +178,10 @@ fn every_transaction_is_proven_through_the_node_with_its_result() {
             )
             .unwrap();
             node.asked.borrow_mut().clear();
-            assert_eq!(block_on(source.prove(&top, height, tx)), Ok(expected));
+            assert_eq!(
+                block_on(source.prove(&Linked::from(&top), height, tx)),
+                Ok(expected)
+            );
             // Nagłówki od 7 w dół do h+1, potem blok i wyniki.
             let mut asked: Vec<String> = (height + 1..8)
                 .rev()
@@ -194,7 +197,7 @@ fn every_transaction_is_proven_through_the_node_with_its_result() {
 
     // Nagłówek h+1 powyżej zaufanego: najpierw odświeżenie.
     assert_eq!(
-        block_on(source.prove(&top, 8, &[0; 32])),
+        block_on(source.prove(&Linked::from(&top), 8, &[0; 32])),
         Err(CometError::NotTrusted {
             height: 9,
             trusted: 8
@@ -202,8 +205,8 @@ fn every_transaction_is_proven_through_the_node_with_its_result() {
     );
     // Brak transakcji w bloku.
     assert_eq!(
-        block_on(source.prove(&top, 7, &[0xee; 32])),
-        Err(OutcomeError::NotInBlock { height: 7 }.into())
+        block_on(source.prove(&Linked::from(&top), 7, &[0xee; 32])),
+        Ok(InBlock::Absent { height: 7 })
     );
 }
 
@@ -215,7 +218,7 @@ fn fields_outside_the_results_hash_do_not_matter_and_the_others_do() {
     let top = trusted_at(&chain[8].block);
     let tx = chain[5].tx_hashes[0];
     let path = "/block_results?height=5";
-    let original = block_on(source.prove(&top, 5, &tx)).unwrap();
+    let original = block_on(source.prove(&Linked::from(&top), 5, &tx)).unwrap();
 
     node.change(path, |result| {
         let first = &mut result["txs_results"][0];
@@ -225,7 +228,10 @@ fn fields_outside_the_results_hash_do_not_matter_and_the_others_do() {
         first["events"] = serde_json::json!([{"type": "other", "attributes": []}]);
         result["finalize_block_events"] = serde_json::json!(null);
     });
-    assert_eq!(block_on(source.prove(&top, 5, &tx)), Ok(original));
+    assert_eq!(
+        block_on(source.prove(&Linked::from(&top), 5, &tx)),
+        Ok(original)
+    );
 
     for (field, value) in [
         ("code", serde_json::json!(1)),
@@ -236,7 +242,7 @@ fn fields_outside_the_results_hash_do_not_matter_and_the_others_do() {
         let node = Node::new();
         node.change(path, |result| result["txs_results"][0][field] = value);
         assert_eq!(
-            block_on(Source::new(&node).prove(&top, 5, &tx)),
+            block_on(Source::new(&node).prove(&Linked::from(&top), 5, &tx)),
             Err(OutcomeError::ResultsHash { height: 5 }.into()),
             "{field}"
         );
@@ -248,7 +254,7 @@ fn blocks_and_results_from_the_wrong_height_or_changed_are_refused() {
     let (chain, _) = comet();
     let top = trusted_at(&chain[8].block);
     let tx = chain[5].tx_hashes[0];
-    let prove = |node: &Node| block_on(Source::new(node).prove(&top, 5, &tx));
+    let prove = |node: &Node| block_on(Source::new(node).prove(&Linked::from(&top), 5, &tx));
 
     // Podmieniona transakcja bloku.
     let node = Node::new();
@@ -329,7 +335,7 @@ fn blocks_and_results_from_the_wrong_height_or_changed_are_refused() {
     let a = validators(&["a1", "a2", "a3"]);
     let high = trusted(block(MAX_BACK as u64 + 10, &a, &a));
     assert!(matches!(
-        block_on(Source::new(&node).prove(&high, 8, &tx)),
+        block_on(Source::new(&node).prove(&Linked::from(&high), 8, &tx)),
         Err(CometError::Light(LightError::Unlinked { height: 9, .. }))
     ));
     assert!(node.asked().is_empty());
@@ -352,7 +358,7 @@ fn a_node_without_the_data_is_unavailable_never_a_proof() {
         let node = Node::new();
         let refusal = rpc.refusals[name].clone();
         node.answer(path, refusal.status, refusal.body.clone());
-        match block_on(Source::new(&node).prove(&top, 2, &tx)) {
+        match block_on(Source::new(&node).prove(&Linked::from(&top), 2, &tx)) {
             Err(CometError::Unavailable { path: got, .. }) if got == path => {}
             other => panic!("{name}: {other:?}"),
         }
@@ -839,7 +845,8 @@ fn a_proof_may_reach_exactly_max_back_headers_back() {
     for below in height + 1..top.height() {
         node.answer(&format!("/header?height={below}"), 200, header.clone());
     }
-    let error = block_on(Source::new(&node).prove(&top, height, &[0; 32])).unwrap_err();
+    let error =
+        block_on(Source::new(&node).prove(&Linked::from(&top), height, &[0; 32])).unwrap_err();
     let link = format!("the header of height {}", top.height());
     assert!(
         matches!(&error, CometError::Light(LightError::Unlinked { reason, .. }) if reason.ends_with(&link)),
@@ -885,7 +892,11 @@ fn a_height_without_a_next_one_is_not_trusted() {
     let (chain, _) = comet();
     let node = Node::new();
     assert_eq!(
-        block_on(Source::new(&node).prove(&trusted_at(&chain[8].block), u64::MAX, &[0; 32])),
+        block_on(Source::new(&node).prove(
+            &Linked::from(&trusted_at(&chain[8].block)),
+            u64::MAX,
+            &[0; 32]
+        )),
         Err(CometError::NotTrusted {
             height: u64::MAX,
             trusted: 8
@@ -903,7 +914,7 @@ fn a_block_whose_transactions_take_more_than_a_block_is_refused_while_read() {
         node.change("/block?height=5", |result| {
             result["block"]["data"]["txs"] = txs
         });
-        match block_on(Source::new(&node).prove(&top, 5, &[0; 32])) {
+        match block_on(Source::new(&node).prove(&Linked::from(&top), 5, &[0; 32])) {
             Err(CometError::Invalid { reason, .. }) => reason,
             other => panic!("{other:?}"),
         }
@@ -922,7 +933,7 @@ fn a_block_whose_transactions_take_more_than_a_block_is_refused_while_read() {
         result["txs_results"] = serde_json::json!([{}])
     });
     assert_eq!(
-        block_on(Source::new(&node).prove(&top, 5, &[0; 32])),
+        block_on(Source::new(&node).prove(&Linked::from(&top), 5, &[0; 32])),
         Err(OutcomeError::Count {
             height: 5,
             txs: light::BLOCK_MAX_TXS,
@@ -949,7 +960,7 @@ fn a_block_whose_transactions_take_more_than_a_block_is_refused_while_read() {
         result["txs_results"] = serde_json::json!([{}])
     });
     assert_eq!(
-        block_on(Source::new(&node).prove(&top, 5, &[0; 32])),
+        block_on(Source::new(&node).prove(&Linked::from(&top), 5, &[0; 32])),
         Err(OutcomeError::DataHash { height: 5 }.into())
     );
 }

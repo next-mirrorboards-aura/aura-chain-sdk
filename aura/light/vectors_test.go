@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	abci "github.com/cometbft/cometbft/abci/types"
+	"github.com/cometbft/cometbft/crypto/merkle"
 	cmttypes "github.com/cometbft/cometbft/types"
 
 	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/light"
@@ -22,7 +23,72 @@ var update = flag.Bool("update", false, "write testdata/light")
 const (
 	resultsPath   = "../../testdata/light/results.json"
 	consensusPath = "../../testdata/light/consensus.json"
+	leavesPath    = "../../testdata/light/leaves.json"
 )
+
+// Leaves to drzewa wyników bloków różnej wielkości: skróty liści i last_results_hash.
+type Leaves struct {
+	Description string     `json:"description"`
+	Trees       []LeafTree `json:"trees"`
+}
+
+// LeafTree to wyniki count transakcji ze wzoru leafResult, skróty ich liści (tylko dla małych
+// drzew) i last_results_hash.
+type LeafTree struct {
+	Count           int      `json:"count"`
+	LeafHashes      []string `json:"leaf_hashes"`
+	LastResultsHash string   `json:"last_results_hash"`
+}
+
+// leafResult to wynik transakcji i bloku drzewa liści; ten sam wzór odtwarza test Rust.
+func leafResult(i int) *abci.ExecTxResult {
+	return &abci.ExecTxResult{
+		Code:      uint32(i % 3),
+		Data:      bytes.Repeat([]byte{byte(i % 251)}, i%4),
+		GasWanted: int64(1000 + i),
+		GasUsed:   int64(500 + i),
+		Log:       "log",
+	}
+}
+
+// TestLeafVectors zapisuje drzewa wyników: po skrótach liści sprawdzający liczy korzeń sam
+// (zwięzły dowód wyniku), a liczby liści obejmują drzewa pełne, niepełne i największy blok.
+func TestLeafVectors(t *testing.T) {
+	trees := []LeafTree{}
+	for _, count := range []int{1, 2, 3, 5, 8, 9, light.BlockMaxTxs} {
+		results := make([]*abci.ExecTxResult, count)
+		for i := range count {
+			results[i] = leafResult(i)
+		}
+		deterministic := cmttypes.NewResults(results)
+		items := make([][]byte, count)
+		for i, result := range deterministic {
+			bz, err := result.Marshal()
+			if err != nil {
+				t.Fatal(err)
+			}
+			items[i] = bz
+		}
+		root, proofs := merkle.ProofsFromByteSlices(items)
+		if !bytes.Equal(root, deterministic.Hash()) {
+			t.Fatalf("%d leaves: the root of the proofs is not the results hash", count)
+		}
+		tree := LeafTree{Count: count, LeafHashes: []string{}, LastResultsHash: hex.EncodeToString(root)}
+		if count < 10 {
+			for _, proof := range proofs {
+				tree.LeafHashes = append(tree.LeafHashes, hex.EncodeToString(proof.LeafHash))
+			}
+		}
+		trees = append(trees, tree)
+	}
+	written(t, leavesPath, Leaves{
+		Description: "Results trees of blocks of several sizes: the results of transaction i are code i%3, " +
+			"data of i%4 bytes i%251, gas wanted 1000+i, gas used 500+i; the leaf hashes (for fewer than 10 " +
+			"leaves) and last_results_hash as CometBFT computes them (merkle.ProofsFromByteSlices, " +
+			"NewResults(...).Hash). Written by go test -run TestLeafVectors -update in aura/light.",
+		Trees: trees,
+	})
+}
 
 // Consensus to parametry bloku aury (FW-300) i consensus_hash nagłówka z nimi.
 type Consensus struct {

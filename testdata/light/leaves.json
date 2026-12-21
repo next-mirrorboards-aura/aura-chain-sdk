@@ -1,0 +1,74 @@
+{
+  "description": "Results trees of blocks of several sizes: the results of transaction i are code i%3, data of i%4 bytes i%251, gas wanted 1000+i, gas used 500+i; the leaf hashes (for fewer than 10 leaves) and last_results_hash as CometBFT computes them (merkle.ProofsFromByteSlices, NewResults(...).Hash). Written by go test -run TestLeafVectors -update in aura/light.",
+  "trees": [
+    {
+      "count": 1,
+      "leaf_hashes": [
+        "f28108e6369d555a3dadcaf7339a3e2071162b6db0b13d83ea74c2f35d4ca808"
+      ],
+      "last_results_hash": "f28108e6369d555a3dadcaf7339a3e2071162b6db0b13d83ea74c2f35d4ca808"
+    },
+    {
+      "count": 2,
+      "leaf_hashes": [
+        "f28108e6369d555a3dadcaf7339a3e2071162b6db0b13d83ea74c2f35d4ca808",
+        "46eeea8fc7ead77f8bee8b87c907ca98341199779a084d205d1cf69b2c0d1f60"
+      ],
+      "last_results_hash": "b8001b231384e3a907dbb0f8833b205b028462b105716a5e8f3db2e33f4ab33a"
+    },
+    {
+      "count": 3,
+      "leaf_hashes": [
+        "f28108e6369d555a3dadcaf7339a3e2071162b6db0b13d83ea74c2f35d4ca808",
+        "46eeea8fc7ead77f8bee8b87c907ca98341199779a084d205d1cf69b2c0d1f60",
+        "93aa11463e3b684b8692b043088105fb14a300fb187738cab250ddeea21891ec"
+      ],
+      "last_results_hash": "dc91ac7cd5a11fa074a8c1e6c2574d7732145588317dab5316280a73023929d9"
+    },
+    {
+      "count": 5,
+      "leaf_hashes": [
+        "f28108e6369d555a3dadcaf7339a3e2071162b6db0b13d83ea74c2f35d4ca808",
+        "46eeea8fc7ead77f8bee8b87c907ca98341199779a084d205d1cf69b2c0d1f60",
+        "93aa11463e3b684b8692b043088105fb14a300fb187738cab250ddeea21891ec",
+        "4bcbb98423ee911dd045d97100355dbbe18c1b0337b647a416f5585c77925c70",
+        "e2b0e7e52c4be097d58e142c52da8c667f70ee6d35d2169ac2da8d84162d0e3b"
+      ],
+      "last_results_hash": "ab49c7a15bab14e72f5d93beabff5c0962c158acbb99490b82f9663ad343eecd"
+    },
+    {
+      "count": 8,
+      "leaf_hashes": [
+        "f28108e6369d555a3dadcaf7339a3e2071162b6db0b13d83ea74c2f35d4ca808",
+        "46eeea8fc7ead77f8bee8b87c907ca98341199779a084d205d1cf69b2c0d1f60",
+        "93aa11463e3b684b8692b043088105fb14a300fb187738cab250ddeea21891ec",
+        "4bcbb98423ee911dd045d97100355dbbe18c1b0337b647a416f5585c77925c70",
+        "e2b0e7e52c4be097d58e142c52da8c667f70ee6d35d2169ac2da8d84162d0e3b",
+        "158ea0b392a0e513ed1c23f9335ddb5892b34863cd12a6509ba0424eeea9cc25",
+        "9895ac75f8bd21f832dc59d23336c612f9c110c5087d97b0fa15cf2a17c06333",
+        "2dede897e0d1d7281209e28872031cd8333789dc721d9d20c66b45131a708e44"
+      ],
+      "last_results_hash": "c31313a0bfd0a82041f22f71d13fc1f760facec92473033035f6833d9d03a1ce"
+    },
+    {
+      "count": 9,
+      "leaf_hashes": [
+        "f28108e6369d555a3dadcaf7339a3e2071162b6db0b13d83ea74c2f35d4ca808",
+        "46eeea8fc7ead77f8bee8b87c907ca98341199779a084d205d1cf69b2c0d1f60",
+        "93aa11463e3b684b8692b043088105fb14a300fb187738cab250ddeea21891ec",
+        "4bcbb98423ee911dd045d97100355dbbe18c1b0337b647a416f5585c77925c70",
+        "e2b0e7e52c4be097d58e142c52da8c667f70ee6d35d2169ac2da8d84162d0e3b",
+        "158ea0b392a0e513ed1c23f9335ddb5892b34863cd12a6509ba0424eeea9cc25",
+        "9895ac75f8bd21f832dc59d23336c612f9c110c5087d97b0fa15cf2a17c06333",
+        "2dede897e0d1d7281209e28872031cd8333789dc721d9d20c66b45131a708e44",
+        "a16c6203d0fbe19971b511c8a70b37a38ac3ad54b6379f88068f0e4644be9be3"
+      ],
+      "last_results_hash": "f3778cca2b03e1c0d8eaae70d48086edfa8f8499aba3bbe0de3147db6152a4f1"
+    },
+    {
+      "count": 10000,
+      "leaf_hashes": [],
+      "last_results_hash": "b7fd67127f4f6b29a41f42a8e18164412f36387340c72a25d0b2b429daae39ae"
+    }
+  ]
+}

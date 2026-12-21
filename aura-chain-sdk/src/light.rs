@@ -75,8 +75,16 @@ pub const MAX_BLOCKS: usize = 32;
 pub const MAX_VALIDATORS: usize = 10_000;
 
 /// Najwięcej nagłówków wstecz od zaufanego w [`Trusted::back`]: okno `timeout_height` transakcji
-/// (100 bloków) z zapasem (H1 planu).
+/// ([`TIMEOUT_BLOCKS`]) z zapasem na przystanek ([`ANCHOR_SPAN`]).
 pub const MAX_BACK: usize = 128;
+
+/// Okno transakcji aury podpisanej przez skarbiec: `timeout_height` to wysokość zaufanego
+/// nagłówka przy podpisie plus tyle bloków, więc transakcja wchodzi najwyżej w tylu blokach.
+pub const TIMEOUT_BLOCKS: u64 = 100;
+
+/// Przystanek wpisu w toku z `timeout_height` t to nagłówek z [t+1, t+[`ANCHOR_SPAN`]]: od niego
+/// łańcuch skrótów w dół sięga każdego bloku okna transakcji w [`MAX_BACK`] nagłówkach.
+pub const ANCHOR_SPAN: u64 = MAX_BACK as u64 - TIMEOUT_BLOCKS;
 
 /// Okres zaufania (FW-299): krótszy z [`TRUST_PERIOD_CAP`] i 2/3 okresu odwiązania aury. Powstaje
 /// tylko z okresu odwiązania, więc nikt nie poda wprost dłuższego okna.
@@ -245,34 +253,7 @@ impl Trusted {
     /// `headers` idą w dół od wysokości o 1 niższej, a skrót każdego to `last_block_id` nagłówka
     /// o 1 wyższego. Od 1 do [`MAX_BACK`] nagłówków.
     pub fn back(&self, headers: &[Header]) -> Result<Linked, LightError> {
-        if headers.is_empty() || headers.len() > MAX_BACK {
-            return Err(LightError::Unlinked {
-                height: self.height(),
-                reason: format!(
-                    "{} headers back, not between 1 and {MAX_BACK}",
-                    headers.len()
-                ),
-            });
-        }
-        let mut above = &self.block.signed_header.header;
-        for header in headers {
-            // Skrót obejmuje chain-id i wysokość, więc nagłówek z tym skrótem to prawdziwy
-            // poprzednik: ten sam łańcuch i wysokość o 1 niższa.
-            if above.last_block_id.map(|id| id.hash) != Some(header.hash()) {
-                return Err(LightError::Unlinked {
-                    height: header.height.value(),
-                    reason: format!(
-                        "its hash {} is not the last block of the header of height {}",
-                        header.hash(),
-                        above.height
-                    ),
-                });
-            }
-            above = header;
-        }
-        Ok(Linked {
-            header: above.clone(),
-        })
+        Linked::from(self).back(headers)
     }
 }
 
@@ -298,6 +279,149 @@ impl Linked {
     pub fn hash(&self) -> Hash {
         self.header.hash()
     }
+
+    /// Nagłówek wysokości o `headers.len()` niższej, związany z tym łańcuchem skrótów:
+    /// `headers` idą w dół od wysokości o 1 niższej, a skrót każdego to `last_block_id` nagłówka
+    /// o 1 wyższego. Od 1 do [`MAX_BACK`] nagłówków.
+    pub fn back(&self, headers: &[Header]) -> Result<Linked, LightError> {
+        let chain = self.chain(headers)?;
+        Ok(chain.into_iter().next_back().expect("at least one header"))
+    }
+
+    /// Jak [`Linked::back`], z każdym nagłówkiem łańcucha po kolei w dół, bez tego nagłówka.
+    pub fn chain(&self, headers: &[Header]) -> Result<Vec<Linked>, LightError> {
+        if headers.is_empty() || headers.len() > MAX_BACK {
+            return Err(LightError::Unlinked {
+                height: self.height(),
+                reason: format!(
+                    "{} headers back, not between 1 and {MAX_BACK}",
+                    headers.len()
+                ),
+            });
+        }
+        let mut above = &self.header;
+        for header in headers {
+            // Skrót obejmuje chain-id i wysokość, więc nagłówek z tym skrótem to prawdziwy
+            // poprzednik: ten sam łańcuch i wysokość o 1 niższa.
+            if above.last_block_id.map(|id| id.hash) != Some(header.hash()) {
+                return Err(LightError::Unlinked {
+                    height: header.height.value(),
+                    reason: format!(
+                        "its hash {} is not the last block of the header of height {}",
+                        header.hash(),
+                        above.height
+                    ),
+                });
+            }
+            above = header;
+        }
+        Ok(headers
+            .iter()
+            .map(|header| Linked {
+                header: header.clone(),
+            })
+            .collect())
+    }
+
+    /// Nagłówek przystanku `anchor`, gdy `header` jest dokładnie nim: ten sam chain-id, wysokość
+    /// i skrót.
+    pub fn anchored(anchor: &Anchor, header: Header) -> Result<Linked, LightError> {
+        let height = header.height.value();
+        if header.chain_id.as_str() != anchor.chain_id {
+            return Err(LightError::OtherChain {
+                chain_id: header.chain_id.to_string(),
+            });
+        }
+        if height != anchor.height || header.hash().as_bytes() != anchor.hash {
+            return Err(LightError::Unlinked {
+                height,
+                reason: format!(
+                    "its hash {} is not the anchor {} of height {}",
+                    header.hash(),
+                    hex::encode_upper(anchor.hash),
+                    anchor.height
+                ),
+            });
+        }
+        Ok(Linked { header })
+    }
+}
+
+/// Przystanek: nagłówek na zaufanym łańcuchu zapamiętany dla wpisu w toku, od którego później
+/// dowodzi się bloków okna transakcji ([`ANCHOR_SPAN`]). Powstaje z nagłówka [`Linked`] albo
+/// [`Trusted`], a z zapisu tylko przez [`Anchor::restore`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Anchor {
+    chain_id: String,
+    height: u64,
+    hash: [u8; 32],
+}
+
+impl Anchor {
+    /// Przystanek, któremu wołający już ufał i który przechował (jak [`restore`] przy zaufanym
+    /// nagłówku): sam chain-id, wysokość i skrót.
+    pub fn restore(chain_id: String, height: u64, hash: [u8; 32]) -> Self {
+        Self {
+            chain_id,
+            height,
+            hash,
+        }
+    }
+
+    /// Chain-id aury.
+    pub fn chain_id(&self) -> &str {
+        &self.chain_id
+    }
+
+    /// Wysokość nagłówka.
+    pub fn height(&self) -> u64 {
+        self.height
+    }
+
+    /// Skrót nagłówka.
+    pub fn hash(&self) -> [u8; 32] {
+        self.hash
+    }
+}
+
+impl From<&Linked> for Anchor {
+    fn from(linked: &Linked) -> Self {
+        Self {
+            chain_id: linked.header.chain_id.to_string(),
+            height: linked.height(),
+            hash: hash_bytes(linked.hash()),
+        }
+    }
+}
+
+impl From<&Trusted> for Anchor {
+    fn from(trusted: &Trusted) -> Self {
+        Self::from(&Linked::from(trusted))
+    }
+}
+
+/// 32 bajty skrótu SHA-256 nagłówka.
+fn hash_bytes(hash: Hash) -> [u8; 32] {
+    hash.as_bytes()
+        .try_into()
+        .expect("a header hash is SHA-256")
+}
+
+/// Wysokość, do której odświeżenie zaufania z wysokości `trusted` może iść, gdy chce `wanted`,
+/// a wpisy w toku bez przystanku mają `timeout_height` z `timeouts`: najwyżej t+1 najmniejszego t,
+/// którego blok t+1 jest jeszcze przed nim. Wołający po każdym odświeżeniu zapisuje przystanek
+/// wpisom, dla których [`anchors`] jest prawdą, zanim pójdzie dalej.
+pub fn target(trusted: u64, wanted: u64, timeouts: impl IntoIterator<Item = u64>) -> u64 {
+    timeouts
+        .into_iter()
+        .filter(|timeout| *timeout >= trusted)
+        .map(|timeout| timeout.saturating_add(1))
+        .fold(wanted, u64::min)
+}
+
+/// Czy nagłówek wysokości `height` jest przystankiem wpisu z `timeout_height` `timeout`.
+pub fn anchors(height: u64, timeout: u64) -> bool {
+    height > timeout && height - timeout <= ANCHOR_SPAN
 }
 
 impl From<&Trusted> for Linked {

@@ -6,9 +6,9 @@ mod common;
 use std::time::Duration;
 
 use aura_chain_sdk::light::{
-    self, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, BLOCK_MAX_TXS, CONSENSUS_HASH, Checkpoint, LightError,
-    Linked, MAX_BACK, MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod, Trusted,
-    Update,
+    self, Anchor, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, BLOCK_MAX_TXS, CONSENSUS_HASH, Checkpoint,
+    LightError, Linked, MAX_BACK, MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod,
+    Trusted, Update,
 };
 use aura_chain_testing::blocks::{corrupt, corrupt_at};
 use common::*;
@@ -876,6 +876,93 @@ fn a_past_header_is_linked_only_through_the_last_block_ids_from_the_trusted_one(
     );
     // Dokładnie MAX_BACK przechodzi limit liczby (i odpada dopiero na drugim ogniwie).
     unlinked(&vec![header(7); MAX_BACK], 7, "of height 7");
+}
+
+#[test]
+fn the_chain_back_has_every_header_and_continues_from_a_linked_one() {
+    let (chain, _, _) = comet_chain();
+    let header = |height: usize| chain[height].signed_header.header.clone();
+    let top = trusted_at(&chain[8]);
+    let linked = Linked::from(&top)
+        .chain(&[header(7), header(6), header(5)])
+        .unwrap();
+    let heights: Vec<u64> = linked.iter().map(Linked::height).collect();
+    assert_eq!(heights, [7, 6, 5]);
+    for (got, height) in linked.iter().zip([7, 6, 5]) {
+        assert_eq!(got.header(), &header(height));
+    }
+    // Od związanego nagłówka łańcuch idzie dalej tak samo jak od zaufanego.
+    let lower = linked[2].chain(&[header(4), header(3)]).unwrap();
+    assert_eq!(lower[1], Linked::from(&trusted_at(&chain[3])));
+    assert_eq!(linked[2].back(&[header(4)]).unwrap().height(), 4);
+    assert!(matches!(
+        linked[2].chain(&[header(3)]),
+        Err(LightError::Unlinked { height: 3, .. })
+    ));
+}
+
+#[test]
+fn an_anchor_is_only_the_header_with_its_chain_height_and_hash() {
+    let (chain, _, _) = comet_chain();
+    let header = |height: usize| chain[height].signed_header.header.clone();
+    let top = trusted_at(&chain[8]);
+    let linked = top.back(&[header(7), header(6)]).unwrap();
+    let anchor = Anchor::from(&linked);
+    assert_eq!(
+        (anchor.height(), anchor.chain_id()),
+        (6, header(6).chain_id.as_str())
+    );
+    assert_eq!(anchor, Anchor::from(&trusted_at(&chain[6])));
+    let restored = Anchor::restore(anchor.chain_id().to_owned(), anchor.height(), anchor.hash());
+    assert_eq!(Linked::anchored(&restored, header(6)), Ok(linked.clone()));
+    // Od przystanku łańcuch w dół jak od zaufanego.
+    assert_eq!(
+        Linked::anchored(&restored, header(6))
+            .unwrap()
+            .back(&[header(5), header(4)])
+            .unwrap(),
+        Linked::from(&trusted_at(&chain[4]))
+    );
+
+    // Inny nagłówek tej wysokości, inna wysokość, inny łańcuch.
+    let mut forged = header(6);
+    forged.app_hash = tendermint::AppHash::try_from(vec![7; 32]).unwrap();
+    assert!(matches!(
+        Linked::anchored(&restored, forged),
+        Err(LightError::Unlinked { height: 6, .. })
+    ));
+    assert!(matches!(
+        Linked::anchored(&restored, header(5)),
+        Err(LightError::Unlinked { height: 5, .. })
+    ));
+    let other = Anchor::restore("other-chain".to_owned(), 6, anchor.hash());
+    assert!(matches!(
+        Linked::anchored(&other, header(6)),
+        Err(LightError::OtherChain { .. })
+    ));
+}
+
+#[test]
+fn an_update_stops_at_the_block_after_the_timeout_of_an_entry_without_an_anchor() {
+    assert_eq!(light::ANCHOR_SPAN, 28);
+    assert_eq!(light::ANCHOR_SPAN + light::TIMEOUT_BLOCKS, MAX_BACK as u64);
+    // Wpis podpisany przy zaufanej wysokości 50: timeout 150, przystanek 151.
+    assert_eq!(light::target(50, 400, [150]), 151);
+    assert_eq!(light::target(50, 120, [150]), 120);
+    assert_eq!(light::target(50, 151, [150]), 151);
+    // Najbliższy z kilku wpisów; wpisów za zaufaną już się nie zatrzymuje.
+    assert_eq!(light::target(50, 400, [170, 150, 160]), 151);
+    assert_eq!(light::target(150, 400, [150]), 151);
+    assert_eq!(light::target(151, 400, [150]), 400);
+    assert_eq!(light::target(50, 400, []), 400);
+    assert_eq!(light::target(50, 400, [u64::MAX]), 400);
+
+    // Przystanek wpisu z timeout 150 to nagłówek z [151, 178].
+    assert!(!light::anchors(150, 150));
+    assert!(light::anchors(151, 150));
+    assert!(light::anchors(178, 150));
+    assert!(!light::anchors(179, 150));
+    assert!(!light::anchors(100, 150));
 }
 
 #[test]

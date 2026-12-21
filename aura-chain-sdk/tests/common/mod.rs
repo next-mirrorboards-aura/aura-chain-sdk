@@ -1,7 +1,7 @@
 //! Bloki testowe lekkiego klienta: tendermint-testgen podpisany prawdziwymi kluczami ed25519
 //! z `consensus_hash` protokołu i łańcuch podpisany przez CometBFT (wektor Go).
 
-#![allow(dead_code)] // Nie każdy test używa każdej części.
+#![allow(dead_code, unused_imports)] // Nie każdy test używa każdej części.
 
 use std::time::Duration;
 
