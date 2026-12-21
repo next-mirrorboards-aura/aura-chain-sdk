@@ -12,7 +12,7 @@ import (
 // i `korea_caller`: część z SDL (koperta w Cell.spec.guard), część to stałe operatora, a adres
 // nasłuchu ustawia sama aura-cell. Skrót całej konfiguracji wiąże pakiet sekretów, więc te
 // zmienne i ich wartości stałe są wspólne dla operatora, nadawcy i `x deploy`; plik
-// testdata/cell/guard-environment.json SDK przypina je dla Go, strażnika i aura-cell.
+// testdata/cell/guard-environment.json SDK przypina je dla Go i strażnika (aura-cell od cięcia K17).
 const (
 	// GuardPort to port strażnika w podzie komórki (stała GUARD_PORT aura-cell): na nim brama
 	// i usługa najmu dosięgają strażnika.
@@ -93,8 +93,10 @@ type GuardVar struct {
 	// +kubebuilder:validation:MaxLength=64
 	Name string `json:"name"`
 
-	// Value to wartość zmiennej.
+	// Value to wartość zmiennej, bez `$`: kubelet rozwija w wartości odwołania `$(ZMIENNA)`
+	// i `$$`, więc strażnik dostałby co innego, niż sprawdza przyjęcie i liczy nadawca.
 	// +kubebuilder:validation:MaxLength=512
+	// +kubebuilder:validation:Pattern=`^[^$]*$`
 	Value string `json:"value"`
 }
 
@@ -104,12 +106,13 @@ var (
 	ErrGuardName = errors.New("not a variable of the guard envelope")
 	// ErrGuardTwice to zmienna podana w kopercie dwa razy.
 	ErrGuardTwice = errors.New("a variable of the guard envelope given twice")
-	// ErrGuardValue to wartość, której zmienna środowiska nie uniesie albo zbyt długa.
+	// ErrGuardValue to wartość, której zmienna środowiska nie uniesie, którą kubelet by rozwinął
+	// (`$`), albo zbyt długa.
 	ErrGuardValue = errors.New("a value the guard envelope does not take")
 )
 
 // CheckGuard sprawdza kopertę strażnika: tylko zmienne z GuardEnvelopeNames, każda raz, wartości
-// bez NUL i nie dłuższe niż GuardValueLength.
+// bez NUL i `$` i nie dłuższe niż GuardValueLength.
 func CheckGuard(envelope []GuardVar) error {
 	seen := make(map[string]bool, len(envelope))
 	for _, variable := range envelope {
@@ -123,7 +126,7 @@ func CheckGuard(envelope []GuardVar) error {
 
 		seen[variable.Name] = true
 
-		if len(variable.Value) > GuardValueLength || strings.ContainsRune(variable.Value, 0) {
+		if len(variable.Value) > GuardValueLength || strings.ContainsAny(variable.Value, "\x00$") {
 			return fmt.Errorf("%w: %s", ErrGuardValue, variable.Name)
 		}
 	}

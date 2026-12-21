@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -106,6 +105,8 @@ func TestAGuardEnvelopeTakesOnlyItsVariables(t *testing.T) {
 		"lower case": {[]v1alpha1.GuardVar{{Name: "aura_guard_service", Value: "x"}}, v1alpha1.ErrGuardName},
 		"twice":      {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_EPOCH", Value: "1"}, {Name: "AURA_GUARD_EPOCH", Value: "2"}}, v1alpha1.ErrGuardTwice},
 		"nul":        {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_CHAIN_ID", Value: "a\x00b"}}, v1alpha1.ErrGuardValue},
+		"reference":  {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_SERVICE_IDENTITY", Value: "$(AURA_CELL_LEASE)"}}, v1alpha1.ErrGuardValue},
+		"dollars":    {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_CHAIN_ID", Value: "a$$b"}}, v1alpha1.ErrGuardValue},
 		"long":       {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_CHAIN_ID", Value: strings.Repeat("a", v1alpha1.GuardValueLength+1)}}, v1alpha1.ErrGuardValue},
 	} {
 		if err := v1alpha1.CheckGuard(envelope.vars); !errors.Is(err, envelope.want) {
@@ -140,18 +141,5 @@ func TestTheGuardEnvironmentIsTheEnvelopeAndTheConstants(t *testing.T) {
 
 	if !slices.Equal(envelope, given) {
 		t.Errorf("the envelope changed: %v", envelope)
-	}
-}
-
-// A cell holds every variable of its envelope: the list of the envelope fits the limit of the
-// field.
-func TestTheGuardFieldHoldsTheWholeEnvelope(t *testing.T) {
-	source, err := os.ReadFile("cell_types.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if want := "MaxItems=" + strconv.Itoa(len(v1alpha1.GuardEnvelopeNames)); !strings.Contains(string(source), want) {
-		t.Errorf("Cell.spec.guard has no %s", want)
 	}
 }

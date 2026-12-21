@@ -1,5 +1,5 @@
 {
-  "comment": "Zmienne kopert strażnika komórki (FW-306) i kto je ustawia: envelope z SDL przez Cell.spec.guard, operator jako stałe, cell sama aura-cell. Sprawdzają go aura-chain-sdk (Go), aura-guard i aura-cell.",
+  "comment": "Zmienne kopert strażnika komórki (FW-306) i kto je ustawia: envelope z SDL przez Cell.spec.guard, operator jako stałe, cell sama aura-cell. Sprawdzają go aura-chain-sdk (Go) i aura-guard, a aura-cell od cięcia K17.",
   "envelope": [
     "AURA_GUARD_AURA",
     "AURA_GUARD_AURA_RPC",
