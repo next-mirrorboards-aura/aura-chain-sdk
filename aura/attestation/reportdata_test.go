@@ -27,6 +27,9 @@ type reportDataVectors struct {
 		LeaseText  string `json:"lease_text"`
 		LeaseBytes string `json:"lease_bytes"`
 		SPKI       string `json:"spki"`
+		Service    string `json:"service"`
+		Suite      uint64 `json:"suite"`
+		HPKEKey    string `json:"hpke_key"`
 		Nonce      string `json:"nonce"`
 		ReportData string `json:"report_data"`
 	} `json:"vectors"`
@@ -77,7 +80,7 @@ func knownVectors(t *testing.T) reportDataVectors {
 // The lease, its bytes and the report data are those of the known vectors aura-cell checks too.
 func TestTheReportDataIsThatOfTheKnownVectors(t *testing.T) {
 	vectors := knownVectors(t)
-	if len(vectors.Vectors) != 6 {
+	if len(vectors.Vectors) != 9 {
 		t.Fatalf("%d vectors", len(vectors.Vectors))
 	}
 
@@ -107,12 +110,29 @@ func TestTheReportDataIsThatOfTheKnownVectors(t *testing.T) {
 			got, err = NonceData(lease, nonce)
 		case "tls":
 			got, err = TLSData(lease, unhex(t, vector.SPKI), nonce)
+		case "secrets":
+			got, err = SecretsData(lease, vector.Service, vector.Suite, [32]byte(unhex(t, vector.HPKEKey)), nonce)
 		default:
 			t.Fatalf("a vector of kind %q", vector.Kind)
 		}
 
 		if err != nil || !bytes.Equal(got[:], unhex(t, vector.ReportData)) {
 			t.Errorf("%s %s: %x (%v)", vector.Kind, vector.LeaseText, got, err)
+		}
+	}
+}
+
+// The secrets domain takes only the name of a service: no text the chain does not take as a name
+// passes, also one of more than 255 bytes, whose length would not fit its byte.
+func TestTheSecretsDataTakesOnlyTheNameOfAService(t *testing.T) {
+	lease, err := ParseLease(knownVectors(t).Vectors[0].LeaseText)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, service := range []string{"", "ma/echo", "mania/", "mania/echo/x", "Mania/echo", string(make([]byte, 256))} {
+		if _, err := SecretsData(lease, service, 1, [32]byte{}, [64]byte{}); err == nil {
+			t.Errorf("%q taken as a service", service)
 		}
 	}
 }
