@@ -1,0 +1,793 @@
+//! Dostawca bloków lekkiego klienta z CometBFT RPC (krok 3 planu FW-296): z odpowiedzi węzła
+//! robi to, co sprawdza rdzeń ([`crate::light`], [`crate::outcome`]), z limitami ze stałych,
+//! nie z pól odpowiedzi.
+//!
+//! Nic, co węzeł podał, nie wychodzi stąd niesprawdzone: publiczne wyjścia [`Source`] to
+//! [`Trusted`] (przez rdzeń), [`Proven`] (przez `outcome::prove` z nagłówkiem [`Linked`]) i sama
+//! wysokość najnowszego nagłówka ([`Source::latest`]), która tylko wskazuje cel odświeżenia.
+//! Parsowanie jest prywatne.
+//!
+//! Wejście-wyjście podaje wołający przez [`Fetch`] (strażnik i `x` przez HTTP, przeglądarka
+//! przez `fetch`); ten moduł nie ma sieci ani zegara, więc buduje się do przeglądarki (FW-293).
+//! Węzeł bez danych (przycięty, bez wyników, za nisko) daje [`CometError::Unavailable`]: to zawsze
+//! „nieznany, spróbuj innego węzła”, nigdy dowód porażki ani stan trwały.
+
+use std::fmt;
+use std::marker::PhantomData;
+
+use base64::Engine as _;
+use serde::Deserialize;
+use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use sha2::{Digest, Sha256};
+use tendermint::Time;
+use tendermint::block::Header;
+use tendermint::block::signed_header::SignedHeader;
+use tendermint::validator::{Info, Set};
+use tendermint_light_client_verifier::types::LightBlock;
+
+use crate::light::{
+    self, BLOCK_MAX_BYTES, Checkpoint, LightError, Linked, MAX_BACK, MAX_VALIDATORS, Step,
+    TrustPeriod, Trusted, Update,
+};
+use crate::outcome::{self, Outcome, OutcomeError, Proven};
+
+#[cfg(feature = "rpc")]
+mod http;
+#[cfg(feature = "rpc")]
+pub use http::HttpFetch;
+
+/// Najwięcej bajtów odpowiedzi `/commit`: [`MAX_VALIDATORS`] podpisów po około 250 bajtów JSON
+/// i nagłówek.
+pub const COMMIT_LIMIT: usize = 4 * 1024 * 1024;
+
+/// Najwięcej walidatorów na stronę `/validators` (`maxPerPage` CometBFT).
+pub const PER_PAGE: usize = 100;
+
+/// Najwięcej stron `/validators` jednego zbioru.
+pub const MAX_PAGES: usize = MAX_VALIDATORS.div_ceil(PER_PAGE);
+
+/// Najwięcej bajtów strony `/validators`: [`PER_PAGE`] walidatorów po około 300 bajtów JSON.
+pub const VALIDATORS_LIMIT: usize = 64 * 1024;
+
+/// Najwięcej bajtów odpowiedzi `/header`.
+pub const HEADER_LIMIT: usize = 8 * 1024;
+
+/// Najwięcej bajtów odpowiedzi `/block`. Blok ma w protobufie najwyżej [`BLOCK_MAX_BYTES`]
+/// (transakcje i dowody nadużyć razem); transakcje w base64 to 4/3 bajtów, dowody nadużyć
+/// w JSON do około 4 razy, a `last_commit` to podpisy jak w `/commit`.
+pub const BLOCK_LIMIT: usize = 4 * BLOCK_MAX_BYTES as usize + COMMIT_LIMIT;
+
+/// Najwięcej bajtów odpowiedzi `/block_results`. Do zmiany po AF-Q258: zdarzeń i logów wyników
+/// nie ogranicza ani `consensus_hash`, ani gaz w bajtach, więc uczciwy blok może przekroczyć
+/// każdy stały limit; wtedy wynik jest [`CometError::TooLarge`], czyli nieznany, nigdy porażka.
+pub const RESULTS_LIMIT: usize = 32 * 1024 * 1024;
+
+/// Najwięcej bajtów wszystkich odpowiedzi jednego [`Source::update`]: bisekcja [`light::MAX_BLOCKS`]
+/// bloków ze zbiorami rzędu tysiąca walidatorów. Więcej to węzeł, który karmi klienta zmyślonymi
+/// dużymi zbiorami (M2 planu kroku 3).
+pub const UPDATE_BUDGET: usize = 64 * 1024 * 1024;
+
+/// Najwięcej znaków tekstu od węzła w błędzie.
+const REASON_LENGTH: usize = 200;
+
+/// Odpowiedź HTTP węzła: status i ciało.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    /// Status HTTP.
+    pub status: u16,
+    /// Ciało.
+    pub body: Vec<u8>,
+}
+
+/// Pobranie nie dało odpowiedzi.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FetchError {
+    /// Ciało jest dłuższe niż limit.
+    #[error("the answer is longer than {limit} bytes")]
+    TooLarge {
+        /// Limit.
+        limit: usize,
+    },
+    /// Połączenie, termin, przekierowanie, kodowanie albo inna porażka transportu.
+    #[error("{0}")]
+    Failed(String),
+}
+
+/// Pobieranie odpowiedzi węzła CometBFT RPC metodą GET.
+///
+/// Kontrakt (M6 planu kroku 3):
+/// - ciało dłuższe niż `limit` bajtów to [`FetchError::TooLarge`] po odczytaniu `limit + 1`
+///   bajtów, bez czytania reszty i bez obcinania; bajty liczy się po rozpakowaniu, a najlepiej bez
+///   kompresji w ogóle;
+/// - jeden termin na całe żądanie (połączenie, nagłówki i ciało), nie na pojedynczy odczyt;
+/// - bez przekierowań i bez ciasteczek;
+/// - odpowiedź z dowolnym statusem wraca jako [`Answer`]: błędy JSON-RPC węzeł wysyła z HTTP 404
+///   i 500, a czyta je ten moduł.
+// Przyszłe wołające (strażnik, `x`) mają konkretny typ, więc `Send` przyszłości wynika z niego.
+#[allow(async_fn_in_trait)]
+pub trait Fetch {
+    /// Odpowiedź na `GET path`, gdzie `path` to ścieżka z zapytaniem, np. `/header?height=5`.
+    async fn get(&self, path: &str, limit: usize) -> Result<Answer, FetchError>;
+}
+
+/// Dlaczego dostawca nie dał zaufanego nagłówka albo dowodu.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CometError {
+    /// Rdzeń odmówił bloku.
+    #[error(transparent)]
+    Light(#[from] LightError),
+    /// Dowód wyniku się nie zgadza.
+    #[error(transparent)]
+    Outcome(#[from] OutcomeError),
+    /// Węzeł nie ma danych (przycięty, za nisko, bez wyników) albo zwrócił błąd: nieznane,
+    /// spróbuj innego węzła. Tekst pochodzi od węzła, więc nic nie dowodzi.
+    #[error("the aura node has no answer for {path}: {reason}")]
+    Unavailable {
+        /// Żądanie.
+        path: String,
+        /// Tekst węzła, oczyszczony.
+        reason: String,
+    },
+    /// Odpowiedź jest dłuższa niż limit: jak [`CometError::Unavailable`].
+    #[error("the answer of the aura node for {path} is longer than {limit} bytes")]
+    TooLarge {
+        /// Żądanie.
+        path: String,
+        /// Limit.
+        limit: usize,
+    },
+    /// Odpowiedź nie jest tym, o co pytano.
+    #[error("the answer of the aura node for {path} is invalid: {reason}")]
+    Invalid {
+        /// Żądanie.
+        path: String,
+        /// Opis.
+        reason: String,
+    },
+    /// Transport zawiódł.
+    #[error("the aura node did not answer {path}: {reason}")]
+    Fetch {
+        /// Żądanie.
+        path: String,
+        /// Opis.
+        reason: String,
+    },
+    /// Odświeżenie pobrałoby więcej niż [`UPDATE_BUDGET`] bajtów.
+    #[error("the update would fetch more than {UPDATE_BUDGET} bytes")]
+    Budget,
+    /// Nagłówek h+1 dowodu wyniku jest wyżej niż zaufany: najpierw odświeżenie.
+    #[error("the header of height {height} is above the trusted height {trusted}")]
+    NotTrusted {
+        /// Wysokość nagłówka h+1.
+        height: u64,
+        /// Zaufana wysokość.
+        trusted: u64,
+    },
+}
+
+/// Odświeżenie przerwane: błąd i najwyższy nagłówek, któremu dotąd zaufało (wołający go zapisuje).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stopped {
+    /// Błąd.
+    pub error: CometError,
+    /// Postęp.
+    pub trusted: Trusted,
+}
+
+/// Dostawca bloków z węzła CometBFT RPC.
+#[derive(Debug)]
+pub struct Source<F> {
+    fetch: F,
+}
+
+impl<F: Fetch> Source<F> {
+    /// Dostawca pobierający przez `fetch`.
+    pub fn new(fetch: F) -> Self {
+        Self { fetch }
+    }
+
+    /// Wysokość najnowszego nagłówka węzła: tylko cel odświeżenia, nic więcej.
+    pub async fn latest(&self) -> Result<u64, CometError> {
+        let header = self.header("/header".to_owned(), &mut 0).await?;
+        Ok(header.height.value())
+    }
+
+    /// Wchodzi do zaufania z punktu kontrolnego ([`light::enter`]).
+    pub async fn enter(
+        &self,
+        checkpoint: &Checkpoint,
+        period: TrustPeriod,
+        now: Time,
+    ) -> Result<Trusted, CometError> {
+        let block = self.light_block(checkpoint.height, &mut 0).await?;
+        Ok(light::enter(checkpoint, block, period, now)?)
+    }
+
+    /// Odświeża zaufanie do wysokości `target` ([`Update`]); `now` podaje chwilę przy każdym bloku,
+    /// bo pobieranie trwa. Po błędzie zwraca postęp.
+    pub async fn update(
+        &self,
+        trusted: Trusted,
+        target: u64,
+        period: TrustPeriod,
+        now: impl Fn() -> Time,
+    ) -> Result<Trusted, Box<Stopped>> {
+        let stopped = |error: CometError, trusted: &Trusted| {
+            Box::new(Stopped {
+                error,
+                trusted: trusted.clone(),
+            })
+        };
+        let start = trusted.clone();
+        let (mut update, mut step) = Update::new(trusted, target, period, now())
+            .map_err(|error| stopped(error.into(), &start))?;
+        let mut spent = 0;
+        loop {
+            match step {
+                Step::Done(trusted) => return Ok(*trusted),
+                Step::Fetch(height) => {
+                    let block = self
+                        .light_block(height, &mut spent)
+                        .await
+                        .map_err(|error| stopped(error, update.trusted()))?;
+                    step = update
+                        .feed(block, now())
+                        .map_err(|error| stopped(error.into(), update.trusted()))?;
+                }
+            }
+        }
+    }
+
+    /// Dowodzi wyniku transakcji o skrócie `tx` w bloku wysokości `height` (FW-296): blok
+    /// i wyniki od węzła, nagłówek h+1 zaufany albo związany z zaufanym (`trusted` musi być na
+    /// wysokości co najmniej h+1, najwyżej [`MAX_BACK`] wyżej).
+    pub async fn prove(
+        &self,
+        trusted: &Trusted,
+        height: u64,
+        tx: &[u8; 32],
+    ) -> Result<Proven, CometError> {
+        let next = height + 1;
+        let top = trusted.height();
+        if next > top {
+            return Err(CometError::NotTrusted {
+                height: next,
+                trusted: top,
+            });
+        }
+        let back = (top - next) as usize;
+        let linked = if back == 0 {
+            Linked::from(trusted)
+        } else {
+            if back > MAX_BACK {
+                return Err(LightError::Unlinked {
+                    height: next,
+                    reason: format!("{back} headers back, more than {MAX_BACK}"),
+                }
+                .into());
+            }
+            let mut headers = Vec::with_capacity(back);
+            for below in (next..top).rev() {
+                headers.push(
+                    self.header(format!("/header?height={below}"), &mut 0)
+                        .await?,
+                );
+            }
+            trusted.back(&headers)?
+        };
+
+        let path = format!("/block?height={height}");
+        let answer = self.get(&path, BLOCK_LIMIT, &mut 0).await?;
+        let (header, tx_hashes) = parse(&path, &answer, PhantomData::<BlockResult>)?
+            .and_then(|result| result.block)
+            .map(|block| (block.header, block.tx_hashes))
+            .ok_or_else(|| unavailable(&path, "no block"))?;
+        if header.height.value() != height {
+            return Err(invalid(&path, format!("the height {}", header.height)));
+        }
+
+        let path = format!("/block_results?height={height}");
+        let answer = self.get(&path, RESULTS_LIMIT, &mut 0).await?;
+        let results = parse(
+            &path,
+            &answer,
+            ResultsSeed {
+                expected: tx_hashes.len(),
+            },
+        )?
+        .ok_or_else(|| unavailable(&path, "no results"))?;
+        if results.height != height {
+            return Err(invalid(&path, format!("the height {}", results.height)));
+        }
+
+        Ok(outcome::prove(
+            &header,
+            &linked,
+            &tx_hashes,
+            &results.outcomes,
+            tx,
+        )?)
+    }
+
+    /// Nagłówek z `/header` (od węzła, bez sprawdzenia).
+    async fn header(&self, path: String, spent: &mut usize) -> Result<Header, CometError> {
+        let answer = self.get(&path, HEADER_LIMIT, spent).await?;
+        parse(&path, &answer, PhantomData::<HeaderResult>)?
+            .and_then(|result| result.header)
+            .ok_or_else(|| unavailable(&path, "no header"))
+    }
+
+    /// Lekki blok wysokości `height`: podpisany nagłówek i oba zbiory walidatorów, zbudowane przez
+    /// rdzeń ([`light::validators`]). Zbiór następny jest pobierany tylko wtedy, gdy nagłówek
+    /// zapowiada inny niż swój.
+    async fn light_block(&self, height: u64, spent: &mut usize) -> Result<LightBlock, CometError> {
+        let path = format!("/commit?height={height}");
+        let answer = self.get(&path, COMMIT_LIMIT, spent).await?;
+        let signed_header = parse(&path, &answer, PhantomData::<CommitResult>)?
+            .map(|result| result.signed_header)
+            .ok_or_else(|| unavailable(&path, "no commit"))?;
+        if signed_header.header.height.value() != height {
+            return Err(invalid(
+                &path,
+                format!("the height {}", signed_header.header.height),
+            ));
+        }
+        let validators = self.validators(height, spent).await?;
+        let header = &signed_header.header;
+        let next_validators = if header.next_validators_hash == header.validators_hash {
+            validators.clone()
+        } else {
+            self.validators(height + 1, spent).await?
+        };
+        Ok(LightBlock::new(
+            signed_header,
+            validators,
+            next_validators,
+            tendermint::node::Id::new([0; 20]),
+        ))
+    }
+
+    /// Zbiór walidatorów wysokości `height` ze wszystkich stron `/validators`.
+    async fn validators(&self, height: u64, spent: &mut usize) -> Result<Set, CometError> {
+        let mut all: Vec<Info> = Vec::new();
+        let mut total = None;
+        for page in 1..=MAX_PAGES {
+            let path = format!("/validators?height={height}&page={page}&per_page={PER_PAGE}");
+            let answer = self.get(&path, VALIDATORS_LIMIT, spent).await?;
+            let result = parse(&path, &answer, PhantomData::<ValidatorsResult>)?
+                .ok_or_else(|| unavailable(&path, "no validators"))?;
+            let count = result.validators.len();
+            if result.block_height != height {
+                return Err(invalid(
+                    &path,
+                    format!("the height {}", result.block_height),
+                ));
+            }
+            if result.count != count || count > PER_PAGE {
+                return Err(invalid(
+                    &path,
+                    format!("{count} validators, count {}", result.count),
+                ));
+            }
+            let expected = *total.get_or_insert(result.total);
+            if result.total != expected || expected == 0 || expected > MAX_VALIDATORS {
+                return Err(invalid(&path, format!("the total {}", result.total)));
+            }
+            all.extend(result.validators);
+            if all.len() == expected {
+                return Ok(light::validators(height, all)?);
+            }
+            // Każda strona poza ostatnią jest pełna.
+            if count != PER_PAGE || all.len() > expected {
+                return Err(invalid(
+                    &path,
+                    format!("{count} validators on a page before the last one"),
+                ));
+            }
+        }
+        Err(invalid(
+            &format!("/validators?height={height}"),
+            format!("more than {MAX_PAGES} pages"),
+        ))
+    }
+
+    /// Odpowiedź na `path` najwyżej `limit` bajtów, licząca bajty do budżetu odświeżenia.
+    async fn get(&self, path: &str, limit: usize, spent: &mut usize) -> Result<Answer, CometError> {
+        let answer = self
+            .fetch
+            .get(path, limit)
+            .await
+            .map_err(|error| match error {
+                FetchError::TooLarge { limit } => CometError::TooLarge {
+                    path: path.to_owned(),
+                    limit,
+                },
+                FetchError::Failed(reason) => CometError::Fetch {
+                    path: path.to_owned(),
+                    reason: clean(&reason),
+                },
+            })?;
+        if answer.body.len() > limit {
+            return Err(CometError::TooLarge {
+                path: path.to_owned(),
+                limit,
+            });
+        }
+        *spent += answer.body.len();
+        if *spent > UPDATE_BUDGET {
+            return Err(CometError::Budget);
+        }
+        Ok(answer)
+    }
+}
+
+fn unavailable(path: &str, reason: &str) -> CometError {
+    CometError::Unavailable {
+        path: path.to_owned(),
+        reason: reason.to_owned(),
+    }
+}
+
+fn invalid(path: &str, reason: impl Into<String>) -> CometError {
+    CometError::Invalid {
+        path: path.to_owned(),
+        reason: reason.into(),
+    }
+}
+
+/// Tekst od węzła bez znaków sterujących (sekwencje terminala) i najwyżej [`REASON_LENGTH`] znaków.
+fn clean(text: &str) -> String {
+    text.chars()
+        .filter(|character| !character.is_control())
+        .take(REASON_LENGTH)
+        .collect()
+}
+
+/// Wynik koperty JSON-RPC 2.0 z odpowiedzi `answer` na `path`: `None`, gdy wynik to `null`.
+/// Błąd JSON-RPC (węzeł wysyła go z HTTP 404 i 500) to [`CometError::Unavailable`].
+fn parse<'a, S: DeserializeSeed<'a>>(
+    path: &str,
+    answer: &'a Answer,
+    seed: S,
+) -> Result<Option<S::Value>, CometError> {
+    let mut deserializer = serde_json::Deserializer::from_slice(&answer.body);
+    let envelope = EnvelopeSeed(seed)
+        .deserialize(&mut deserializer)
+        .and_then(|envelope| deserializer.end().map(|()| envelope))
+        .map_err(|error| invalid(path, clean(&error.to_string())))?;
+    match (answer.status, envelope) {
+        (200, Envelope::Result(result)) => Ok(result),
+        (200 | 404 | 500, Envelope::Error(error)) => Err(CometError::Unavailable {
+            path: path.to_owned(),
+            reason: clean(&format!("{} {}", error.message, error.data)),
+        }),
+        (status, _) => Err(invalid(path, format!("the status {status}"))),
+    }
+}
+
+/// Koperta JSON-RPC 2.0: dokładnie jedno z `result` i `error`.
+enum Envelope<T> {
+    Result(Option<T>),
+    Error(RpcError),
+}
+
+#[derive(Deserialize)]
+struct RpcError {
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    data: String,
+}
+
+struct EnvelopeSeed<S>(S);
+
+impl<'de, S: DeserializeSeed<'de>> DeserializeSeed<'de> for EnvelopeSeed<S> {
+    type Value = Envelope<S::Value>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_map(self)
+    }
+}
+
+impl<'de, S: DeserializeSeed<'de>> Visitor<'de> for EnvelopeSeed<S> {
+    type Value = Envelope<S::Value>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a JSON-RPC 2.0 answer")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut seed = Some(self.0);
+        let mut version = None;
+        let mut envelope = None;
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "jsonrpc" => {
+                    if version.replace(map.next_value::<String>()?).is_some() {
+                        return Err(de::Error::duplicate_field("jsonrpc"));
+                    }
+                }
+                "result" => {
+                    let seed = seed
+                        .take()
+                        .ok_or_else(|| de::Error::duplicate_field("result"))?;
+                    if envelope.is_some() {
+                        return Err(de::Error::custom("both a result and an error"));
+                    }
+                    envelope = Some(Envelope::Result(map.next_value_seed(Nullable(seed))?));
+                }
+                "error" => {
+                    if envelope.is_some() {
+                        return Err(de::Error::custom(
+                            "both a result and an error, or two errors",
+                        ));
+                    }
+                    envelope = Some(Envelope::Error(map.next_value()?));
+                }
+                _ => {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        if version.as_deref() != Some("2.0") {
+            return Err(de::Error::custom("not JSON-RPC 2.0"));
+        }
+        envelope.ok_or_else(|| de::Error::custom("neither a result nor an error"))
+    }
+}
+
+/// `null` albo wartość nasienia.
+struct Nullable<S>(S);
+
+impl<'de, S: DeserializeSeed<'de>> DeserializeSeed<'de> for Nullable<S> {
+    type Value = Option<S::Value>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_option(self)
+    }
+}
+
+impl<'de, S: DeserializeSeed<'de>> Visitor<'de> for Nullable<S> {
+    type Value = Option<S::Value>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a value or null")
+    }
+
+    fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
+        Ok(None)
+    }
+
+    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        self.0.deserialize(deserializer).map(Some)
+    }
+}
+
+/// Liczba całkowita CometBFT w JSON: tekst dziesiętny.
+fn integer<'de, D: Deserializer<'de>, T: std::str::FromStr>(
+    deserializer: D,
+) -> Result<T, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    text.parse()
+        .map_err(|_| de::Error::custom(format!("not an integer: {}", clean(&text))))
+}
+
+#[derive(Deserialize)]
+struct CommitResult {
+    signed_header: SignedHeader,
+}
+
+#[derive(Deserialize)]
+struct HeaderResult {
+    header: Option<Header>,
+}
+
+#[derive(Deserialize)]
+struct ValidatorsResult {
+    #[serde(deserialize_with = "integer")]
+    block_height: u64,
+    validators: Vec<Info>,
+    #[serde(deserialize_with = "integer")]
+    count: usize,
+    #[serde(deserialize_with = "integer")]
+    total: usize,
+}
+
+/// `/block` bez tego, czego dowód nie używa: nagłówek i skróty transakcji liczone przy czytaniu,
+/// bez trzymania bajtów transakcji, dowodów nadużyć i `last_commit` (M1 planu kroku 3).
+#[derive(Deserialize)]
+struct BlockResult {
+    block: Option<Block>,
+}
+
+#[derive(Deserialize)]
+struct Block {
+    header: Header,
+    #[serde(rename = "data", deserialize_with = "hashes")]
+    tx_hashes: Vec<[u8; 32]>,
+}
+
+/// Skróty SHA-256 transakcji z `data.txs` (base64), bez trzymania bajtów.
+fn hashes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 32]>, D::Error> {
+    #[derive(Deserialize)]
+    struct Data {
+        #[serde(default, deserialize_with = "txs")]
+        txs: Vec<[u8; 32]>,
+    }
+    Ok(Data::deserialize(deserializer)?.txs)
+}
+
+fn txs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 32]>, D::Error> {
+    struct Txs;
+
+    impl<'de> Visitor<'de> for Txs {
+        type Value = Vec<[u8; 32]>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            formatter.write_str("transactions in base64 or null")
+        }
+
+        fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
+            Ok(Vec::new())
+        }
+
+        fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
+            Ok(Vec::new())
+        }
+
+        fn visit_some<D: Deserializer<'de>>(
+            self,
+            deserializer: D,
+        ) -> Result<Self::Value, D::Error> {
+            deserializer.deserialize_seq(self)
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut hashes = Vec::new();
+            let mut bytes = Vec::new();
+            while let Some(tx) = seq.next_element::<std::borrow::Cow<'de, str>>()? {
+                bytes.clear();
+                base64::engine::general_purpose::STANDARD
+                    .decode_vec(tx.as_bytes(), &mut bytes)
+                    .map_err(|_| de::Error::custom("a transaction is not base64"))?;
+                hashes.push(Sha256::digest(&bytes).into());
+            }
+            Ok(hashes)
+        }
+    }
+
+    deserializer.deserialize_option(Txs)
+}
+
+/// Wyniki bloku z `/block_results`.
+struct Results {
+    height: u64,
+    outcomes: Vec<Outcome>,
+}
+
+/// `/block_results` z najwyżej `expected` wynikami: wynik ponad liczbę transakcji bloku to odmowa
+/// przed jego zbudowaniem (M1 planu kroku 3); zdarzenia, log, info i codespace są pomijane.
+struct ResultsSeed {
+    expected: usize,
+}
+
+impl<'de> DeserializeSeed<'de> for ResultsSeed {
+    type Value = Results;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_map(self)
+    }
+}
+
+impl<'de> Visitor<'de> for ResultsSeed {
+    type Value = Results;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("the results of a block")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut height = None;
+        let mut outcomes = None;
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "height" => {
+                    let text = map.next_value::<String>()?;
+                    let value = text.parse().map_err(|_| de::Error::custom("the height"))?;
+                    if height.replace(value).is_some() {
+                        return Err(de::Error::duplicate_field("height"));
+                    }
+                }
+                "txs_results" => {
+                    let seed = Nullable(Bounded {
+                        most: self.expected,
+                    });
+                    let value = map.next_value_seed(seed)?.unwrap_or_default();
+                    if outcomes.replace(value).is_some() {
+                        return Err(de::Error::duplicate_field("txs_results"));
+                    }
+                }
+                _ => {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(Results {
+            height: height.ok_or_else(|| de::Error::missing_field("height"))?,
+            outcomes: outcomes.ok_or_else(|| de::Error::missing_field("txs_results"))?,
+        })
+    }
+}
+
+/// Lista najwyżej `most` wyników.
+struct Bounded {
+    most: usize,
+}
+
+impl<'de> DeserializeSeed<'de> for Bounded {
+    type Value = Vec<Outcome>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Bounded {
+    type Value = Vec<Outcome>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        write!(formatter, "at most {} results", self.most)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let mut outcomes = Vec::new();
+        while outcomes.len() < self.most {
+            match seq.next_element::<Entry>()? {
+                Some(entry) => outcomes.push(entry.into()),
+                None => return Ok(outcomes),
+            }
+        }
+        if seq.next_element::<IgnoredAny>()?.is_some() {
+            return Err(de::Error::custom(format!(
+                "more results than the {} transactions of the block",
+                self.most
+            )));
+        }
+        Ok(outcomes)
+    }
+}
+
+/// Wynik transakcji: tylko pola pod `last_results_hash`.
+#[derive(Deserialize)]
+struct Entry {
+    #[serde(default)]
+    code: u32,
+    #[serde(default, deserialize_with = "data")]
+    data: Vec<u8>,
+    #[serde(default, deserialize_with = "integer")]
+    gas_wanted: i64,
+    #[serde(default, deserialize_with = "integer")]
+    gas_used: i64,
+}
+
+impl From<Entry> for Outcome {
+    fn from(entry: Entry) -> Self {
+        Self {
+            code: entry.code,
+            data: entry.data,
+            gas_wanted: entry.gas_wanted,
+            gas_used: entry.gas_used,
+        }
+    }
+}
+
+/// `data` wyniku: base64 albo `null`.
+fn data<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+    let text = Option::<std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
+    match text {
+        None => Ok(Vec::new()),
+        Some(text) => base64::engine::general_purpose::STANDARD
+            .decode(text.as_bytes())
+            .map_err(|_| de::Error::custom("data is not base64")),
+    }
+}

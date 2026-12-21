@@ -1,6 +1,7 @@
 //! Wynik transakcji aury z dowodem (FW-296): transakcja o skrócie T jest w bloku wysokości h na
 //! pozycji i, a jej wynik to R, gdy:
-//! - nagłówki h i h+1 są zaufane ([`crate::light`]), a h+1 wskazuje h (`last_block_id`);
+//! - nagłówek h+1 jest na zaufanym łańcuchu ([`Linked`]), a jego `last_block_id` to skrót
+//!   nagłówka h (więc i h jest na tym łańcuchu, choć przyszedł od węzła);
 //! - `data_hash` nagłówka h to drzewo Merkle CometBFT nad skrótami SHA-256 transakcji bloku
 //!   (`Txs.Hash`);
 //! - `last_results_hash` nagłówka h+1 to drzewo nad wynikami bloku h zakodowanymi w protobufie
@@ -12,9 +13,13 @@
 //! może stać w bloku kilka razy, np. [T, U, T]: pierwsze T pada w ante (sekwencja konta się nie
 //! podbija), U zasila konto, drugie T przechodzi. Przy sekwencjach przejść może najwyżej jedno
 //! wystąpienie, więc skutkiem T jest wystąpienie z kodem 0, a gdy go nie ma, pierwsze. Kod 0 jest
-//! ostateczny; porażka jest ostateczna dopiero wtedy, gdy zaufana wysokość przekroczy
-//! `timeout_height` T, bo do tego czasu T może wejść do późniejszego bloku (tego pilnuje
-//! wołający).
+//! ostateczny. Porażka z bloku nigdy nie jest ostateczna sama: T odrzucony w ante może wejść do
+//! późniejszego bloku. Ostateczna jest dopiero z dowodem stanu konta na zaufanej wysokości ponad
+//! `timeout_height` T z sekwencją nie większą niż sekwencja T (tego pilnuje wołający).
+//!
+//! Dowiedzione są tylko pola pod skrótem: `code` (zero albo nie), `data` i gaz. `codespace`,
+//! `log`, `info` i zdarzenia nie są pod skrótem, więc znaczenie niezerowego kodu (zależne od
+//! `codespace`) nie jest dowiedzione i żadna decyzja od niego nie zależy.
 //!
 //! Drzewo liczy tendermint (`merkle::simple_hash_from_byte_vectors`), a wynik koduje jego
 //! `Protobuf`: bez własnego kodu Merkle i kodowania. Całe listy skrótów i wyników pobiera `x`;
@@ -26,7 +31,9 @@ use tendermint::merkle::simple_hash_from_byte_vectors;
 use tendermint_proto::Protobuf;
 use tendermint_proto::v0_38::abci::ExecTxResult as RawExecTxResult;
 
-use crate::light::Trusted;
+use tendermint::block::Header;
+
+use crate::light::Linked;
 
 /// Wynik transakcji w tej części, którą obejmuje `last_results_hash`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,24 +135,24 @@ pub fn results_hash(outcomes: &[Outcome]) -> [u8; 32] {
     simple_hash_from_byte_vectors::<Sha256>(&leaves)
 }
 
-/// Dowodzi wyniku transakcji o skrócie `tx` w bloku zaufanego nagłówka `block`: `next` to zaufany
-/// nagłówek następnej wysokości, `tx_hashes` i `outcomes` to skróty transakcji i wyniki całego
-/// bloku w kolejności bloku. Wynik to skutek transakcji (opis modułu przy powtórzeniach).
+/// Dowodzi wyniku transakcji o skrócie `tx` w bloku nagłówka `block` (od węzła, bez sprawdzenia):
+/// `next` to nagłówek następnej wysokości na zaufanym łańcuchu, który wskazuje `block`,
+/// a `tx_hashes` i `outcomes` to skróty transakcji i wyniki całego bloku w kolejności bloku. Wynik to skutek transakcji (opis modułu przy powtórzeniach).
 pub fn prove(
-    block: &Trusted,
-    next: &Trusted,
+    block: &Header,
+    next: &Linked,
     tx_hashes: &[[u8; 32]],
     outcomes: &[Outcome],
     tx: &[u8; 32],
 ) -> Result<Proven, OutcomeError> {
-    let height = block.height();
+    let height = block.height.value();
     if next.height() != height + 1 {
         return Err(OutcomeError::NotNext {
             height,
             next: next.height(),
         });
     }
-    let next_header = &next.block().signed_header.header;
+    let next_header = next.header();
     if next_header.last_block_id.map(|id| id.hash) != Some(block.hash()) {
         return Err(OutcomeError::NotLinked {
             height,
@@ -159,9 +166,7 @@ pub fn prove(
             results: outcomes.len(),
         });
     }
-    let header = &block.block().signed_header.header;
-    if header.data_hash.map(|hash| hash.as_bytes().to_vec()) != Some(data_hash(tx_hashes).to_vec())
-    {
+    if block.data_hash.map(|hash| hash.as_bytes().to_vec()) != Some(data_hash(tx_hashes).to_vec()) {
         return Err(OutcomeError::DataHash { height });
     }
     if next_header

@@ -3,6 +3,7 @@
 
 mod common;
 
+use aura_chain_sdk::light::Linked;
 use aura_chain_sdk::outcome::{self, Outcome, OutcomeError, Proven};
 use common::*;
 use serde::Deserialize;
@@ -95,8 +96,8 @@ fn every_transaction_of_a_cometbft_block_is_proven_with_its_result() {
     let (chain, _) = comet();
     let mut proven = 0;
     for height in 1..chain.len() - 1 {
-        let block = trusted_at(&chain[height].block);
-        let next = trusted_at(&chain[height + 1].block);
+        let block = chain[height].block.signed_header.header.clone();
+        let next = linked_at(&chain[height + 1].block);
         let Comet {
             txs,
             tx_hashes,
@@ -140,8 +141,8 @@ fn every_transaction_of_a_cometbft_block_is_proven_with_its_result() {
 fn a_transaction_twice_in_a_block_has_the_result_of_its_success() {
     let (chain, _) = comet();
     let prove = |height: usize, index: usize| {
-        let block = trusted_at(&chain[height].block);
-        let next = trusted_at(&chain[height + 1].block);
+        let block = chain[height].block.signed_header.header.clone();
+        let next = linked_at(&chain[height + 1].block);
         let Comet {
             tx_hashes,
             outcomes,
@@ -189,8 +190,8 @@ fn a_result_is_not_proven_with_other_headers_transactions_or_results() {
         outcomes,
         ..
     } = &chain[5];
-    let block = trusted_at(&chain[5].block);
-    let next = trusted_at(&chain[6].block);
+    let block = chain[5].block.signed_header.header.clone();
+    let next = linked_at(&chain[6].block);
     let tx = tx_hashes[1];
     let prove = |hashes: &[[u8; 32]], outcomes: &[Outcome]| {
         outcome::prove(&block, &next, hashes, outcomes, &tx)
@@ -201,7 +202,7 @@ fn a_result_is_not_proven_with_other_headers_transactions_or_results() {
     assert_eq!(
         outcome::prove(
             &block,
-            &trusted_at(&chain[7].block),
+            &linked_at(&chain[7].block),
             tx_hashes,
             outcomes,
             &tx
@@ -209,13 +210,19 @@ fn a_result_is_not_proven_with_other_headers_transactions_or_results() {
         Err(OutcomeError::NotNext { height: 5, next: 7 })
     );
     assert_eq!(
-        outcome::prove(&block, &block, tx_hashes, outcomes, &tx),
+        outcome::prove(
+            &block,
+            &linked_at(&chain[5].block),
+            tx_hashes,
+            outcomes,
+            &tx
+        ),
         Err(OutcomeError::NotNext { height: 5, next: 5 })
     );
 
     // Nagłówek wysokości 6 z innego łańcucha nie wskazuje bloku 5.
     let a = validators(&["a1", "a2", "a3"]);
-    let other = trusted(common::block(6, &a, &a));
+    let other = Linked::from(&trusted(common::block(6, &a, &a)));
     assert_eq!(
         outcome::prove(&block, &other, tx_hashes, outcomes, &tx),
         Err(OutcomeError::NotLinked { height: 5, next: 6 })

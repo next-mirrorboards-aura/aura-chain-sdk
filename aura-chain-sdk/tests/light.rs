@@ -6,8 +6,8 @@ mod common;
 use std::time::Duration;
 
 use aura_chain_sdk::light::{
-    self, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, CONSENSUS_HASH, Checkpoint, LightError, MAX_BLOCKS,
-    MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod, Trusted, Update,
+    self, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, CONSENSUS_HASH, Checkpoint, LightError, Linked, MAX_BACK,
+    MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod, Trusted, Update,
 };
 use common::*;
 use serde::Deserialize;
@@ -15,7 +15,9 @@ use tendermint::Time;
 use tendermint::block::signed_header::SignedHeader;
 use tendermint::validator::Set;
 use tendermint::vote::Power;
-use tendermint_light_client_verifier::types::LightBlock;
+use tendermint_light_client_verifier::options::Options;
+use tendermint_light_client_verifier::types::{LightBlock, TrustThreshold};
+use tendermint_light_client_verifier::{ProdVerifier, Verdict, Verifier};
 use tendermint_testgen::{Commit, Generator, Header, Validator};
 
 /// Wysokość, do której dochodzi odświeżenie zbioru zmienianego co blok, zanim skończą mu się bloki.
@@ -627,4 +629,139 @@ fn a_trusted_header_is_the_same_from_any_node_and_with_any_signatures() {
     assert_ne!(trusted(block(10, &b, &b)), first);
     let (chain, _, _) = comet_chain();
     assert_ne!(trusted_at(&chain[2]), trusted_at(&chain[1]));
+}
+
+#[test]
+fn validators_from_a_node_are_checked_before_the_set_is_built() {
+    let a = validators(&["a1", "a2", "a3"]);
+    let good = block(10, &a, &a);
+    let infos = good.validators.validators().clone();
+    // Ten sam zbiór w dowolnej kolejności ma skrót z nagłówka (proponujący nie wchodzi do skrótu).
+    let mut reversed = infos.clone();
+    reversed.reverse();
+    for infos in [infos.clone(), reversed] {
+        let set = light::validators(10, infos).unwrap();
+        assert_eq!(set.hash(), good.signed_header.header.validators_hash);
+    }
+
+    let refused = |infos: Vec<tendermint::validator::Info>| match light::validators(10, infos) {
+        Err(LightError::Validators { height: 10, reason }) => reason,
+        other => panic!("{other:?}"),
+    };
+    // Moc i64::MAX u jednego walidatora: `Set::new` by spanikował, tu jest odmowa.
+    let mut huge = infos.clone();
+    huge[0].power = Power::try_from(i64::MAX as u64).unwrap();
+    assert!(refused(huge).contains("voting power is above"));
+    // Suma ponad limit z mocy, z których żadna sama go nie przekracza.
+    let mut sum = infos.clone();
+    for info in &mut sum {
+        info.power = Power::try_from(Set::MAX_TOTAL_VOTING_POWER / 2).unwrap();
+    }
+    assert!(refused(sum).contains("voting power is above"));
+    assert!(refused(vec![]).contains("0 validators"));
+    let mut twice = infos.clone();
+    twice.push(infos[0].clone());
+    assert!(refused(twice).contains("twice"));
+    let mut foreign = infos.clone();
+    foreign[0].address = infos[1].address;
+    assert!(refused(foreign).contains("not the address of its key"));
+    let mut powerless = infos;
+    powerless[2].power = Power::from(0_u32);
+    assert!(refused(powerless).contains("no power"));
+}
+
+#[test]
+fn a_past_header_is_linked_only_through_the_last_block_ids_from_the_trusted_one() {
+    let (chain, _, _) = comet_chain();
+    let header = |height: usize| chain[height].signed_header.header.clone();
+    let top = trusted_at(&chain[8]);
+
+    let linked = top.back(&[header(7), header(6), header(5)]).unwrap();
+    assert_eq!(linked.header(), &header(5));
+    assert_eq!((linked.height(), linked.hash()), (5, header(5).hash()));
+    assert_eq!(linked, Linked::from(&trusted_at(&chain[5])));
+    assert_eq!(top.back(&[header(7)]).unwrap().height(), 7);
+    // Do pierwszego nagłówka łańcucha.
+    let all: Vec<_> = (1..8).rev().map(header).collect();
+    assert_eq!(top.back(&all).unwrap().height(), 1);
+
+    let unlinked =
+        |headers: &[tendermint::block::Header], height: u64, text: &str| match top.back(headers) {
+            Err(LightError::Unlinked {
+                height: got,
+                reason,
+            }) if got == height && reason.contains(text) => {}
+            other => panic!("not unlinked at {height} with {text:?}: {other:?}"),
+        };
+    // Ogniwo zerwane w środku: nagłówek 6 z innym AppHash.
+    let mut forged = header(6);
+    forged.app_hash = tendermint::AppHash::try_from(vec![7; 32]).unwrap();
+    unlinked(
+        &[header(7), forged, header(5)],
+        6,
+        "is not the last block of the header of height 7",
+    );
+    // Pominięta wysokość, ta sama wysokość, nagłówek wyższy od zaufanego.
+    unlinked(&[header(7), header(5)], 5, "of height 7");
+    unlinked(&[header(7), header(7)], 7, "of height 7");
+    unlinked(&[header(8)], 8, "of height 8");
+    // Poniżej pierwszego nagłówka nie ma poprzednika.
+    let mut below: Vec<_> = (1..8).rev().map(header).collect();
+    below.push(header(1));
+    unlinked(&below, 1, "of height 1");
+    unlinked(&[], 8, "0 headers back");
+    unlinked(
+        &vec![header(7); MAX_BACK + 1],
+        8,
+        &format!("{} headers back", MAX_BACK + 1),
+    );
+    // Dokładnie MAX_BACK przechodzi limit liczby (i odpada dopiero na drugim ogniwie).
+    unlinked(&vec![header(7); MAX_BACK], 7, "of height 7");
+}
+
+#[test]
+fn the_check_without_signatures_keeps_the_verdict_of_the_verifier() {
+    let (chain, _, _) = comet_chain();
+    let options = Options {
+        trust_threshold: TrustThreshold::ONE_THIRD,
+        trusting_period: period().duration(),
+        clock_drift: light::CLOCK_DRIFT,
+    };
+    let (mut trusted_seen, mut bisected) = (0, 0);
+    for from in 1..8_u64 {
+        for to in from + 1..=8_u64 {
+            let trusted = trusted_at(&chain[from as usize]);
+            let verdict = ProdVerifier::default().verify_update_header(
+                chain[to as usize].as_untrusted_state(),
+                trusted.block().as_trusted_state(),
+                &options,
+                comet_now(),
+            );
+            let (mut update, _) = Update::new(trusted, to, period(), comet_now()).unwrap();
+            let step = update.feed(chain[to as usize].clone(), comet_now());
+            match verdict {
+                Verdict::Success => {
+                    assert_eq!(
+                        step,
+                        Ok(Step::Done(Box::new(trusted_at(&chain[to as usize]))))
+                    );
+                    trusted_seen += 1;
+                }
+                Verdict::NotEnoughTrust(_) => {
+                    assert_eq!(
+                        step,
+                        Ok(Step::Fetch(from + (to - from) / 2)),
+                        "{from} -> {to}"
+                    );
+                    bisected += 1;
+                }
+                Verdict::Invalid(detail) => panic!("{from} -> {to}: {detail}"),
+            }
+        }
+    }
+    // Oba werdykty występują: przejścia w obrębie zbioru i przez zmianę zbioru.
+    assert!(
+        trusted_seen > 0 && bisected > 0,
+        "{trusted_seen} {bisected}"
+    );
 }

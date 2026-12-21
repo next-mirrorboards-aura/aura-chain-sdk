@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use aura_chain_sdk::light::{
-    self, CLOCK_DRIFT, CONSENSUS_HASH, Checkpoint, TRUST_PERIOD_CAP, TrustPeriod, Trusted,
+    self, CLOCK_DRIFT, CONSENSUS_HASH, Checkpoint, Linked, TRUST_PERIOD_CAP, TrustPeriod, Trusted,
 };
 use aura_chain_sdk::outcome::Outcome;
 use serde::Deserialize;
@@ -279,4 +279,9 @@ pub fn comet_now() -> Time {
 /// Wchodzi do zaufania z bloku wektora CometBFT.
 pub fn trusted_at(block: &LightBlock) -> Trusted {
     light::enter(&checkpoint(block), block.clone(), period(), comet_now()).unwrap()
+}
+
+/// Nagłówek bloku CometBFT na zaufanym łańcuchu (sam zaufany).
+pub fn linked_at(block: &LightBlock) -> Linked {
+    Linked::from(&trusted_at(block))
 }

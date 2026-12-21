@@ -19,13 +19,18 @@
 //! - okres zaufania powstaje tylko z okresu odwiązania ([`TrustPeriod`]), a każde odświeżenie,
 //!   także do zaufanej wysokości, zaczyna od sprawdzenia, że zaufanie nie wygasło;
 //! - zegar cofnięty poniżej czasu zaufanego nagłówka (z dryfem) to odmowa, nie dłuższe zaufanie;
-//! - każdy nagłówek ma parametry bloku protokołu ([`CONSENSUS_HASH`], FW-300).
+//! - każdy nagłówek ma parametry bloku protokołu ([`CONSENSUS_HASH`], FW-300);
+//! - zbiór walidatorów od węzła powstaje tylko przez [`validators`], po sprawdzeniach, a nie
+//!   przez `Set::new`, który panikuje przy przepełnionej sumie mocy;
+//! - nagłówek z przeszłości jest [`Linked`] tylko przez łańcuch `last_block_id` od zaufanego
+//!   ([`Trusted::back`]).
 
 use std::collections::HashSet;
 use std::time::Duration;
 
 use tendermint::account;
-use tendermint::validator::Set;
+use tendermint::block::{CommitSig, Header};
+use tendermint::validator::{Info, Set};
 use tendermint::{Hash, Time};
 use tendermint_light_client_verifier::options::Options;
 use tendermint_light_client_verifier::types::{LightBlock, TrustThreshold};
@@ -59,6 +64,10 @@ pub const MAX_BLOCKS: usize = 32;
 /// Najwięcej walidatorów w zbiorze: tyle, ile głosów przyjmuje CometBFT (`types.MaxVotesCount`,
 /// wektor Go `testdata/light/consensus.json`).
 pub const MAX_VALIDATORS: usize = 10_000;
+
+/// Najwięcej nagłówków wstecz od zaufanego w [`Trusted::back`]: okno `timeout_height` transakcji
+/// (100 bloków) z zapasem (H1 planu).
+pub const MAX_BACK: usize = 128;
 
 /// Okres zaufania (FW-299): krótszy z [`TRUST_PERIOD_CAP`] i 2/3 okresu odwiązania aury. Powstaje
 /// tylko z okresu odwiązania, więc nikt nie poda wprost dłuższego okna.
@@ -152,6 +161,80 @@ impl Trusted {
     pub fn block(&self) -> &LightBlock {
         &self.block
     }
+
+    /// Nagłówek wysokości o `headers.len()` niższej, związany z tym zaufanym łańcuchem skrótów:
+    /// `headers` idą w dół od wysokości o 1 niższej, a skrót każdego to `last_block_id` nagłówka
+    /// o 1 wyższego. Od 1 do [`MAX_BACK`] nagłówków.
+    pub fn back(&self, headers: &[Header]) -> Result<Linked, LightError> {
+        if headers.is_empty() || headers.len() > MAX_BACK {
+            return Err(LightError::Unlinked {
+                height: self.height(),
+                reason: format!(
+                    "{} headers back, not between 1 and {MAX_BACK}",
+                    headers.len()
+                ),
+            });
+        }
+        let mut above = &self.block.signed_header.header;
+        for header in headers {
+            // Skrót obejmuje chain-id i wysokość, więc nagłówek z tym skrótem to prawdziwy
+            // poprzednik: ten sam łańcuch i wysokość o 1 niższa.
+            if above.last_block_id.map(|id| id.hash) != Some(header.hash()) {
+                return Err(LightError::Unlinked {
+                    height: header.height.value(),
+                    reason: format!(
+                        "its hash {} is not the last block of the header of height {}",
+                        header.hash(),
+                        above.height
+                    ),
+                });
+            }
+            above = header;
+        }
+        Ok(Linked {
+            header: above.clone(),
+        })
+    }
+}
+
+/// Nagłówek aury na zaufanym łańcuchu: zaufany albo związany z zaufanym skrótami
+/// `last_block_id` ([`Trusted::back`]). Powstaje tylko w tym module.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Linked {
+    header: Header,
+}
+
+impl Linked {
+    /// Nagłówek.
+    pub fn header(&self) -> &Header {
+        &self.header
+    }
+
+    /// Wysokość nagłówka.
+    pub fn height(&self) -> u64 {
+        self.header.height.value()
+    }
+
+    /// Skrót nagłówka.
+    pub fn hash(&self) -> Hash {
+        self.header.hash()
+    }
+}
+
+impl From<&Trusted> for Linked {
+    fn from(trusted: &Trusted) -> Self {
+        Self {
+            header: trusted.block.signed_header.header.clone(),
+        }
+    }
+}
+
+/// Zbiór walidatorów wysokości `height` z walidatorów od węzła: zdrowy (jak w [`healthy`]) albo
+/// odmowa, bez paniki `Set::new` przy przepełnionej sumie mocy. Proponujący nie wchodzi do skrótu
+/// zbioru, więc go nie ma.
+pub fn validators(height: u64, validators: Vec<Info>) -> Result<Set, LightError> {
+    healthy(&validators).map_err(|reason| LightError::Validators { height, reason })?;
+    Ok(Set::new(validators, None))
 }
 
 /// Dlaczego nagłówek albo blok nie wszedł do zaufania.
@@ -217,6 +300,14 @@ pub enum LightError {
     /// [`Update::trusted`].
     #[error("the update needed more than {MAX_BLOCKS} blocks")]
     TooManyBlocks,
+    /// Nagłówek nie jest związany z zaufanym łańcuchem skrótów ([`Trusted::back`]).
+    #[error("the header of height {height} is not linked to the trusted header: {reason}")]
+    Unlinked {
+        /// Wysokość nagłówka.
+        height: u64,
+        /// Opis.
+        reason: String,
+    },
     /// Odświeżenie już się skończyło.
     #[error("the update is over")]
     Over,
@@ -348,21 +439,28 @@ impl Update {
         let verifier = ProdVerifier::default();
         while let Some(untrusted) = self.pending.last() {
             let height = untrusted.signed_header.header.height.value();
-            let verdict = verifier.verify_update_header(
-                untrusted.as_untrusted_state(),
-                self.trusted.block.as_trusted_state(),
-                &self.options,
-                now,
-            );
+            // Przy pominięciu wysokości bez szans na 1/3 zaufanego zbioru: od razu bisekcja.
+            let hopeless =
+                height > self.trusted.height() + 1 && !trust_possible(untrusted, &self.trusted);
+            let verdict = if hopeless {
+                None
+            } else {
+                Some(verifier.verify_update_header(
+                    untrusted.as_untrusted_state(),
+                    self.trusted.block.as_trusted_state(),
+                    &self.options,
+                    now,
+                ))
+            };
             match verdict {
-                Verdict::Success => {
+                Some(Verdict::Success) => {
                     // Parametry bloku po podpisach: odmowa FW-300 mówi wtedy o nagłówku, który
                     // podpisali walidatorzy, a nie o tym, co podał dowolny węzeł.
                     parameters(untrusted)?;
                     let block = self.pending.pop().expect("the loop holds a pending block");
                     self.trusted = Trusted { block };
                 }
-                Verdict::NotEnoughTrust(_) => {
+                None | Some(Verdict::NotEnoughTrust(_)) => {
                     if self.fetched == MAX_BLOCKS {
                         return Err(LightError::TooManyBlocks);
                     }
@@ -372,7 +470,7 @@ impl Update {
                     self.wanted = Some(pivot);
                     return Ok(Step::Fetch(pivot));
                 }
-                Verdict::Invalid(detail) => {
+                Some(Verdict::Invalid(detail)) => {
                     return Err(LightError::Invalid {
                         height,
                         reason: detail.to_string(),
@@ -385,11 +483,46 @@ impl Update {
     }
 }
 
+/// Czy podpisy bloku mogą mieć więcej niż 1/3 mocy zaufanego zbioru następnego: górna granica
+/// bez sprawdzania podpisów, czyli moc walidatorów tego zbioru, których adresy stoją w podpisach
+/// za blokiem (`Commit`; głosy na nil i nieobecne weryfikator też pomija). Weryfikator liczy tę
+/// samą moc tylko z ważnych podpisów, więc gdy granica nie przekracza 1/3, jego werdykt to brak
+/// zaufania albo odmowa, nigdy przyjęcie. Oszczędza tysiące weryfikacji podpisów przy zbiorze,
+/// który węzeł zmyślił (M2 planu kroku 3).
+fn trust_possible(untrusted: &LightBlock, trusted: &Trusted) -> bool {
+    let signed: HashSet<account::Id> = untrusted
+        .signed_header
+        .commit
+        .signatures
+        .iter()
+        .filter_map(|signature| match signature {
+            CommitSig::BlockIdFlagCommit {
+                validator_address, ..
+            } => Some(*validator_address),
+            _ => None,
+        })
+        .collect();
+    let set = &trusted.block.next_validators;
+    let power: u128 = set
+        .validators()
+        .iter()
+        .filter(|validator| signed.contains(&validator.address))
+        .map(|validator| u128::from(validator.power.value()))
+        .sum();
+    let total: u128 = set
+        .validators()
+        .iter()
+        .map(|validator| u128::from(validator.power.value()))
+        .sum();
+    // Próg weryfikatora: moc / suma > 1/3.
+    3 * power > total
+}
+
 /// Oba zbiory walidatorów bloku są zdrowe ([`healthy`]).
 fn sound(block: &LightBlock) -> Result<(), LightError> {
     let height = block.signed_header.header.height.value();
     for set in [&block.validators, &block.next_validators] {
-        healthy(set).map_err(|reason| LightError::Validators { height, reason })?;
+        healthy(set.validators()).map_err(|reason| LightError::Validators { height, reason })?;
     }
     Ok(())
 }
@@ -405,13 +538,13 @@ fn parameters(block: &LightBlock) -> Result<(), LightError> {
     Ok(())
 }
 
-/// Zbiór ma od 1 do [`MAX_VALIDATORS`] walidatorów, adresy wyprowadzone z kluczy i bez powtórzeń
+/// Walidatorów jest od 1 do [`MAX_VALIDATORS`], adresy wyprowadzone z kluczy i bez powtórzeń
 /// (adres jest skrótem klucza, więc różne adresy to też różne klucze), moc każdego większą od
 /// zera, a sumę mocy w granicy [`Set::MAX_TOTAL_VOTING_POWER`]. Zbiór z węzła mógł powstać bez
 /// sprawdzeń konstruktora (`Set` ma pole publiczne), a weryfikator dodaje i mnoży moce bez
 /// sprawdzania przepełnienia.
-fn healthy(set: &Set) -> Result<(), String> {
-    let count = set.validators().len();
+fn healthy(validators: &[Info]) -> Result<(), String> {
+    let count = validators.len();
     if count == 0 || count > MAX_VALIDATORS {
         return Err(format!(
             "{count} validators, not between 1 and {MAX_VALIDATORS}"
@@ -419,7 +552,7 @@ fn healthy(set: &Set) -> Result<(), String> {
     }
     let mut addresses = HashSet::new();
     let mut total: u64 = 0;
-    for validator in set.validators() {
+    for validator in validators {
         let power = validator.power.value();
         if power == 0 {
             return Err(format!("the validator {} has no power", validator.address));
