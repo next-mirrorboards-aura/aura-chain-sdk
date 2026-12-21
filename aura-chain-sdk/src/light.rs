@@ -374,6 +374,21 @@ pub enum LightError {
         /// Chwila zegara.
         now: Time,
     },
+    /// Nagłówek jest dalej niż [`CLOCK_DRIFT`] przed zegarem `now`, a nic nie dowodzi, że
+    /// podpisali go zaufani walidatorzy (podpisy się nie zgadzają albo brak 1/3 zaufanej mocy):
+    /// węzeł może kłamać albo zegar jest cofnięty.
+    #[error(
+        "the aura header of height {height} has the time {time}, more than {} s after the clock ({now}), and it is not proven signed by trusted validators: the node may lie, or the clock of this computer is behind",
+        CLOCK_DRIFT.as_secs()
+    )]
+    FromTheFuture {
+        /// Wysokość nagłówka.
+        height: u64,
+        /// Czas nagłówka.
+        time: Time,
+        /// Chwila zegara.
+        now: Time,
+    },
     /// Cel odświeżenia jest niższy od zaufanej wysokości.
     #[error("the target height {target} is below the trusted height {trusted}")]
     Backwards {
@@ -590,30 +605,27 @@ impl Update {
             // w chwili swojego czasu, podpisali zaufani walidatorzy, więc winny jest zegar. Każdy
             // inny to odmowa od razu, także bez trzeciej części zaufanej mocy (bez bisekcji).
             // Pominięcie bez szans na 1/3 zaufanej mocy zostaje odmową bez sprawdzania podpisów.
-            let verdict = match verdict {
-                Some(Verdict::Invalid(VerificationErrorDetail::HeaderFromTheFuture(future)))
-                    if height == self.trusted.height() + 1
-                        || trust_possible(untrusted, &self.trusted) =>
-                {
-                    let time = untrusted.signed_header.header.time;
-                    match verifier.verify_update_header(
-                        untrusted.as_untrusted_state(),
-                        self.trusted.block.as_trusted_state(),
-                        &self.options,
-                        time,
-                    ) {
-                        Verdict::Success => {
-                            // Parametry bloku jak przy przyjęciu: FW-300 przed zegarem.
-                            parameters(untrusted)?;
-                            return Err(LightError::ClockBehind { height, time, now });
-                        }
-                        Verdict::NotEnoughTrust(_) | Verdict::Invalid(_) => Some(Verdict::Invalid(
-                            VerificationErrorDetail::HeaderFromTheFuture(future),
-                        )),
-                    }
+            if let Some(Verdict::Invalid(VerificationErrorDetail::HeaderFromTheFuture(_))) = verdict
+            {
+                let time = untrusted.signed_header.header.time;
+                let signed = (height == self.trusted.height() + 1
+                    || trust_possible(untrusted, &self.trusted))
+                    && matches!(
+                        verifier.verify_update_header(
+                            untrusted.as_untrusted_state(),
+                            self.trusted.block.as_trusted_state(),
+                            &self.options,
+                            time,
+                        ),
+                        Verdict::Success
+                    );
+                if signed {
+                    // Parametry bloku jak przy przyjęciu: FW-300 przed zegarem.
+                    parameters(untrusted)?;
+                    return Err(LightError::ClockBehind { height, time, now });
                 }
-                other => other,
-            };
+                return Err(LightError::FromTheFuture { height, time, now });
+            }
             match verdict {
                 Some(Verdict::Success) => {
                     // Parametry bloku po podpisach: odmowa FW-300 mówi wtedy o nagłówku, który

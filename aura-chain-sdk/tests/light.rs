@@ -409,18 +409,15 @@ fn forged_blocks_are_refused() {
     // Następny blok tak samo: zbiór następny zaufanego nagłówka podpisał nagłówek z przyszłości.
     let back = shifted(11, -DRIFT - 1);
     assert_eq!(feed(chain[11].clone(), back), Err(behind(11, back)));
+    let future = LightError::FromTheFuture {
+        height: 12,
+        time: time(12),
+        now: early,
+    };
     let mut forged = chain[12].clone();
     corrupt(&mut forged, "a1");
-    invalid(
-        feed(forged, early).unwrap_err(),
-        12,
-        "header from the future",
-    );
-    invalid(
-        feed(signed_by(12, &b, &b, &b), early).unwrap_err(),
-        12,
-        "header from the future",
-    );
+    assert_eq!(feed(forged, early), Err(future.clone()));
+    assert_eq!(feed(signed_by(12, &b, &b, &b), early), Err(future));
 
     // Zaufany nagłówek wygasł albo zegar cofnął się poniżej niego.
     assert_eq!(
@@ -574,10 +571,13 @@ fn a_bad_header_is_refused_at_once_even_without_a_third_of_the_trusted_power() {
     let target = block(10, &b, &b);
     let (mut update, _) =
         Update::new(trusted(block(1, &a, &a)), 10, period(), after(1, 1)).unwrap();
-    invalid(
-        update.feed(target, after(1, 1)).unwrap_err(),
-        10,
-        "from the future",
+    assert_eq!(
+        update.feed(target, after(1, 1)),
+        Err(LightError::FromTheFuture {
+            height: 10,
+            time: time(10),
+            now: after(1, 1),
+        })
     );
     // Zbiór niezgodny ze skrótem nagłówka.
     let mut target = block(10, &b, &b);
