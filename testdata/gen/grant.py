@@ -328,7 +328,7 @@ def refused_allowances():
         refused_allowance("a denom of two signs", "denom", denom="ab"),
         refused_allowance("a denom of 129 signs", "denom", denom="a" * 129),
         refused_allowance("a denom starting with a digit", "denom", denom="1akt"),
-        refused_allowance("a spend limit of 0", "amount", spend_limit=0, period_limit=0),
+        refused_allowance("a spend limit of 0", "amount", spend_limit=0),
         refused_allowance("a period limit of 0", "amount", period_limit=0),
         refused_allowance("a period of 0 seconds", "period_range", period_seconds=0),
         refused_allowance("a period one second below the least", "period_range", period_seconds=LEAST_PERIOD_SECONDS - 1),

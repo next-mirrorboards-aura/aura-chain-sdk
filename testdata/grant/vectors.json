@@ -539,7 +539,7 @@
         "denom": "uakt",
         "spend_limit": "0",
         "period_seconds": 86400,
-        "period_limit": "0"
+        "period_limit": "500000000"
       },
       "error": "amount"
     },
