@@ -61,6 +61,7 @@ connectrpc = { workspace = true, features = ["client", "server"] }
 http = { workspace = true }
 korea = { workspace = true }
 ed25519-consensus = { workspace = true }
+rand_chacha = { workspace = true }
 tendermint-testgen = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 xboards-echo-api = { workspace = true }

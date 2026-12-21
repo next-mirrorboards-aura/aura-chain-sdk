@@ -395,8 +395,6 @@ pub enum SealError {
     Empty,
     #[error("HPKE: {0}")]
     Hpke(String),
-    #[error("the package is larger than its format allows")]
-    TooLarge,
 }
 
 /// Pieczętuje `secrets` dla komórki `cell`, która na żądanie z `nonce` dała `offer`, z warunkami
@@ -476,9 +474,12 @@ fn seal_content<R: CryptoRng + RngCore>(
     fields.push((SIGNATURE, cbor::bytes(&signature.to_bytes())));
 
     let package = envelope::encode(FORMAT, header, fields);
-    if package.len() > FORMAT.most_bytes {
-        return Err(SealError::TooLarge);
-    }
+    // Limity sekretów ([`MOST_SECRETS`], [`MOST_VALUE_BYTES`], etykiety FW-101) mieszczą każdy
+    // pakiet w formacie; test największych sekretów to sprawdza.
+    assert!(
+        package.len() <= FORMAT.most_bytes,
+        "the limits of the secrets keep a package within its format"
+    );
 
     Ok(package)
 }
@@ -565,6 +566,10 @@ pub struct Refused {
     pub hpke: HpkeSecret,
 }
 
+/// Pakiet nie niesie nonce raportu: nonce jest nadawcy i komórka go nie zna, a wiąże tylko raport
+/// z kluczem HPKE. Przed powtórką chroni jednorazowy klucz, zużywany tu przy przyjęciu, a przed
+/// starym pakietem świeżość, którą sprawdza strażnik (FW-309).
+///
 /// Otwiera pakiet `bytes` dla komórki `recipient` jej kluczem `hpke` w kolejności z opisu
 /// modułu. Przyjęty pakiet zużywa klucz; odmowa go oddaje.
 pub fn open_in_cell(
@@ -722,6 +727,16 @@ mod tests {
         assert!(Secrets::decode(&[0x81, 0x82, 0x61, b'a', 0x58, 1, b'x']).is_none());
         assert!(Secrets::decode(&[0x81, 0x82, 0x61, b'A', 0x41, b'x']).is_none());
         assert!(Secrets::decode(&[0x81, 0x82, 0x61, b'a', 0x40]).is_none());
+        // Para z trzema elementami, nazwa jako bajty, wartość jako tekst, mapa zamiast tablicy.
+        assert!(
+            Secrets::decode(&[
+                0x82, 0x83, 0x61, b'a', 0x41, b'x', 0x82, 0x61, b'b', 0x41, b'y'
+            ])
+            .is_none()
+        );
+        assert!(Secrets::decode(&[0x81, 0x82, 0x41, b'a', 0x41, b'x']).is_none());
+        assert!(Secrets::decode(&[0x81, 0x82, 0x61, b'a', 0x61, b'x']).is_none());
+        assert!(Secrets::decode(&[0xa1, 0x61, b'a', 0x41, b'x']).is_none());
         assert!(Secrets::decode(&[0x80]).is_some_and(|s| s.is_empty()));
         assert!(Secrets::decode(&[]).is_none());
     }
@@ -754,6 +769,16 @@ mod tests {
             one.insert("Big", Zeroizing::new(vec![1])),
             Err(SecretsError::Name(_))
         ));
+
+        let mut full = Secrets::new();
+        for i in 0..MOST_VALUE_BYTES / MOST_SECRET_BYTES {
+            full.insert(&format!("s{i}"), Zeroizing::new(vec![1; MOST_SECRET_BYTES]))
+                .unwrap();
+        }
+        assert_eq!(
+            full.insert("one-more", Zeroizing::new(vec![1])),
+            Err(SecretsError::TooLarge)
+        );
     }
 
     /// Źródło tylko dla testów.

@@ -9,8 +9,8 @@ use aura_chain_sdk::cell::report_data::{self, Service};
 use std::cell::RefCell;
 
 use aura_chain_sdk::secrets::{
-    self, Cell, Delivered, FORMAT, HpkeSecret, Offer, OpenError, PACKAGE_TAG, Recipient, SealError,
-    Secrets, SenderKey, ServiceBinding, Terms,
+    self, Cell, Delivered, FORMAT, HpkeSecret, MOST_SECRETS, MOST_VALUE_BYTES, Offer, OpenError,
+    PACKAGE_TAG, Recipient, SealError, Secrets, SenderKey, ServiceBinding, Terms,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -131,6 +131,10 @@ fn cell(world: &World, isolation: Isolation) -> Cell<'_> {
 }
 
 fn seal(world: &mut World) -> Vec<u8> {
+    seal_secrets(world, &state_key())
+}
+
+fn seal_secrets(world: &mut World, secrets: &Secrets) -> Vec<u8> {
     let offer = offer(world, "dev", &DEV_MAGIC);
     let cell = Cell {
         lease: &world.lease,
@@ -144,7 +148,7 @@ fn seal(world: &mut World) -> Vec<u8> {
         &offer,
         ServiceBinding::NotCheckedDevOrNone,
         &TERMS,
-        &state_key(),
+        secrets,
         &world.sender,
         &mut world.rng,
     )
@@ -159,6 +163,24 @@ fn recipient(world: &World) -> Recipient<'_> {
         config: CONFIG,
         sender: SenderKey::from_bytes(world.sender.verification_key().to_bytes()).unwrap(),
     }
+}
+
+/// Największe sekrety, jakie przyjmuje [`Secrets`]: najwięcej nazw najdłuższych etykiet i cała
+/// suma wartości, mieszczą się w pakiecie i otwierają.
+#[test]
+fn the_largest_secrets_fit_one_package() {
+    let mut world = world();
+    let mut largest = Secrets::new();
+    let each = MOST_VALUE_BYTES / MOST_SECRETS;
+    for i in 0..MOST_SECRETS {
+        let name = format!("s{i:0>31}");
+        largest
+            .insert(&name, Zeroizing::new(vec![0x33; each]))
+            .unwrap();
+    }
+    let package = seal_secrets(&mut world, &largest);
+    assert!(package.len() <= FORMAT.most_bytes);
+    assert_eq!(world.open(&package).unwrap().secrets, largest);
 }
 
 #[test]
