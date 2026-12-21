@@ -10,6 +10,7 @@ use aura_chain_sdk::light::{
     Linked, MAX_BACK, MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod, Trusted,
     Update,
 };
+use aura_chain_testing::blocks::{corrupt, corrupt_at};
 use common::*;
 use serde::Deserialize;
 use tendermint::Time;
@@ -405,6 +406,9 @@ fn forged_blocks_are_refused() {
         })
     );
     feed(chain[12].clone(), shifted(12, -DRIFT + 1)).unwrap();
+    // Następny blok tak samo: zbiór następny zaufanego nagłówka podpisał nagłówek z przyszłości.
+    let back = shifted(11, -DRIFT - 1);
+    assert_eq!(feed(chain[11].clone(), back), Err(behind(11, back)));
     let mut forged = chain[12].clone();
     corrupt(&mut forged, "a1");
     invalid(
@@ -488,32 +492,6 @@ fn a_skip_needs_only_more_than_a_third_of_the_trusted_power() {
     let (done, fetched) = run(trusted(chain[1].clone()), 9, &chain, after(9, 1));
     assert_eq!(done.unwrap().block(), &chain[9]);
     assert_eq!(fetched, [9]);
-}
-
-/// Psuje podpis walidatora o adresie `address` w commicie bloku.
-fn corrupt_at(block: &mut LightBlock, address: tendermint::account::Id) {
-    let signature = block
-        .signed_header
-        .commit
-        .signatures
-        .iter_mut()
-        .find_map(|signature| match signature {
-            CommitSig::BlockIdFlagCommit {
-                validator_address,
-                signature,
-                ..
-            } if *validator_address == address => Some(signature),
-            _ => None,
-        })
-        .expect("the validator signed");
-    let mut bytes = signature.as_ref().unwrap().as_bytes().to_vec();
-    bytes[0] ^= 1;
-    *signature = Some(tendermint::Signature::try_from(bytes).unwrap());
-}
-
-/// Psuje podpis walidatora testgen `name` w commicie bloku.
-fn corrupt(block: &mut LightBlock, name: &str) {
-    corrupt_at(block, Validator::new(name).generate().unwrap().address);
 }
 
 #[test]

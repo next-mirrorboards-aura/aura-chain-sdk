@@ -589,20 +589,23 @@ impl Update {
             // Weryfikator sprawdza czas przed podpisami: nagłówek z przyszłości, który przechodzi
             // w chwili swojego czasu, podpisali zaufani walidatorzy, więc winny jest zegar. Każdy
             // inny to odmowa od razu, także bez trzeciej części zaufanej mocy (bez bisekcji).
+            // Pominięcie bez szans na 1/3 zaufanej mocy zostaje odmową bez sprawdzania podpisów.
             let verdict = match verdict {
-                Some(Verdict::Invalid(VerificationErrorDetail::HeaderFromTheFuture(future))) => {
+                Some(Verdict::Invalid(VerificationErrorDetail::HeaderFromTheFuture(future)))
+                    if height == self.trusted.height() + 1
+                        || trust_possible(untrusted, &self.trusted) =>
+                {
+                    let time = untrusted.signed_header.header.time;
                     match verifier.verify_update_header(
                         untrusted.as_untrusted_state(),
                         self.trusted.block.as_trusted_state(),
                         &self.options,
-                        future.header_time,
+                        time,
                     ) {
                         Verdict::Success => {
-                            return Err(LightError::ClockBehind {
-                                height,
-                                time: future.header_time,
-                                now,
-                            });
+                            // Parametry bloku jak przy przyjęciu: FW-300 przed zegarem.
+                            parameters(untrusted)?;
+                            return Err(LightError::ClockBehind { height, time, now });
                         }
                         Verdict::NotEnoughTrust(_) | Verdict::Invalid(_) => Some(Verdict::Invalid(
                             VerificationErrorDetail::HeaderFromTheFuture(future),

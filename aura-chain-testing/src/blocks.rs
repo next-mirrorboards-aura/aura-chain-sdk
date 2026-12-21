@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use aura_chain_sdk::light::{CONSENSUS_HASH, Checkpoint};
+use tendermint::account;
 use tendermint::block::signed_header::SignedHeader;
 use tendermint::block::{self as tm_block, CommitSig};
 use tendermint::vote::{self, SignedVote, ValidatorIndex};
@@ -180,4 +181,36 @@ pub fn checkpoint(block: &LightBlock) -> Checkpoint {
             .try_into()
             .expect("a sha256 header hash"),
     }
+}
+
+/// Psuje podpis walidatora o adresie `address` w commicie bloku (pierwszy bajt).
+pub fn corrupt_at(block: &mut LightBlock, address: account::Id) {
+    let signature = block
+        .signed_header
+        .commit
+        .signatures
+        .iter_mut()
+        .find_map(|signature| match signature {
+            CommitSig::BlockIdFlagCommit {
+                validator_address,
+                signature,
+                ..
+            } if *validator_address == address => Some(signature),
+            _ => None,
+        })
+        .expect("the validator signed");
+    let mut bytes = signature.as_ref().expect("a signature").as_bytes().to_vec();
+    bytes[0] ^= 1;
+    *signature = Some(tendermint::Signature::try_from(bytes).expect("a signature"));
+}
+
+/// Psuje podpis walidatora testgen `name` w commicie bloku.
+pub fn corrupt(block: &mut LightBlock, name: &str) {
+    corrupt_at(
+        block,
+        Validator::new(name)
+            .generate()
+            .expect("a validator")
+            .address,
+    );
 }
