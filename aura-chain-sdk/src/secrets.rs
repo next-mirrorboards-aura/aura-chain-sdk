@@ -67,6 +67,30 @@ use crate::cell::report_data::{self, HPKE_KEY_BYTES, Service};
 /// Znacznik podpisu nadawcy i `info` HPKE pakietu.
 pub const PACKAGE_TAG: &[u8] = b"aura-cell/v1/secrets-package";
 
+/// Źródło losowości systemu (`getrandom`) dla kluczy HPKE i pieczętowania: nadawca i komórka.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemRandom;
+
+impl RngCore for SystemRandom {
+    fn next_u32(&mut self) -> u32 {
+        let mut bytes = [0; 4];
+        self.fill_bytes(&mut bytes);
+        u32::from_le_bytes(bytes)
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        let mut bytes = [0; 8];
+        self.fill_bytes(&mut bytes);
+        u64::from_le_bytes(bytes)
+    }
+
+    fn fill_bytes(&mut self, destination: &mut [u8]) {
+        getrandom::fill(destination).expect("the randomness of the system");
+    }
+}
+
+impl CryptoRng for SystemRandom {}
+
 /// Nazwa jedynego sekretu pakietu dla strażnika komórki: klucz stanu (FW-302), dokładnie
 /// [`STATE_KEY_BYTES`] bajtów ([`Delivered::into_state_key`]).
 pub const STATE_KEY_SECRET: &str = "state-key";

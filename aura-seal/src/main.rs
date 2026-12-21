@@ -17,12 +17,11 @@ use std::process::ExitCode;
 use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::cell::quote::{Isolation, Quote};
 use aura_chain_sdk::cell::report_data::{HPKE_KEY_BYTES, Service};
-use aura_chain_sdk::secrets::{self, Cell, Offer, Secrets, ServiceBinding, Terms};
+use aura_chain_sdk::secrets::{self, Cell, Offer, Secrets, ServiceBinding, SystemRandom, Terms};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use clap::{Parser, ValueEnum};
 use ed25519_consensus::SigningKey;
-use hpke::rand_core::{CryptoRng, RngCore};
 use mirrorboards_chain_sdk::names;
 use serde::Deserialize;
 use zeroize::Zeroizing;
@@ -93,29 +92,6 @@ struct OfferJson {
     /// Klucz HPKE komórki w base64.
     hpke_key: String,
 }
-
-/// Źródło losowości systemu dla HPKE.
-struct SystemRandom;
-
-impl RngCore for SystemRandom {
-    fn next_u32(&mut self) -> u32 {
-        let mut bytes = [0; 4];
-        self.fill_bytes(&mut bytes);
-        u32::from_le_bytes(bytes)
-    }
-
-    fn next_u64(&mut self) -> u64 {
-        let mut bytes = [0; 8];
-        self.fill_bytes(&mut bytes);
-        u64::from_le_bytes(bytes)
-    }
-
-    fn fill_bytes(&mut self, destination: &mut [u8]) {
-        getrandom::fill(destination).expect("the randomness of the system");
-    }
-}
-
-impl CryptoRng for SystemRandom {}
 
 fn main() -> ExitCode {
     let args = Args::parse();

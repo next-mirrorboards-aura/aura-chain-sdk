@@ -11,15 +11,14 @@ aura-chain-sdk = { workspace = true, features = ["secrets"] }
 base64 = { workspace = true }
 clap = { workspace = true }
 ed25519-consensus = { workspace = true }
-getrandom = { workspace = true }
 hex = { workspace = true }
-hpke = { workspace = true }
 mirrorboards-chain-sdk = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+hpke = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]
