@@ -1,0 +1,639 @@
+//! Pakiet sekretów komórki (FW-205, FW-206, FW-208, FW-304, FW-306, FW-309): jedyna droga, którą
+//! sekret usługi trafia do komórki. Nadawca pieczętuje go funkcją [`seal_for_cell`] dopiero po
+//! sprawdzeniu raportu, który wiąże klucz HPKE komórki z najmem, usługą i jego nonce; komórka
+//! otwiera go funkcją [`open_in_cell`] kluczem, którego nikt poza nią nie zna.
+//!
+//! Pakiet to koperta FW-208 ([`mirrorboards_chain_sdk::envelope`], format [`FORMAT`]) z polami:
+//!
+//! | klucz | pole | typ |
+//! |---|---|---|
+//! | 4 | najem (`owner/dseq/gseq/oseq/provider`) | napis |
+//! | 5 | usługa (nazwa FW-101) | napis |
+//! | 6 | klucz HPKE odbiorcy (X25519) | 32 bajty |
+//! | 7 | czas podpisu (sekundy uniksowe) | liczba |
+//! | 8 | najmniejsza wysokość aury, którą strażnik musi zaufać | liczba |
+//! | 9 | SHA-256 jawnej konfiguracji strażnika | 32 bajty |
+//! | 10 | klucz podpisu nadawcy (Ed25519) | 32 bajty |
+//! | 11 | `enc` HPKE | 32 bajty |
+//! | 12 | szyfrogram HPKE | bajty |
+//! | 13 | podpis nadawcy (Ed25519) | 64 bajty |
+//!
+//! - HPKE w trybie Base zestawu 1 (FW-209): `info` = [`PACKAGE_TAG`] ‖ najem ‖ u8 len(usługa) ‖
+//!   usługa, AAD = kodowanie koperty z polami 4–10, więc szyfrogram otwiera się tylko z tym
+//!   nagłówkiem i tymi polami.
+//! - Podpis nadawcy obejmuje [`PACKAGE_TAG`] ‖ kodowanie koperty z polami 4–12: nagłówek, każde
+//!   pole i szyfrogram. Weryfikacja według ZIP-215 (`ed25519-consensus`).
+//! - Komórka sprawdza po kolei: rozmiar, nagłówek (wersja, zestaw, epoka), nadawcę i podpis,
+//!   odbiorcę (najem, usługa, własny klucz HPKE, konfiguracja), a dopiero potem odszyfrowuje.
+//!   Każda odmowa ma nazwę ([`OpenError`]).
+//! - Treść to deterministyczny CBOR: tablica par `[nazwa, wartość]` w ściśle rosnącej kolejności
+//!   nazw (etykiety FW-101), najwyżej [`MOST_SECRETS`] par po najwyżej [`MOST_SECRET_BYTES`]
+//!   bajtów. Koduje ją i czyta ten moduł, bez ciborium, żeby wartość nie trafiła do kopii, których
+//!   nikt nie czyści; każda kopia wartości jest w [`Zeroizing`].
+//!
+//! Czas i wysokość sprawdza strażnik (FW-309), nie ten moduł: [`open_in_cell`] je podaje.
+//! Klucz HPKE komórka zużywa po jednym przyjętym pakiecie (powtórka trafia na nowy klucz).
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use ed25519_consensus::{Signature, SigningKey, VerificationKey};
+use hpke::aead::AesGcm256;
+use hpke::kdf::HkdfSha256;
+use hpke::kem::X25519HkdfSha256;
+use hpke::rand_core::{CryptoRng, RngCore};
+use hpke::{Deserializable, Kem as _, OpModeR, OpModeS, Serializable};
+use mirrorboards_chain_sdk::envelope::{self, EnvelopeError, Format, Header, Suite, cbor};
+use mirrorboards_chain_sdk::names;
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+use zeroize::Zeroizing;
+
+use crate::cell::lease::Lease;
+use crate::cell::quote::{self, Isolation, Quote, QuoteError};
+use crate::cell::report_data::{self, HPKE_KEY_BYTES, Service};
+
+/// Znacznik podpisu nadawcy i `info` HPKE pakietu.
+pub const PACKAGE_TAG: &[u8] = b"aura-cell/v1/secrets-package";
+
+/// Format koperty pakietu: wersja 1, najwyżej 64 KiB.
+pub const FORMAT: Format = Format {
+    version: 1,
+    most_bytes: 64 * 1024,
+};
+
+/// Najwięcej sekretów w jednym pakiecie.
+pub const MOST_SECRETS: usize = 32;
+
+/// Najdłuższa wartość jednego sekretu.
+pub const MOST_SECRET_BYTES: usize = 8 * 1024;
+
+const LEASE: u64 = 4;
+const SERVICE: u64 = 5;
+const RECIPIENT: u64 = 6;
+const ISSUED_AT: u64 = 7;
+const MIN_HEIGHT: u64 = 8;
+const CONFIG: u64 = 9;
+const SENDER: u64 = 10;
+const ENC: u64 = 11;
+const SEALED: u64 = 12;
+const SIGNATURE: u64 = 13;
+
+type Kem = X25519HkdfSha256;
+
+/// Sekret, który nie może trafić do pakietu.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum SecretsError {
+    #[error("{0:?} is not the name of a secret (a label of FW-101)")]
+    Name(String),
+    #[error("the secret {0} is empty or longer than {MOST_SECRET_BYTES} bytes")]
+    Size(String),
+    #[error("the secret {0} is there already")]
+    Repeated(String),
+    #[error("more than {MOST_SECRETS} secrets")]
+    TooMany,
+}
+
+/// Sekrety usługi: nazwa (etykieta FW-101) → wartość. Wartości czyszczą się przy zwolnieniu
+/// i nigdy nie trafiają do `Debug`.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Secrets(BTreeMap<String, Zeroizing<Vec<u8>>>);
+
+impl Secrets {
+    /// Brak sekretów.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Dodaje sekret `name` o wartości `value`.
+    pub fn insert(&mut self, name: &str, value: Zeroizing<Vec<u8>>) -> Result<(), SecretsError> {
+        if !names::is_label(name) {
+            return Err(SecretsError::Name(name.to_owned()));
+        }
+        if value.is_empty() || value.len() > MOST_SECRET_BYTES {
+            return Err(SecretsError::Size(name.to_owned()));
+        }
+        if self.0.contains_key(name) {
+            return Err(SecretsError::Repeated(name.to_owned()));
+        }
+        if self.0.len() == MOST_SECRETS {
+            return Err(SecretsError::TooMany);
+        }
+
+        self.0.insert(name.to_owned(), value);
+        Ok(())
+    }
+
+    /// Wartość sekretu `name`.
+    pub fn get(&self, name: &str) -> Option<&[u8]> {
+        self.0.get(name).map(|value| value.as_slice())
+    }
+
+    /// Nazwy sekretów rosnąco.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
+    /// Liczba sekretów.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Czy nie ma żadnego sekretu.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Treść pakietu: tablica par `[nazwa, wartość]` rosnąco po nazwie.
+    fn encode(&self) -> Zeroizing<Vec<u8>> {
+        let mut out = Zeroizing::new(Vec::new());
+        head(&mut out, 4, self.0.len() as u64);
+        for (name, value) in &self.0 {
+            head(&mut out, 4, 2);
+            head(&mut out, 3, name.len() as u64);
+            out.extend_from_slice(name.as_bytes());
+            head(&mut out, 2, value.len() as u64);
+            out.extend_from_slice(value);
+        }
+        out
+    }
+
+    /// Sekrety z treści pakietu; każde odstępstwo od [`Secrets::encode`] to `None`.
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let mut reader = Reader { bytes, at: 0 };
+        let count = reader.head(4)?;
+        if count > MOST_SECRETS as u64 {
+            return None;
+        }
+
+        let mut secrets = Self::new();
+        let mut last: Option<&str> = None;
+        for _ in 0..count {
+            if reader.head(4)? != 2 {
+                return None;
+            }
+            let name = std::str::from_utf8(reader.take(3)?).ok()?;
+            if last.is_some_and(|last| last >= name) {
+                return None;
+            }
+            let value = Zeroizing::new(reader.take(2)?.to_vec());
+            secrets.insert(name, value).ok()?;
+            last = Some(name);
+        }
+
+        (reader.at == bytes.len()).then_some(secrets)
+    }
+}
+
+impl fmt::Debug for Secrets {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_set()
+            .entries(self.0.keys())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Nagłówek CBOR typu `major` z argumentem `argument` w najkrótszej formie.
+fn head(out: &mut Vec<u8>, major: u8, argument: u64) {
+    let major = major << 5;
+    match argument {
+        0..=23 => out.push(major | argument as u8),
+        24..=0xff => out.extend_from_slice(&[major | 24, argument as u8]),
+        0x100..=0xffff => {
+            out.push(major | 25);
+            out.extend_from_slice(&(argument as u16).to_be_bytes());
+        }
+        0x1_0000..=0xffff_ffff => {
+            out.push(major | 26);
+            out.extend_from_slice(&(argument as u32).to_be_bytes());
+        }
+        _ => {
+            out.push(major | 27);
+            out.extend_from_slice(&argument.to_be_bytes());
+        }
+    }
+}
+
+/// Czytnik treści pakietu: tylko nagłówki w najkrótszej formie.
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Reader<'a> {
+    /// Argument nagłówka typu `major` albo `None`, gdy to inny typ, nagłówek nie jest najkrótszy
+    /// albo bajtów brakuje.
+    fn head(&mut self, major: u8) -> Option<u64> {
+        let first = *self.bytes.get(self.at)?;
+        if first >> 5 != major {
+            return None;
+        }
+        self.at += 1;
+
+        let (argument, least) = match first & 0x1f {
+            minor @ 0..=23 => return Some(u64::from(minor)),
+            24 => (u64::from(*self.bytes.get(self.at)?), 24),
+            25 => (u64::from(u16::from_be_bytes(self.array()?)), 0x100),
+            26 => (u64::from(u32::from_be_bytes(self.array()?)), 0x1_0000),
+            27 => (u64::from_be_bytes(self.array()?), 0x1_0000_0000),
+            _ => return None,
+        };
+        if first & 0x1f == 24 {
+            self.at += 1;
+        }
+
+        (argument >= least).then_some(argument)
+    }
+
+    fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let end = self.at.checked_add(N)?;
+        let field = self.bytes.get(self.at..end)?.try_into().ok()?;
+        self.at = end;
+        Some(field)
+    }
+
+    /// Ciąg typu `major` (2 bajty, 3 napis) z długością przed nim.
+    fn take(&mut self, major: u8) -> Option<&'a [u8]> {
+        let length = usize::try_from(self.head(major)?).ok()?;
+        let end = self.at.checked_add(length)?;
+        let field = self.bytes.get(self.at..end)?;
+        self.at = end;
+        Some(field)
+    }
+}
+
+/// Para HPKE komórki: nowa na każdy start i po każdym przyjętym pakiecie.
+pub struct HpkeSecret {
+    private: <Kem as hpke::Kem>::PrivateKey,
+    public: [u8; HPKE_KEY_BYTES],
+}
+
+impl HpkeSecret {
+    /// Nowa para z `rng`.
+    pub fn generate<R: CryptoRng + RngCore>(rng: &mut R) -> Self {
+        let (private, public) = Kem::gen_keypair(rng);
+        Self {
+            private,
+            public: public.to_bytes().into(),
+        }
+    }
+
+    /// Klucz publiczny, który komórka wiąże z raportem.
+    pub fn public(&self) -> &[u8; HPKE_KEY_BYTES] {
+        &self.public
+    }
+}
+
+impl fmt::Debug for HpkeSecret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("HpkeSecret")
+            .field("public", &hex::encode(self.public))
+            .finish_non_exhaustive()
+    }
+}
+
+/// Komórka, dla której nadawca pieczętuje: najem i usługa, o które pyta, izolacja najmu z jego
+/// zamówienia na łańcuchu i łańcuch, który podaje węzeł nadawcy.
+#[derive(Debug, Clone, Copy)]
+pub struct Cell<'a> {
+    pub lease: &'a Lease,
+    pub service: &'a Service,
+    pub isolation: Isolation,
+    pub chain_id: &'a str,
+}
+
+/// Odpowiedź komórki na `POST /quote` w domenie sekretów: raport i klucz HPKE, który raport ma
+/// wiązać.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offer {
+    pub quote: Quote,
+    pub hpke_key: [u8; HPKE_KEY_BYTES],
+}
+
+/// Sprawdzenie, że usługa najmu to ta, dla której nadawca ma sekrety (AF-Q270). Tego
+/// sprawdzenia jeszcze nie ma: jedyna wartość mówi to wprost i przechodzi tylko dla raportów
+/// `dev` i `none`, więc pierwszy raport sprzętowy nie przejdzie bez niego.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceBinding {
+    /// Wiązania usługi z najmem nikt nie sprawdził (AF-Q270 czeka); tylko `dev` i `none`.
+    NotCheckedDevOrNone,
+}
+
+/// Warunki pakietu: epoka klucza (FW-208), czas podpisu i najmniejsza wysokość aury (FW-309)
+/// oraz SHA-256 jawnej konfiguracji strażnika, którą nadawca zna (FW-306).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Terms {
+    pub epoch: u64,
+    pub issued_at: u64,
+    pub min_height: u64,
+    pub config: [u8; 32],
+}
+
+/// Powód, dla którego nadawca nie pieczętuje.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum SealError {
+    #[error("the report of the cell: {0}")]
+    Quote(#[from] QuoteError),
+    #[error("the binding of the service is not checked, so only dev and none reports pass")]
+    Binding,
+    #[error("there are no secrets to seal")]
+    Empty,
+    #[error("HPKE: {0}")]
+    Hpke(String),
+    #[error("the package is larger than its format allows")]
+    TooLarge,
+}
+
+/// Pieczętuje `secrets` dla komórki `cell`, która na żądanie z `nonce` dała `offer`, z warunkami
+/// `terms`, podpisane kluczem `sender`. Najpierw sprawdza raport ([`quote::verify`] z
+/// `report_data` domeny sekretów, które liczy sam) i wiązanie usługi, a dopiero potem szyfruje.
+#[allow(clippy::too_many_arguments)]
+pub fn seal_for_cell<R: CryptoRng + RngCore>(
+    cell: &Cell<'_>,
+    nonce: &[u8; 64],
+    offer: &Offer,
+    binding: ServiceBinding,
+    terms: &Terms,
+    secrets: &Secrets,
+    sender: &SigningKey,
+    rng: &mut R,
+) -> Result<Vec<u8>, SealError> {
+    let want =
+        report_data::secrets_data(cell.lease, cell.service, Suite::One, &offer.hpke_key, nonce);
+    quote::verify(&offer.quote, cell.chain_id, cell.isolation, &want)?;
+    match binding {
+        ServiceBinding::NotCheckedDevOrNone => {
+            if !matches!(offer.quote.tee_platform.as_str(), "dev" | "none") {
+                return Err(SealError::Binding);
+            }
+        }
+    }
+    if secrets.is_empty() {
+        return Err(SealError::Empty);
+    }
+
+    let header = Header {
+        suite: Suite::One,
+        epoch: terms.epoch,
+    };
+    let bound = vec![
+        (LEASE, cbor::text(&cell.lease.to_string())),
+        (SERVICE, cbor::text(cell.service.as_str())),
+        (RECIPIENT, cbor::bytes(&offer.hpke_key)),
+        (ISSUED_AT, cbor::uint(terms.issued_at)),
+        (MIN_HEIGHT, cbor::uint(terms.min_height)),
+        (CONFIG, cbor::bytes(&terms.config)),
+        (SENDER, cbor::bytes(&sender.verification_key().to_bytes())),
+    ];
+    let aad = envelope::encode(FORMAT, header, bound.clone());
+
+    let recipient = <Kem as hpke::Kem>::PublicKey::from_bytes(&offer.hpke_key)
+        .map_err(|error| SealError::Hpke(error.to_string()))?;
+    let plaintext = secrets.encode();
+    let (enc, sealed) = hpke::single_shot_seal::<AesGcm256, HkdfSha256, Kem, R>(
+        &OpModeS::Base,
+        &recipient,
+        &info(cell.lease, cell.service),
+        &plaintext,
+        &aad,
+        rng,
+    )
+    .map_err(|error| SealError::Hpke(error.to_string()))?;
+
+    let mut fields = bound;
+    fields.push((ENC, cbor::bytes(&enc.to_bytes())));
+    fields.push((SEALED, cbor::bytes(&sealed)));
+    let signature = sender.sign(&signed(&envelope::encode(FORMAT, header, fields.clone())));
+    fields.push((SIGNATURE, cbor::bytes(&signature.to_bytes())));
+
+    let package = envelope::encode(FORMAT, header, fields);
+    if package.len() > FORMAT.most_bytes {
+        return Err(SealError::TooLarge);
+    }
+
+    Ok(package)
+}
+
+/// Komórka, która otwiera: jej najem i usługa, para HPKE, bieżąca epoka, SHA-256 jej jawnej
+/// konfiguracji strażnika i jedyny nadawca, którego przyjmuje (z danych mierzonych; dev i none:
+/// z jawnej konfiguracji).
+#[derive(Debug)]
+pub struct Recipient<'a> {
+    pub lease: &'a Lease,
+    pub service: &'a Service,
+    pub hpke: &'a HpkeSecret,
+    pub epoch: u64,
+    pub config: [u8; 32],
+    pub sender: VerificationKey,
+}
+
+/// Otwarty pakiet: sekrety i warunki, które sprawdza strażnik (FW-309).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Delivered {
+    pub secrets: Secrets,
+    pub issued_at: u64,
+    pub min_height: u64,
+}
+
+/// Powód, dla którego komórka nie otwiera pakietu.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum OpenError {
+    #[error("the package: {0}")]
+    Envelope(#[from] EnvelopeError),
+    #[error("the package is of key epoch {got}, not the current {want}")]
+    Epoch { got: u64, want: u64 },
+    #[error("the package is not from the sender this cell takes")]
+    Sender,
+    #[error("the signature of the package does not verify")]
+    Signature,
+    #[error("the package is for another {0}")]
+    Recipient(&'static str),
+    #[error("the package does not open with the key of this cell")]
+    Decrypt,
+    #[error("the content of the package is not secrets")]
+    Content,
+}
+
+/// Otwiera pakiet `bytes` dla komórki `recipient` w kolejności z opisu modułu.
+pub fn open_in_cell(bytes: &[u8], recipient: &Recipient<'_>) -> Result<Delivered, OpenError> {
+    let opened = envelope::decode(FORMAT, bytes)?.only(&[
+        LEASE, SERVICE, RECIPIENT, ISSUED_AT, MIN_HEIGHT, CONFIG, SENDER, ENC, SEALED, SIGNATURE,
+    ])?;
+    let header = opened.header;
+    if header.epoch != recipient.epoch {
+        return Err(OpenError::Epoch {
+            got: header.epoch,
+            want: recipient.epoch,
+        });
+    }
+
+    let lease = cbor::as_text(opened.required(LEASE)?)?;
+    let service = cbor::as_text(opened.required(SERVICE)?)?;
+    let key: [u8; HPKE_KEY_BYTES] = cbor::as_array(opened.required(RECIPIENT)?)?;
+    let issued_at = cbor::as_uint(opened.required(ISSUED_AT)?)?;
+    let min_height = cbor::as_uint(opened.required(MIN_HEIGHT)?)?;
+    let config: [u8; 32] = cbor::as_array(opened.required(CONFIG)?)?;
+    let sender: [u8; 32] = cbor::as_array(opened.required(SENDER)?)?;
+    let enc: [u8; 32] = cbor::as_array(opened.required(ENC)?)?;
+    let sealed = cbor::as_bytes(opened.required(SEALED)?)?;
+    let signature: [u8; 64] = cbor::as_array(opened.required(SIGNATURE)?)?;
+
+    if sender != recipient.sender.to_bytes() {
+        return Err(OpenError::Sender);
+    }
+    let unsigned: Vec<_> = opened
+        .fields()
+        .iter()
+        .filter(|(key, _)| *key != SIGNATURE)
+        .cloned()
+        .collect();
+    recipient
+        .sender
+        .verify(
+            &Signature::from(signature),
+            &signed(&envelope::encode(FORMAT, header, unsigned)),
+        )
+        .map_err(|_| OpenError::Signature)?;
+
+    if lease != recipient.lease.to_string() {
+        return Err(OpenError::Recipient("lease"));
+    }
+    if service != recipient.service.as_str() {
+        return Err(OpenError::Recipient("service"));
+    }
+    if &key != recipient.hpke.public() {
+        return Err(OpenError::Recipient("key"));
+    }
+    if config != recipient.config {
+        return Err(OpenError::Recipient("guard configuration"));
+    }
+
+    let bound: Vec<_> = opened
+        .fields()
+        .iter()
+        .filter(|(key, _)| *key <= SENDER)
+        .cloned()
+        .collect();
+    let aad = envelope::encode(FORMAT, header, bound);
+    let enc = <Kem as hpke::Kem>::EncappedKey::from_bytes(&enc).map_err(|_| OpenError::Decrypt)?;
+    let plaintext = Zeroizing::new(
+        hpke::single_shot_open::<AesGcm256, HkdfSha256, Kem>(
+            &OpModeR::Base,
+            &recipient.hpke.private,
+            &enc,
+            &info(recipient.lease, recipient.service),
+            sealed,
+            &aad,
+        )
+        .map_err(|_| OpenError::Decrypt)?,
+    );
+
+    let secrets = Secrets::decode(&plaintext).ok_or(OpenError::Content)?;
+    if secrets.is_empty() {
+        return Err(OpenError::Content);
+    }
+
+    Ok(Delivered {
+        secrets,
+        issued_at,
+        min_height,
+    })
+}
+
+/// `info` HPKE: [`PACKAGE_TAG`] ‖ najem ‖ u8 len(usługa) ‖ usługa.
+fn info(lease: &Lease, service: &Service) -> Vec<u8> {
+    let name = service.as_str().as_bytes();
+    let mut out = PACKAGE_TAG.to_vec();
+    out.extend_from_slice(&lease.encode());
+    out.push(u8::try_from(name.len()).expect("a name of at most 65 bytes"));
+    out.extend_from_slice(name);
+    out
+}
+
+/// Bajty podpisu nadawcy: [`PACKAGE_TAG`] ‖ kodowanie koperty bez podpisu.
+fn signed(unsigned: &[u8]) -> Vec<u8> {
+    [PACKAGE_TAG, unsigned].concat()
+}
+
+/// SHA-256 jawnej konfiguracji strażnika, jak ją wiąże pakiet.
+pub fn config_hash(config: &[u8]) -> [u8; 32] {
+    Sha256::digest(config).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn secrets(pairs: &[(&str, &[u8])]) -> Secrets {
+        let mut out = Secrets::new();
+        for (name, value) in pairs {
+            out.insert(name, Zeroizing::new(value.to_vec())).unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn the_content_reads_back_only_in_its_own_form() {
+        let one = secrets(&[("state-key", &[1; 32]), ("a", &[2; 300])]);
+        let bytes = one.encode();
+        assert_eq!(Secrets::decode(&bytes), Some(one));
+
+        // Nazwy w złej kolejności, powtórzone, bajt na końcu, dłuższy nagłówek.
+        let pair = |name: &[u8], value: &[u8]| {
+            let mut out = vec![0x82];
+            head(&mut out, 3, name.len() as u64);
+            out.extend_from_slice(name);
+            head(&mut out, 2, value.len() as u64);
+            out.extend_from_slice(value);
+            out
+        };
+        let both = |a: Vec<u8>, b: Vec<u8>| [vec![0x82], a, b].concat();
+        assert!(Secrets::decode(&both(pair(b"b", b"x"), pair(b"a", b"x"))).is_none());
+        assert!(Secrets::decode(&both(pair(b"a", b"x"), pair(b"a", b"x"))).is_none());
+        assert!(Secrets::decode(&[&secrets(&[("a", b"x")]).encode()[..], &[0]].concat()).is_none());
+        assert!(Secrets::decode(&[0x81, 0x82, 0x61, b'a', 0x58, 1, b'x']).is_none());
+        assert!(Secrets::decode(&[0x81, 0x82, 0x61, b'A', 0x41, b'x']).is_none());
+        assert!(Secrets::decode(&[0x81, 0x82, 0x61, b'a', 0x40]).is_none());
+        assert!(Secrets::decode(&[0x80]).is_some_and(|s| s.is_empty()));
+        assert!(Secrets::decode(&[]).is_none());
+    }
+
+    #[test]
+    fn the_limits_of_the_secrets_hold() {
+        let mut many = Secrets::new();
+        for i in 0..MOST_SECRETS {
+            many.insert(&format!("s{i}"), Zeroizing::new(vec![1]))
+                .unwrap();
+        }
+        assert_eq!(
+            many.insert("over", Zeroizing::new(vec![1])),
+            Err(SecretsError::TooMany)
+        );
+        let mut one = Secrets::new();
+        assert!(
+            one.insert("big", Zeroizing::new(vec![1; MOST_SECRET_BYTES]))
+                .is_ok()
+        );
+        assert_eq!(
+            one.insert("bigger", Zeroizing::new(vec![1; MOST_SECRET_BYTES + 1])),
+            Err(SecretsError::Size("bigger".to_owned()))
+        );
+        assert_eq!(
+            one.insert("big", Zeroizing::new(vec![1])),
+            Err(SecretsError::Repeated("big".to_owned()))
+        );
+        assert!(matches!(
+            one.insert("Big", Zeroizing::new(vec![1])),
+            Err(SecretsError::Name(_))
+        ));
+    }
+
+    #[test]
+    fn the_values_never_show_in_debug() {
+        let shown = format!("{:?}", secrets(&[("token", b"hunter2-secret-value")]));
+        assert!(shown.contains("token"));
+        assert!(!shown.contains("hunter2"));
+    }
+}

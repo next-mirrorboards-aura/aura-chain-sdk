@@ -13,7 +13,9 @@ bytes = { workspace = true, optional = true }
 buffa = { workspace = true }
 buffa-types = { workspace = true, features = ["json"] }
 connectrpc = { workspace = true, optional = true }
+ed25519-consensus = { workspace = true, optional = true }
 hex = { workspace = true }
+hpke = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
 http-body = { workspace = true, optional = true }
 http-body-util = { workspace = true, optional = true }
@@ -29,6 +31,9 @@ tendermint-light-client-verifier = { workspace = true }
 tendermint-proto = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, optional = true, features = ["net", "rt", "sync", "time"] }
+# Tylko po to, żeby klucz prywatny HPKE czyścił się przy zwolnieniu (cecha `zeroize`, zob. korzeń).
+x25519-dalek = { workspace = true, optional = true }
+zeroize = { workspace = true, optional = true }
 
 [features]
 # Klient węzła (`chain`), pobieranie z CometBFT RPC przez HTTP (`comet::HttpFetch`) i kod usług
@@ -45,9 +50,12 @@ rpc = [
     "dep:tokio",
     "mirrorboards-chain-sdk/rpc",
 ]
+# Pakiet sekretów komórki (`secrets`): HPKE i podpis nadawcy. hpke ciągnie AEAD z `getrandom`
+# 0.2, który nie buduje się do przeglądarki, więc to osobna cecha nadawcy i komórki.
+secrets = ["dep:ed25519-consensus", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
 
 [dev-dependencies]
-aura-chain-sdk = { workspace = true, features = ["rpc"] }
+aura-chain-sdk = { workspace = true, features = ["rpc", "secrets"] }
 connectrpc = { workspace = true, features = ["client", "server"] }
 http = { workspace = true }
 korea = { workspace = true }
@@ -59,7 +67,7 @@ xboards-echo-api = { workspace = true }
 [build-dependencies]
 korea-build = { workspace = true }
 
-# Bez cechy `rpc` crate buduje się do przeglądarki; pilnuje tego krok heavy `browser`.
+# Bez cech `rpc` i `secrets` crate buduje się do przeglądarki; pilnuje tego krok heavy `browser`.
 [package.metadata.mirrorboards]
 browser = true
 
