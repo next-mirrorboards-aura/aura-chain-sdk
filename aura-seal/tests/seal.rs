@@ -154,7 +154,7 @@ fn the_package_on_stdout_opens_in_the_cell_and_holds_no_secret_in_the_clear() {
     assert_eq!(delivered.secrets.get("state-key"), Some(SECRET));
     assert_eq!(delivered.secrets.get("token"), Some(&b"x"[..]));
     assert_eq!(
-        (delivered.issued_at, delivered.min_height),
+        (delivered.terms.issued_at, delivered.terms.min_height),
         (1_766_300_000, 3)
     );
 }

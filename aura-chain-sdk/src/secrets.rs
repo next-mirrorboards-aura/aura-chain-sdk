@@ -570,17 +570,29 @@ pub struct Recipient<'a> {
     pub sender: SenderKey,
 }
 
-/// Otwarty pakiet: sekrety i warunki, które sprawdza strażnik (FW-309).
+/// Otwarty pakiet: sekrety, warunki pakietu (czas i wysokość sprawdza strażnik, FW-309; epoka
+/// i skrót konfiguracji są te z odbiorcy) i odbiorca, dla którego komórka go otworzyła.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Delivered {
     pub secrets: Secrets,
-    pub issued_at: u64,
-    pub min_height: u64,
+    pub terms: Terms,
+    pub opened_for: OpenedFor,
+}
+
+/// Odbiorca, dla którego komórka otworzyła pakiet: najem, usługa i nadawca. Strażnik porównuje
+/// go razem z epoką i skrótem z [`Terms`] z własną konfiguracją, więc klucz stanu z pakietu dla
+/// innej komórki, usługi albo konfiguracji nie przejdzie, nawet gdy otwierający pomyli odbiorcę
+/// (M1 przeglądu kodu K17 S4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenedFor {
+    pub lease: Lease,
+    pub service: Service,
+    pub sender: SenderKey,
 }
 
 impl Delivered {
     /// Klucz stanu strażnika z pakietu, który niesie dokładnie jeden sekret [`STATE_KEY_SECRET`]
-    /// o [`STATE_KEY_BYTES`] bajtach, z czasem i wysokością pakietu. Odmowa podaje nazwy
+    /// o [`STATE_KEY_BYTES`] bajtach, z warunkami pakietu i odbiorcą. Odmowa podaje nazwy
     /// sekretów, nigdy wartości.
     pub fn into_state_key(self) -> Result<DeliveredKey, NotAStateKey> {
         let key = (self.secrets.len() == 1)
@@ -598,30 +610,29 @@ impl Delivered {
             })?;
         Ok(DeliveredKey {
             key,
-            issued_at: self.issued_at,
-            min_height: self.min_height,
+            terms: self.terms,
+            opened_for: self.opened_for,
         })
     }
 }
 
-/// Klucz stanu strażnika z otwartego pakietu i warunki pakietu (FW-309). `Debug` nie pokazuje
-/// klucza.
-#[derive(PartialEq, Eq)]
+/// Klucz stanu strażnika z otwartego pakietu, warunki pakietu i odbiorca. `Debug` nie pokazuje
+/// klucza, a porównania klucza nie ma (nie byłoby w stałym czasie).
 pub struct DeliveredKey {
     /// Klucz stanu, na stercie.
     pub key: Box<Zeroizing<[u8; STATE_KEY_BYTES]>>,
-    /// Czas podpisu pakietu, sekundy Unix.
-    pub issued_at: u64,
-    /// Najmniejsza wysokość aury, którą strażnik musi zaufać.
-    pub min_height: u64,
+    /// Warunki pakietu.
+    pub terms: Terms,
+    /// Odbiorca, dla którego komórka otworzyła pakiet.
+    pub opened_for: OpenedFor,
 }
 
 impl fmt::Debug for DeliveredKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("DeliveredKey")
-            .field("issued_at", &self.issued_at)
-            .field("min_height", &self.min_height)
+            .field("terms", &self.terms)
+            .field("opened_for", &self.opened_for)
             .finish_non_exhaustive()
     }
 }
@@ -699,7 +710,10 @@ pub fn held_proof(
 }
 
 /// Czy `proof` to [`held_proof`] klucza stanu `state_key` dla klucza HPKE `hpke_public`;
-/// porównanie w stałym czasie.
+/// porównanie w stałym czasie. Dowód wiąże klucz HPKE oferty, nie pakiet: stary dowód pasuje
+/// tylko do starej oferty, a przed jej powtórką chroni świeży nonce nadawcy w `report_data`.
+/// Wewnętrzny stan HMAC (`hmac` 0.12, klucz po ipad/opad) nie jest czyszczony, jak w pliku stanu
+/// strażnika.
 pub fn verify_held(
     state_key: &[u8; STATE_KEY_BYTES],
     hpke_public: &[u8; HPKE_KEY_BYTES],
@@ -801,8 +815,17 @@ fn open(
 
     Ok(Delivered {
         secrets,
-        issued_at,
-        min_height,
+        terms: Terms {
+            epoch: recipient.epoch,
+            issued_at,
+            min_height,
+            config: recipient.config,
+        },
+        opened_for: OpenedFor {
+            lease: recipient.lease.clone(),
+            service: recipient.service.clone(),
+            sender: recipient.sender,
+        },
     })
 }
 

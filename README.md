@@ -376,8 +376,12 @@ Sekrety idą do komórki pakietem z `secrets` (cecha `secrets`): koperta FW-208 
 ciągnie `getrandom` 0.2, który nie buduje się do przeglądarki. Nadawcą na localnecie jest
 `aura-seal`: sekrety tylko na stdin (`nazwa=base64` w linii), klucz nadawcy z pliku, nigdy
 w argumentach ani zmiennych środowiska.
-Strażnik komórki dostaje z pakietu tylko klucz stanu: `Delivered::into_state_key` przyjmuje
-pakiet z jednym sekretem `state-key` o 32 bajtach i odmawia każdemu innemu, podając same nazwy.
+Otwarty pakiet (`Delivered`) niesie sekrety, warunki (`Terms`: epoka i skrót konfiguracji są te
+z odbiorcy, czas i wysokość z pakietu) i odbiorcę (`OpenedFor`: najem, usługa, nadawca), dla
+którego komórka go otworzyła. Strażnik komórki dostaje z pakietu tylko klucz stanu z tymi
+danymi: `Delivered::into_state_key` przyjmuje pakiet z jednym sekretem `state-key` o 32 bajtach
+i odmawia każdemu innemu, podając same nazwy. `DeliveredKey` nie ma porównania (klucz nie byłby
+porównany w stałym czasie) ani klucza w `Debug`.
 Komórka, która przyjęła pakiet albo już ma klucz stanu, odpowiada dowodem `held_proof`:
 HMAC-SHA256(klucz stanu, `aura-cell/v1/held` ‖ klucz HPKE tej dostawy). Nadawca sprawdza go
 swoim kluczem stanu (`verify_held`), bo samo „przyjęty” nie mówi, czyj klucz komórka trzyma.

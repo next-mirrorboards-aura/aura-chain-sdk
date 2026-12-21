@@ -10,8 +10,8 @@ use std::cell::RefCell;
 
 use aura_chain_sdk::secrets::{
     self, Cell, Delivered, FORMAT, HpkeSecret, MOST_SECRETS, MOST_VALUE_BYTES, Offer, OpenError,
-    PACKAGE_TAG, Recipient, STATE_KEY_SECRET, SealError, Secrets, SenderKey, ServiceBinding, Terms,
-    held_proof, verify_held,
+    OpenedFor, PACKAGE_TAG, Recipient, STATE_KEY_SECRET, SealError, Secrets, SenderKey,
+    ServiceBinding, Terms, held_proof, verify_held,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -190,8 +190,16 @@ fn a_cell_opens_the_package_sealed_for_its_report() {
     let package = seal(&mut world);
     let delivered = world.open(&package).unwrap();
     assert_eq!(delivered.secrets, state_key());
-    assert_eq!(delivered.issued_at, TERMS.issued_at);
-    assert_eq!(delivered.min_height, TERMS.min_height);
+    // Warunki pakietu i odbiorca, dla którego komórka go otworzyła: ten z jej raportu.
+    assert_eq!(delivered.terms, TERMS);
+    assert_eq!(
+        delivered.opened_for,
+        OpenedFor {
+            lease: world.lease.clone(),
+            service: world.service.clone(),
+            sender: SenderKey::from_bytes(world.sender.verification_key().to_bytes()).unwrap(),
+        }
+    );
 
     // Wartość sekretu nie stoi w pakiecie jawnie.
     assert!(!package.windows(32).any(|w| w == [0x5a; 32]));
@@ -563,17 +571,29 @@ fn the_state_key_is_the_only_secret_of_its_package() {
         }
         Delivered {
             secrets,
-            issued_at: 7,
-            min_height: 9,
+            terms: TERMS,
+            opened_for: OpenedFor {
+                lease: Lease::parse(LEASE).unwrap(),
+                service: Service::parse("mania/echo").unwrap(),
+                sender: SenderKey::from_bytes(
+                    SigningKey::from([9; 32]).verification_key().to_bytes(),
+                )
+                .unwrap(),
+            },
         }
     };
     let key = delivered(&[(STATE_KEY_SECRET, &[0x5e; 32])])
         .into_state_key()
         .unwrap();
     assert_eq!(**key.key, [0x5e; 32]);
-    assert_eq!((key.issued_at, key.min_height), (7, 9));
+    assert_eq!(key.terms, TERMS);
+    assert_eq!(key.opened_for.service.as_str(), "mania/echo");
+    // Klucz to bajty 0x5e: ani jako liczby (`94, 94`), ani szesnastkowo (`5e5e`).
     let shown = format!("{key:?}");
-    assert!(!shown.contains("94") && !shown.contains("5e"), "{shown}");
+    assert!(
+        !shown.contains("94, 94") && !shown.contains("5e5e"),
+        "{shown}"
+    );
 
     for (pairs, names) in [
         (
