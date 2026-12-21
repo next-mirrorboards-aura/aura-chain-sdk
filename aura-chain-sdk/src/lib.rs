@@ -9,6 +9,7 @@
 //! tylko na wektorach, grantu nie ma), a obie implementacje czytają wektory z `testdata/`.
 
 pub mod account;
+pub mod binding;
 pub mod catalog;
 pub mod cell;
 #[cfg(feature = "rpc")]

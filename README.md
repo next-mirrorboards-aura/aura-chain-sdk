@@ -76,22 +76,22 @@ może każde konto aury:
   kanonicznych bajtów), `admin` to kanoniczny adres konta aury, które rządzi polityką, pusty przy
   odpięciu (FW-282);
 - `signature` to 64 bajty `r ‖ s` secp256k1 nad SHA-256(`aura/catalog/pin/v2` ‖ `content`)
-  (`PinSignBytes`, `VerifyPinSignature`): 0 < r < N, 0 < s ≤ N/2. Domena nie jest
+  (`SignBytes`, `VerifySignature` z `PinDomain`): 0 < r < N, 0 < s ≤ N/2. Domena nie jest
   przedrostkiem innej domeny podpisu ani SignDoc;
 - `identity`, `identity_height` i `proof` to bajty tożsamości usługi z dowodem ICS23
   (`ics23:iavl`, `ics23:simple`) z wysokości H: dowód z H sprawdza korzeń z nagłówka H+1
   przypiętego klienta mirrorlink. Nagłówek H+1 to najnowszy albo starszy, którego czas jest
-  najwyżej `PinRootWindow` (30 s) przed czasem najnowszego (FW-282); inny stan to odmowa 10
+  najwyżej `RootWindow` (30 s) przed czasem najnowszego (FW-282); inny stan to odmowa 10
   (`ErrStaleIdentityProof`), po której narzędzie dowodzi jeszcze raz. Przy tym samym łańcuchu
   Mirrorboards H nie może być niższe niż `min_identity_height` zapisanego przypięcia, czyli
   najnowszy stan w chwili jego przyjęcia (nie wysokość wybrana przez wysyłającego): okno nie
   pozwala staremu kluczowi zastąpić przypięcia nowszym kluczem. Ani najnowszy, ani wybrany
   korzeń nie może być starszy od bloku o więcej niż parametr katalogu
-  `pin_root_max_age_seconds` (domyślnie 600 s, `DefaultPinRootMaxAgeSeconds`): po rotacji klucza
-  stary klucz przypina najwyżej tak długo.
+  `root_max_age_seconds` (domyślnie 600 s, `DefaultRootMaxAgeSeconds`): po rotacji klucza stary
+  klucz podpisuje najwyżej tak długo.
 
 Łańcuch sprawdza po kolei: kształt (`ValidateBasic`: treść do 1 KiB, tożsamość do
-`MaxIdentityBytes`, dwie operacje dowodu: typ do 16 bajtów, klucz do 64, dane do 16 KiB), gaz (`PinGasOf`: stała i opłata za bajt,
+`MaxIdentityBytes`, dwie operacje dowodu: typ do 16 bajtów, klucz do 64, dane do 16 KiB), gaz (`GasOf`: stała i opłata za bajt,
 przed dowodem i podpisem), dowód, tożsamość (numer usługi, klucz 33 bajty, właściciel ≠ 0, więc
 tożsamość najwyższego poziomu nie przypina), podpis, kanoniczne bajty treści, zgodność treści
 (łańcuchy, usługa, licznik równy zapisanemu, `blok ≤ expires_at ≤ blok + 1 h`) i właściciela
@@ -108,6 +108,32 @@ Wektory podpisu z przypadkami odrzuconymi są w `testdata/catalog/pin.json` (`go
 TestPinVectors ./aura/catalog/v1 -update-pin`); Rust sprawdza na nich klucz przypięcia i
 dekodowanie. Limit gazu transakcji przypięcia w narzędziu to `PinMaxGas` z zapasem
 `PinGasAdjustment` (`gas.go`); sprawdza go test gazu w aura-node.
+
+### Wiązanie z najmem
+
+Usługa mówi, który najem ją obsługuje (FW-316), wiadomością `MsgBindLeaseRequest` (Amino
+`aura/catalog/MsgBindLease`). Podpis, dowód tożsamości, licznik, termin i gaz idą tą samą ścieżką
+co przy przypięciu (`signed.go`), z własną domeną `aura/catalog/binding/v1` i własnym licznikiem:
+
+- `content` to bajty `BindingContent{aura_chain_id, mirrorboards_chain_id, service, lease,
+  manifest_service, guard_config_hash, sequence, expires_at}`. `lease` to najem w jedynej formie
+  `owner/dseq/gseq/oseq/provider` (`attestation.ParseLease`), tej samej co w `AURA_CELL_LEASE`,
+  `manifest_service` nazwa usługi w manifeście najmu, a `guard_config_hash` skrót jawnej
+  konfiguracji strażnika (FW-306). Pusty `lease` odwołuje wiązanie i wtedy puste są też dwa
+  pozostałe pola (`CheckBinding`);
+- wiązanie wnosi właściciel najmu z treści (`ErrLeaseOwner`, kod 17), więc cudza transakcja nie
+  wyprzedzi tej, która razem z wiązaniem zakłada najem; odwołanie wnosi dowolne konto.
+
+Katalog nie zna rynku: nie sprawdza, czy najem istnieje i jest aktywny. Robi to każdy, kto czyta
+wiązanie. Łańcuch zapisuje `Binding` pod `0x05 ‖ usługa` (BE), emituje `EventLeaseBound`,
+a zapytanie `Binding` zwraca wpis (pusty, gdy go nie ma).
+
+W Rust wiąże i czyta moduł `binding`. `binding::proven` sprawdza dowód wpisu albo jego braku,
+a `Binding::serving(chain, key)` daje najem dopiero wtedy, gdy łańcuch Mirrorboards i klucz są
+tymi, które wołający widzi na najnowszym zaufanym stanie. Wynik, `Serving`, nie ma innego
+konstruktora, więc adres usługi, najem i skrót konfiguracji nie wezmą się z niesprawdzonej
+odpowiedzi. Wektory podpisu i dowodów są w `testdata/catalog/binding.json` (`go test
+./aura/catalog/v1 -run TestBindingVectors -args -update-binding`).
 
 Klient węzła w Rust: `chain::Chain` nad dowolnym transportem connectrpc, w kształcie `Chain`
 z `mirrorboards-chain-sdk`. Katalogu i konta nie czyta bez dowodu (FW-296): `proven(store, key,

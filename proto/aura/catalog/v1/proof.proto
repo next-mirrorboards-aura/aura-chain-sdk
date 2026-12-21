@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+// Dowód tożsamości usługi w wiadomościach, które podpisuje jej klucz.
+package aura.catalog.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
+
+// Jedna operacja dowodu ICS23 wpisu z magazynu łańcucha Mirrorboards.
+message ProofOp {
+  // Rodzaj operacji: `ics23:iavl` albo `ics23:simple`.
+  string type = 1;
+  // Klucz operacji.
+  bytes key = 2;
+  // Zakodowany CommitmentProof ICS23, najwyżej 16 KiB.
+  bytes data = 3;
+}

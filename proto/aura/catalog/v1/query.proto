@@ -3,6 +3,7 @@ syntax = "proto3";
 // Zapytania modułu katalogu.
 package aura.catalog.v1;
 
+import "aura/catalog/v1/binding.proto";
 import "aura/catalog/v1/catalog.proto";
 import "aura/catalog/v1/pin.proto";
 import "cosmos/base/query/v1beta1/pagination.proto";
@@ -22,6 +23,8 @@ service Query {
   rpc Params(QueryParamsRequest) returns (QueryParamsResponse);
   // Pin zwraca przypięcie usługi; usługa bez przypięcia ma pusty wpis z licznikiem 0.
   rpc Pin(QueryPinRequest) returns (QueryPinResponse);
+  // Binding zwraca wiązanie usługi z najmem; usługa bez wiązania ma pusty wpis z licznikiem 0.
+  rpc Binding(QueryBindingRequest) returns (QueryBindingResponse);
 }
 
 // Prośba o najnowszą wersję typu.
@@ -75,6 +78,18 @@ message QueryPinRequest {
 message QueryPinResponse {
   // Przypięcie; licznik 0, gdy usługa nie ma przypięcia.
   Pin pin = 1;
+}
+
+// Prośba o wiązanie usługi z najmem.
+message QueryBindingRequest {
+  // Numer tożsamości usługi.
+  uint64 service = 1;
+}
+
+// Wiązanie usługi z najmem.
+message QueryBindingResponse {
+  // Wiązanie; licznik 0, gdy usługa nie ma wiązania.
+  Binding binding = 1;
 }
 
 // Prośba o parametry modułu.

@@ -63,6 +63,14 @@ impl Query for FakeCatalog {
         Err(ConnectError::unimplemented("not in the fake"))
     }
 
+    async fn binding(
+        &self,
+        _: RequestContext,
+        _: ServiceRequest<'_, aura_chain_sdk::proto::aura::catalog::v1::QueryBindingRequest>,
+    ) -> ServiceResult<aura_chain_sdk::proto::aura::catalog::v1::QueryBindingResponse> {
+        Err(ConnectError::unimplemented("not in the fake"))
+    }
+
     async fn pin(
         &self,
         _: RequestContext,

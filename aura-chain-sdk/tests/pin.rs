@@ -24,7 +24,7 @@ struct Vectors {
 struct Codes {
     codespace: String,
     stale_identity_proof: u32,
-    pin_sequence: u32,
+    sequence: u32,
     policy_admin: u32,
 }
 
@@ -93,7 +93,7 @@ fn the_codes_of_pin_refusals_follow_the_vectors() {
     let codes = vectors().codes;
     assert_eq!(codes.codespace, catalog::CODESPACE);
     assert_eq!(codes.stale_identity_proof, catalog::STALE_IDENTITY_PROOF);
-    assert_eq!(codes.pin_sequence, catalog::PIN_SEQUENCE);
+    assert_eq!(codes.sequence, catalog::SEQUENCE);
     assert_eq!(codes.policy_admin, catalog::POLICY_ADMIN);
 }
 

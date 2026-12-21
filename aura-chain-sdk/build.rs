@@ -1,8 +1,10 @@
 /// Pliki proto crate'a: z cechą `rpc` z kodem usług, bez niej same typy wiadomości.
 const FILES: &[&str] = &[
+    "aura/catalog/v1/binding.proto",
     "aura/catalog/v1/catalog.proto",
     "aura/catalog/v1/genesis.proto",
     "aura/catalog/v1/pin.proto",
+    "aura/catalog/v1/proof.proto",
     "aura/catalog/v1/query.proto",
     "aura/catalog/v1/tx.proto",
     "aura/guard/v1/guard.proto",

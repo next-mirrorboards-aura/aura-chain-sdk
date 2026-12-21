@@ -66,7 +66,7 @@ type PinContentVector struct {
 type PinCodes struct {
 	Codespace          string `json:"codespace"`
 	StaleIdentityProof uint32 `json:"stale_identity_proof"`
-	PinSequence        uint32 `json:"pin_sequence"`
+	Sequence           uint32 `json:"sequence"`
 	PolicyAdmin        uint32 `json:"policy_admin"`
 }
 
@@ -156,7 +156,7 @@ func buildPin(t *testing.T) PinVectors {
 		t.Fatal(err)
 	}
 
-	signBytes := catalogv1.PinSignBytes(content)
+	signBytes := catalogv1.SignBytes(catalogv1.PinDomain, content)
 	digest := sha256.Sum256(signBytes)
 	signature := ecdsa.Sign(signer, digest[:])
 	r, s := signature.R(), signature.S()
@@ -196,13 +196,13 @@ func buildPin(t *testing.T) PinVectors {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unpinDigest := sha256.Sum256(catalogv1.PinSignBytes(unpinContent))
+	unpinDigest := sha256.Sum256(catalogv1.SignBytes(catalogv1.PinDomain, unpinContent))
 	unpinSignature := ecdsa.Sign(signer, unpinDigest[:])
 	ur, us := unpinSignature.R(), unpinSignature.S()
 	unpin := PinContentVector{
 		Fields:    unpinFields,
 		Content:   hex.EncodeToString(unpinContent),
-		SignBytes: hex.EncodeToString(catalogv1.PinSignBytes(unpinContent)),
+		SignBytes: hex.EncodeToString(catalogv1.SignBytes(catalogv1.PinDomain, unpinContent)),
 		Signature: hex.EncodeToString(rs(&ur, &us)),
 	}
 
@@ -261,7 +261,7 @@ func buildPin(t *testing.T) PinVectors {
 		Codes: PinCodes{
 			Codespace:          catalogv1.Codespace,
 			StaleIdentityProof: catalogv1.ErrStaleIdentityProof.ABCICode(),
-			PinSequence:        catalogv1.ErrPinSequence.ABCICode(),
+			Sequence:           catalogv1.ErrSequence.ABCICode(),
 			PolicyAdmin:        catalogv1.ErrPolicyAdmin.ABCICode(),
 		},
 	}
@@ -305,19 +305,19 @@ func TestPinVectors(t *testing.T) {
 	}
 
 	content := decode(vectors.Content)
-	if err := catalogv1.VerifyPinSignature(decode(vectors.Key), content, decode(vectors.Signature)); err != nil {
+	if err := catalogv1.VerifySignature(catalogv1.PinDomain, decode(vectors.Key), content, decode(vectors.Signature)); err != nil {
 		t.Fatalf("the signature of the vectors: %v", err)
 	}
 	for _, refused := range vectors.Refused {
-		err := catalogv1.VerifyPinSignature(decode(refused.Key), content, decode(refused.Signature))
-		if !errors.Is(err, catalogv1.ErrInvalidPinSignature) {
+		err := catalogv1.VerifySignature(catalogv1.PinDomain, decode(refused.Key), content, decode(refused.Signature))
+		if !errors.Is(err, catalogv1.ErrInvalidSignature) {
 			t.Errorf("%s: %v", refused.Name, err)
 		}
 	}
-	if err := catalogv1.VerifyPinSignature(decode(vectors.Key), append(content, 0), decode(vectors.Signature)); !errors.Is(err, catalogv1.ErrInvalidPinSignature) {
+	if err := catalogv1.VerifySignature(catalogv1.PinDomain, decode(vectors.Key), append(content, 0), decode(vectors.Signature)); !errors.Is(err, catalogv1.ErrInvalidSignature) {
 		t.Errorf("the signature over other content: %v", err)
 	}
-	if err := catalogv1.VerifyPinSignature(append([]byte{0x04}, decode(vectors.Key)[1:]...), content, decode(vectors.Signature)); !errors.Is(err, catalogv1.ErrInvalidPinSignature) {
+	if err := catalogv1.VerifySignature(catalogv1.PinDomain, append([]byte{0x04}, decode(vectors.Key)[1:]...), content, decode(vectors.Signature)); !errors.Is(err, catalogv1.ErrInvalidSignature) {
 		t.Errorf("a key that is no compressed point: %v", err)
 	}
 }
@@ -343,19 +343,30 @@ func TestTheKeyOfAPinIsTheKeyOfItsCollection(t *testing.T) {
 func signingDomains(t *testing.T) []string {
 	t.Helper()
 
-	domains := []string{catalogv1.PinDomain}
-	for _, name := range []string{"delegation", "call"} {
-		data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "..", "mirrorboards", "mirrorboards-chain", "mirrorboards-chain-sdk", "testdata", name, "vectors.json"))
+	domains := []string{catalogv1.PinDomain, catalogv1.BindingDomain}
+	for _, file := range []struct {
+		name   string
+		fields []string
+	}{
+		{"delegation", []string{"domain"}},
+		{"call", []string{"domain"}},
+		{"grant_request", []string{"identity_domain", "account_domain"}},
+	} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "..", "mirrorboards", "mirrorboards-chain", "mirrorboards-chain-sdk", "testdata", file.name, "vectors.json"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		var vectors struct {
-			Domain string `json:"domain"`
+		var vectors map[string]json.RawMessage
+		if err := json.Unmarshal(data, &vectors); err != nil {
+			t.Fatal(err)
 		}
-		if err := json.Unmarshal(data, &vectors); err != nil || vectors.Domain == "" {
-			t.Fatalf("the domain of %s: %v", name, err)
+		for _, field := range file.fields {
+			var domain string
+			if err := json.Unmarshal(vectors[field], &domain); err != nil || domain == "" {
+				t.Fatalf("the %s of %s: %v", field, file.name, err)
+			}
+			domains = append(domains, domain)
 		}
-		domains = append(domains, vectors.Domain)
 	}
 
 	return domains
@@ -363,7 +374,7 @@ func signingDomains(t *testing.T) []string {
 
 func TestNoSigningDomainIsAPrefixOfAnotherOrASignDoc(t *testing.T) {
 	domains := signingDomains(t)
-	if len(domains) != 3 {
+	if len(domains) != 6 {
 		t.Fatalf("domains %v", domains)
 	}
 
@@ -384,11 +395,11 @@ func TestCheckTxRefusesAPinOutsideItsShape(t *testing.T) {
 	good := func() *catalogv1.MsgPinPolicyRequest {
 		return &catalogv1.MsgPinPolicyRequest{
 			Service:   12,
-			Content:   make([]byte, catalogv1.MaxPinContentBytes),
-			Signature: make([]byte, catalogv1.PinSignatureBytes),
+			Content:   make([]byte, catalogv1.MaxContentBytes),
+			Signature: make([]byte, catalogv1.SignatureBytes),
 			Identity:  make([]byte, identityv1.MaxIdentityBytes),
 			Proof: []*catalogv1.ProofOp{
-				{Type: strings.Repeat("t", catalogv1.MaxPinProofOpTypeBytes), Key: make([]byte, catalogv1.MaxPinProofOpKeyBytes), Data: make([]byte, catalogv1.MaxPinProofOpBytes)},
+				{Type: strings.Repeat("t", catalogv1.MaxProofOpTypeBytes), Key: make([]byte, catalogv1.MaxProofOpKeyBytes), Data: make([]byte, catalogv1.MaxProofOpBytes)},
 				{Data: []byte{1}},
 			},
 		}
@@ -402,19 +413,19 @@ func TestCheckTxRefusesAPinOutsideItsShape(t *testing.T) {
 		change func(*catalogv1.MsgPinPolicyRequest)
 		want   error
 	}{
-		{"service 0", func(m *catalogv1.MsgPinPolicyRequest) { m.Service = 0 }, catalogv1.ErrInvalidPin},
-		{"a signature of 63 bytes", func(m *catalogv1.MsgPinPolicyRequest) { m.Signature = m.Signature[:63] }, catalogv1.ErrInvalidPinSignature},
-		{"content over the limit", func(m *catalogv1.MsgPinPolicyRequest) { m.Content = append(m.Content, 0) }, catalogv1.ErrInvalidPin},
+		{"service 0", func(m *catalogv1.MsgPinPolicyRequest) { m.Service = 0 }, catalogv1.ErrInvalidMessage},
+		{"a signature of 63 bytes", func(m *catalogv1.MsgPinPolicyRequest) { m.Signature = m.Signature[:63] }, catalogv1.ErrInvalidSignature},
+		{"content over the limit", func(m *catalogv1.MsgPinPolicyRequest) { m.Content = append(m.Content, 0) }, catalogv1.ErrInvalidMessage},
 		{"an identity over the limit", func(m *catalogv1.MsgPinPolicyRequest) { m.Identity = append(m.Identity, 0) }, catalogv1.ErrInvalidIdentityProof},
 		{"one proof operation", func(m *catalogv1.MsgPinPolicyRequest) { m.Proof = m.Proof[:1] }, catalogv1.ErrInvalidIdentityProof},
 		{"three proof operations", func(m *catalogv1.MsgPinPolicyRequest) { m.Proof = append(m.Proof, &catalogv1.ProofOp{}) }, catalogv1.ErrInvalidIdentityProof},
 		{"an empty proof operation", func(m *catalogv1.MsgPinPolicyRequest) { m.Proof[1] = nil }, catalogv1.ErrInvalidIdentityProof},
-		{"proof data over the limit", func(m *catalogv1.MsgPinPolicyRequest) { m.Proof[1].Data = make([]byte, catalogv1.MaxPinProofOpBytes+1) }, catalogv1.ErrInvalidIdentityProof},
+		{"proof data over the limit", func(m *catalogv1.MsgPinPolicyRequest) { m.Proof[1].Data = make([]byte, catalogv1.MaxProofOpBytes+1) }, catalogv1.ErrInvalidIdentityProof},
 		{"a proof type over the limit", func(m *catalogv1.MsgPinPolicyRequest) {
-			m.Proof[1].Type = strings.Repeat("t", catalogv1.MaxPinProofOpTypeBytes+1)
+			m.Proof[1].Type = strings.Repeat("t", catalogv1.MaxProofOpTypeBytes+1)
 		}, catalogv1.ErrInvalidIdentityProof},
 		{"a proof key over the limit", func(m *catalogv1.MsgPinPolicyRequest) {
-			m.Proof[1].Key = make([]byte, catalogv1.MaxPinProofOpKeyBytes+1)
+			m.Proof[1].Key = make([]byte, catalogv1.MaxProofOpKeyBytes+1)
 		}, catalogv1.ErrInvalidIdentityProof},
 	} {
 		m := good()
@@ -428,7 +439,7 @@ func TestCheckTxRefusesAPinOutsideItsShape(t *testing.T) {
 // Gaz przypięcia rośnie z każdym bajtem treści, tożsamości, podpisu i dowodu.
 func TestThePinPaysForEveryByte(t *testing.T) {
 	m := &catalogv1.MsgPinPolicyRequest{Content: []byte{1}, Identity: []byte{1, 2}, Signature: []byte{1, 2, 3}, Proof: []*catalogv1.ProofOp{{Type: "t", Key: []byte{1}, Data: []byte{1, 2}}, nil}}
-	if got, want := catalogv1.PinGasOf(m), uint64(catalogv1.PinGas+catalogv1.PinGasPerByte*10); got != want {
+	if got, want := catalogv1.GasOf(m), uint64(catalogv1.Gas+catalogv1.GasPerByte*10); got != want {
 		t.Fatalf("gas %d, want %d", got, want)
 	}
 }

@@ -96,29 +96,36 @@ pub fn pin_message(
         signature: signature.to_vec(),
         identity: proof.proven.value,
         identity_height: proof.identity_height,
-        proof: proof
-            .proven
-            .ops
-            .into_iter()
-            .map(|op| ProofOp {
-                r#type: op.kind,
-                key: op.key,
-                data: op.data,
-                ..Default::default()
-            })
-            .collect(),
+        proof: proof_ops(proof.proven.ops),
         ..Default::default()
     })
+}
+
+/// Operacje dowodu tożsamości usługi w wiadomości katalogu.
+pub(crate) fn proof_ops(ops: Vec<proof::Op>) -> Vec<ProofOp> {
+    ops.into_iter()
+        .map(|op| ProofOp {
+            r#type: op.kind,
+            key: op.key,
+            data: op.data,
+            ..Default::default()
+        })
+        .collect()
 }
 
 /// Domena podpisu przypięcia: klucz tożsamości usługi podpisuje SHA-256(domena ‖ bajty
 /// `PinContent`). Ta sama stała co Go (`catalogv1.PinDomain`).
 pub const PIN_DOMAIN: &str = "aura/catalog/pin/v2";
 
-/// Bajty, które podpisuje klucz tożsamości usługi: domena i treść (`catalogv1.PinSignBytes`).
+/// Bajty, które klucz tożsamości usługi podpisuje przy przypięciu: [`PIN_DOMAIN`] i treść.
 pub fn pin_sign_bytes(content: &[u8]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(PIN_DOMAIN.len() + content.len());
-    bytes.extend_from_slice(PIN_DOMAIN.as_bytes());
+    sign_bytes(PIN_DOMAIN, content)
+}
+
+/// Bajty, które podpisuje klucz tożsamości usługi: domena i treść (`catalogv1.SignBytes`).
+fn sign_bytes(domain: &str, content: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(domain.len() + content.len());
+    bytes.extend_from_slice(domain.as_bytes());
     bytes.extend_from_slice(content);
     bytes
 }
@@ -128,10 +135,19 @@ pub fn pin_sign_bytes(content: &[u8]) -> Vec<u8> {
 #[error("the private key is not a secp256k1 key of 32 bytes")]
 pub struct NotAPrivateKey;
 
-/// Podpisuje bajty treści przypięcia kluczem tożsamości usługi: ECDSA secp256k1 nad SHA-256
-/// [`pin_sign_bytes`], RFC 6979, z niskim s; zwraca 64 bajty r ‖ s, które przyjmuje łańcuch
-/// (`catalogv1.VerifyPinSignature`).
+/// Podpisuje bajty treści przypięcia kluczem tożsamości usługi w domenie [`PIN_DOMAIN`].
 pub fn sign_pin(content: &[u8], private_key: &[u8]) -> Result<[u8; 64], NotAPrivateKey> {
+    sign_content(PIN_DOMAIN, content, private_key)
+}
+
+/// Podpisuje bajty treści `content` kluczem tożsamości usługi w domenie `domain`: ECDSA secp256k1
+/// nad SHA-256 [`sign_bytes`], RFC 6979, z niskim s; zwraca 64 bajty r ‖ s, które przyjmuje
+/// łańcuch (`catalogv1.VerifySignature`).
+pub(crate) fn sign_content(
+    domain: &str,
+    content: &[u8],
+    private_key: &[u8],
+) -> Result<[u8; 64], NotAPrivateKey> {
     use k256::ecdsa::signature::Signer;
     use k256::ecdsa::{Signature, SigningKey};
 
@@ -141,7 +157,7 @@ pub fn sign_pin(content: &[u8], private_key: &[u8]) -> Result<[u8; 64], NotAPriv
     }
     let signing_key = SigningKey::from_slice(private_key).map_err(|_| NotAPrivateKey)?;
     // k256 zawsze zwraca podpis z niskim s; wektory sprawdzają to na bajtach.
-    let signature: Signature = signing_key.sign(&pin_sign_bytes(content));
+    let signature: Signature = signing_key.sign(&sign_bytes(domain, content));
     Ok(signature.to_bytes().into())
 }
 
@@ -149,13 +165,13 @@ pub fn sign_pin(content: &[u8], private_key: &[u8]) -> Result<[u8; 64], NotAPriv
 pub const CODESPACE: &str = "catalog";
 
 /// Kod odmowy dowodu tożsamości ze stanu poza oknem najnowszego korzenia mirrorlink albo
-/// niższego niż stan zapisanego przypięcia (`catalogv1.ErrStaleIdentityProof`): narzędzie dowodzi
+/// niższego niż stan zapisanego wpisu usługi (`catalogv1.ErrStaleIdentityProof`): narzędzie dowodzi
 /// jeszcze raz z nowego korzenia, tym samym podpisem.
 pub const STALE_IDENTITY_PROOF: u32 = 10;
 
-/// Kod odmowy treści z licznikiem innym niż licznik usługi (`catalogv1.ErrPinSequence`): ktoś
-/// przypiął albo odpiął usługę w międzyczasie.
-pub const PIN_SEQUENCE: u32 = 12;
+/// Kod odmowy treści z licznikiem innym niż licznik usługi (`catalogv1.ErrSequence`): ktoś
+/// przypiął albo odpiął usługę, albo zmienił jej wiązanie w międzyczasie.
+pub const SEQUENCE: u32 = 12;
 
 /// Kod odmowy przypięcia podpisanego dla innego admina polityki niż ten, który rządzi nią w bloku
 /// (`catalogv1.ErrPolicyAdmin`, FW-282): narzędzie nie ponawia, tylko mówi, że admin się zmienił.
@@ -183,8 +199,13 @@ pub fn pin_gas_limit(simulated: u64) -> Option<u64> {
 /// Surowy klucz przypięcia usługi `service`: przedrostek i numer u64 BE, jak klucz
 /// `collections.Map` z `Uint64Key`.
 pub fn pin_key(service: u64) -> [u8; 9] {
+    service_key(PINS_PREFIX, service)
+}
+
+/// Surowy klucz wpisu usługi `service` w kolekcji `prefix`: przedrostek i numer u64 BE.
+pub(crate) fn service_key(prefix: u8, service: u64) -> [u8; 9] {
     let mut key = [0; 9];
-    key[0] = PINS_PREFIX;
+    key[0] = prefix;
     key[1..].copy_from_slice(&service.to_be_bytes());
     key
 }

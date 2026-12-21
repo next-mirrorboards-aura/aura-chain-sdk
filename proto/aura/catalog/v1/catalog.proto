@@ -24,8 +24,8 @@ message Entry {
 message Params {
   // Adres, który jako jedyny publikuje wpisy (D6).
   string publisher = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
-  // Najstarszy korzeń mirrorlink, względem czasu bloku, którym przypięcie polityki dowodzi
-  // tożsamości usługi, w sekundach; większy od zera. Po rotacji klucza usługi stary klucz
-  // przypina najwyżej tak długo, zanim ktoś zaktualizuje klienta.
-  uint64 pin_root_max_age_seconds = 2;
+  // Najstarszy korzeń mirrorlink, względem czasu bloku, którym przypięcie polityki i wiązanie
+  // z najmem dowodzą tożsamości usługi, w sekundach; większy od zera. Po rotacji klucza usługi
+  // stary klucz podpisuje najwyżej tak długo, zanim ktoś zaktualizuje klienta.
+  uint64 root_max_age_seconds = 2;
 }

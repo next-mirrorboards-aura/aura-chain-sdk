@@ -50,16 +50,6 @@ message Pin {
   uint64 min_identity_height = 6;
 }
 
-// Jedna operacja dowodu ICS23 wpisu z magazynu łańcucha Mirrorboards.
-message ProofOp {
-  // Rodzaj operacji: `ics23:iavl` albo `ics23:simple`.
-  string type = 1;
-  // Klucz operacji.
-  bytes key = 2;
-  // Zakodowany CommitmentProof ICS23, najwyżej 16 KiB.
-  bytes data = 3;
-}
-
 // Przypięcie usługi przyjęte w bloku: kto je wniósł i jakim kluczem i klientem udowodniono
 // tożsamość usługi.
 message EventPolicyPinned {

@@ -146,7 +146,7 @@
   "codes": {
     "codespace": "catalog",
     "stale_identity_proof": 10,
-    "pin_sequence": 12,
+    "sequence": 12,
     "policy_admin": 16
   }
 }

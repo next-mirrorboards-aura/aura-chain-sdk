@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+// Wiązanie usługi z najmem, który ją obsługuje, w katalogu (FW-316).
+package aura.catalog.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
+
+// Treść wiązania, którą podpisuje klucz tożsamości usługi: secp256k1 nad SHA-256(
+// `aura/catalog/binding/v1` || bajty treści), 64 bajty r||s z niskim s. Łańcuch dekoduje treść
+// dopiero po sprawdzeniu podpisu nad jej bajtami.
+message BindingContent {
+  // Chain-id łańcucha aury, na którym wiązanie obowiązuje.
+  string aura_chain_id = 1;
+  // Chain-id łańcucha Mirrorboards przypiętego w mirrorlink tej aury.
+  string mirrorboards_chain_id = 2;
+  // Numer tożsamości usługi na łańcuchu Mirrorboards.
+  uint64 service = 3;
+  // Najem w jedynej formie `owner/dseq/gseq/oseq/provider`, tej samej co w `AURA_CELL_LEASE`;
+  // pusty odwołuje wiązanie, a wtedy puste są też `manifest_service` i `guard_config_hash`.
+  string lease = 4;
+  // Nazwa usługi w manifeście najmu, z której provider wylicza host wejścia.
+  string manifest_service = 5;
+  // Skrót jawnej konfiguracji strażnika (FW-306), 32 bajty.
+  bytes guard_config_hash = 6;
+  // Liczba przyjętych wcześniej wiązań i odwołań tej usługi: każdy podpis przechodzi raz.
+  uint64 sequence = 7;
+  // Czas bloku aury w sekundach od epoki Unix, po którym podpis nie przechodzi; najwyżej godzinę
+  // po bloku, w którym wiązanie trafia na łańcuch.
+  uint64 expires_at = 8;
+}
+
+// Wiązanie usługi w stanie katalogu, pod kluczem przedrostka 5 i numeru usługi u64 BE.
+// Dzwoniący, nadawca sekretów i strażnik czytają je z dowodem i przyjmują tylko wtedy, gdy łańcuch
+// i klucz są te, które widzą na swoim najnowszym korzeniu Mirrorboards. Łańcuch nie sprawdza, czy
+// najem jest aktywny: robi to każdy, kto czyta wiązanie.
+message Binding {
+  // Najem, który obsługuje usługę; pusty po odwołaniu.
+  string lease = 1;
+  // Nazwa usługi w manifeście najmu; pusta po odwołaniu.
+  string manifest_service = 2;
+  // Skrót jawnej konfiguracji strażnika (FW-306); pusty po odwołaniu.
+  bytes guard_config_hash = 3;
+  // Liczba przyjętych wiązań i odwołań usługi, od 1.
+  uint64 sequence = 4;
+  // Chain-id łańcucha Mirrorboards, z którego tożsamość usługi została udowodniona.
+  string mirrorboards_chain_id = 5;
+  // Klient mirrorlink, którego korzeń udowodnił tożsamość usługi.
+  string client_id = 6;
+  // Klucz tożsamości usługi (secp256k1, 33 bajty), który podpisał wiązanie.
+  bytes key = 7;
+  // Najniższa wysokość dowodu tożsamości, którą łańcuch przyjmie w następnym wiązaniu usługi przy
+  // tym samym łańcuchu Mirrorboards; reguła jak w `Pin`.
+  uint64 min_identity_height = 8;
+}
+
+// Wiązanie usługi przyjęte w bloku.
+message EventLeaseBound {
+  // Numer tożsamości usługi.
+  uint64 service = 1;
+  // Najem; pusty to odwołanie.
+  string lease = 2;
+  // Liczba przyjętych wiązań i odwołań usługi po tym.
+  uint64 sequence = 3;
+  // Konto aury, które wniosło wiązanie.
+  string signer = 4;
+  // Klucz tożsamości usługi, który podpisał.
+  bytes key = 5;
+  // Klient mirrorlink, którego korzeń udowodnił tożsamość.
+  string client_id = 6;
+}
