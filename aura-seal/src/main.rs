@@ -59,7 +59,8 @@ struct Args {
     /// The key epoch of the package.
     #[arg(long)]
     epoch: u64,
-    /// The time of signing in Unix seconds.
+    /// The exact time of signing in Unix seconds, not rounded down: the guard tolerates a cell
+    /// clock up to 120 s behind it.
     #[arg(long)]
     issued_at: u64,
     /// The least aura height the guard must trust.

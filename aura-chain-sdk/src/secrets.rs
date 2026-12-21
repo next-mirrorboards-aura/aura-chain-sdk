@@ -375,7 +375,10 @@ pub enum ServiceBinding {
 
 /// Warunki pakietu: epoka klucza (FW-208), czas podpisu i najmniejsza wysokość aury (FW-309)
 /// oraz skrót jawnej konfiguracji strażnika, którą nadawca zna (FW-306,
-/// [`crate::cell::guard_config::GuardConfig::hash`]).
+/// [`crate::cell::guard_config::GuardConfig::hash`]). `issued_at` to dokładna chwila podpisu
+/// w sekundach Unix, bez zaokrąglenia w dół: strażnik toleruje zegar komórki opóźniony o 120 s,
+/// a od przyjęcia nie schodzi zegarem poniżej tej chwili, więc po restarcie nie wchodzi
+/// w obsługę przed końcem poprzedniego procesu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Terms {
     pub epoch: u64,
