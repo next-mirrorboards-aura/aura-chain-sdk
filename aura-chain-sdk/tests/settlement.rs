@@ -382,3 +382,34 @@ fn a_transaction_is_void_in_the_block_where_the_sequence_passed_it_without_its_s
         Err(SettlementError::OtherNumber { height, .. }) if height == MOVED - 1
     ));
 }
+
+/// Typ odpowiedzi pochodzi z deskryptora usługi `Msg`, także dla modułów Cosmos.
+#[test]
+fn the_response_of_a_message_comes_from_its_msg_service() {
+    assert_eq!(
+        settlement::response_type("/aura.policy.v1.MsgCreatePolicyRequest"),
+        Some("/aura.policy.v1.MsgCreatePolicyResponse")
+    );
+    assert_eq!(
+        settlement::response_type("/cosmos.feegrant.v1beta1.MsgGrantAllowance"),
+        Some("/cosmos.feegrant.v1beta1.MsgGrantAllowanceResponse")
+    );
+    assert_eq!(
+        settlement::response_type("/aura.policy.v1.MsgCreatePolicyResponse"),
+        None
+    );
+    assert_eq!(
+        settlement::response_type("/cosmos.bank.v1beta1.MsgSend"),
+        None
+    );
+    // Tylko pliki crate'a: wiadomość łańcucha Mirrorboards nie jest wiadomością aury.
+    assert_eq!(
+        settlement::response_type("/mirrorboards.identity.v1.MsgCreateIdentityRequest"),
+        None
+    );
+    // Tylko usługi `Msg`: zapytanie nie jest wiadomością transakcji.
+    assert_eq!(
+        settlement::response_type("/aura.policy.v1.QueryPolicyRequest"),
+        None
+    );
+}

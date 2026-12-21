@@ -70,6 +70,8 @@ tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-th
 xboards-echo-api = { workspace = true }
 
 [build-dependencies]
+buffa = { workspace = true }
+buffa-descriptor = { workspace = true }
 korea-build = { workspace = true }
 
 # Bez cech `rpc` i `secrets` crate buduje się do przeglądarki; pilnuje tego krok heavy `browser`.

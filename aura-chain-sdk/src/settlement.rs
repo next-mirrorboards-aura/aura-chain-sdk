@@ -27,6 +27,17 @@ use crate::account::{self, AccountError};
 use crate::light::Linked;
 use crate::outcome::{InBlock, Proven};
 
+include!(concat!(env!("OUT_DIR"), "/msg_responses.rs"));
+
+/// Adres typu odpowiedzi na wiadomość o adresie typu `message`, z deskryptora jej usługi `Msg`
+/// (metoda z tym wejściem ma swoje wyjście); `None` dla wiadomości, której usługi crate nie zna.
+pub fn response_type(message: &str) -> Option<&'static str> {
+    MSG_RESPONSES
+        .binary_search_by(|(input, _)| (*input).cmp(message))
+        .ok()
+        .map(|found| MSG_RESPONSES[found].1)
+}
+
 /// Typ klucza podpisującego w `SignerInfo.public_key`.
 const SECP256K1: &str = "/cosmos.crypto.secp256k1.PubKey";
 
