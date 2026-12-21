@@ -62,12 +62,13 @@ type Result struct {
 	Codespace string `json:"codespace"`
 }
 
-func block(name string, count int) Block {
+// transactions to count transakcji bloku name, bajty od seed, z wynikami, w tym z polami
+// niedeterministycznymi (log, info, codespace), których skrót wyników nie obejmuje.
+func transactions(name string, seed byte, count int) (cmttypes.Txs, []*abci.ExecTxResult) {
 	txs := make(cmttypes.Txs, count)
 	results := make([]*abci.ExecTxResult, count)
-	out := Block{Name: name, Txs: []string{}, TxHashes: []string{}, Results: []Result{}}
 	for i := range count {
-		txs[i] = bytes.Repeat([]byte{byte(0xa0 + i)}, 40+7*i)
+		txs[i] = bytes.Repeat([]byte{seed + byte(i)}, 40+7*i)
 		results[i] = &abci.ExecTxResult{
 			Code:      uint32(i % 2 * 5),
 			Data:      bytes.Repeat([]byte{byte(0x10 + i)}, 3*i),
@@ -77,14 +78,29 @@ func block(name string, count int) Block {
 			Info:      "info",
 			Codespace: map[bool]string{true: "sdk", false: ""}[i%2 == 1],
 		}
-		sum := sha256.Sum256(txs[i])
-		out.Txs = append(out.Txs, hex.EncodeToString(txs[i]))
-		out.TxHashes = append(out.TxHashes, hex.EncodeToString(sum[:]))
-		out.Results = append(out.Results, Result{
+	}
+	return txs, results
+}
+
+// encoded zapisuje transakcje, ich skróty i wyniki jak w wektorach (hex).
+func encoded(txs cmttypes.Txs, results []*abci.ExecTxResult) (hexTxs, hashes []string, out []Result) {
+	hexTxs, hashes, out = []string{}, []string{}, []Result{}
+	for i, tx := range txs {
+		sum := sha256.Sum256(tx)
+		hexTxs = append(hexTxs, hex.EncodeToString(tx))
+		hashes = append(hashes, hex.EncodeToString(sum[:]))
+		out = append(out, Result{
 			Code: results[i].Code, Data: hex.EncodeToString(results[i].Data), GasWanted: results[i].GasWanted,
 			GasUsed: results[i].GasUsed, Log: results[i].Log, Info: results[i].Info, Codespace: results[i].Codespace,
 		})
 	}
+	return hexTxs, hashes, out
+}
+
+func block(name string, count int) Block {
+	txs, results := transactions(name, 0xa0, count)
+	out := Block{Name: name}
+	out.Txs, out.TxHashes, out.Results = encoded(txs, results)
 	out.DataHash = hex.EncodeToString(txs.Hash())
 	out.LastResultsHash = hex.EncodeToString(cmttypes.NewResults(results).Hash())
 
@@ -101,8 +117,35 @@ func build() Results {
 			// Niezrównoważone drzewo: trzeci liść jest o poziom wyżej niż dwa pierwsze (C2 planu).
 			block("three transactions", 3),
 			block("five transactions", 5),
+			edges(),
 		},
 	}
+}
+
+// edges to blok z wynikami na granicach kodowania protobuf: gaz zerowy (pole pominięte)
+// i ujemny (varint 10 bajtów), kod od 128 (varint 2 bajty) i największy, data od 128 bajtów
+// (długość 2 bajty) oraz zdarzenia, które CometBFT usuwa przed skrótem (deterministicExecTxResult).
+func edges() Block {
+	const name = "results at the edges of the encoding"
+	results := []*abci.ExecTxResult{
+		{Code: 0, Data: nil, GasWanted: 0, GasUsed: 0},
+		{Code: 128, Data: bytes.Repeat([]byte{0x5a}, 128), GasWanted: -1, GasUsed: -9_223_372_036_854_775_808},
+		{Code: 4_294_967_295, Data: bytes.Repeat([]byte{0x6b}, 300), GasWanted: 9_223_372_036_854_775_807, GasUsed: 1},
+		{
+			Code: 3, Data: []byte{0}, GasWanted: 1, GasUsed: 0, Log: "log", Info: "info", Codespace: "sdk",
+			Events: []abci.Event{{Type: "transfer", Attributes: []abci.EventAttribute{{Key: "amount", Value: "1uakt", Index: true}}}},
+		},
+	}
+	txs := make(cmttypes.Txs, len(results))
+	for i := range results {
+		txs[i] = []byte{0xe0 + byte(i)}
+	}
+	out := Block{Name: name}
+	out.Txs, out.TxHashes, out.Results = encoded(txs, results)
+	out.DataHash = hex.EncodeToString(txs.Hash())
+	out.LastResultsHash = hex.EncodeToString(cmttypes.NewResults(results).Hash())
+
+	return out
 }
 
 // written porównuje wektor value z plikiem path (z -update najpierw go zapisuje).

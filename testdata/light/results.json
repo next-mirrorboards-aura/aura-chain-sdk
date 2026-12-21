@@ -140,6 +140,61 @@
       ],
       "data_hash": "0fc84748c898a7848c9906cefbd288b79f6edf5b023f1726529b9cd3be011ce5",
       "last_results_hash": "6b6c348f093cf36583b49fdeb9ee1c66d1246c3133585ea43c0907a046c71aa5"
+    },
+    {
+      "name": "results at the edges of the encoding",
+      "txs": [
+        "e0",
+        "e1",
+        "e2",
+        "e3"
+      ],
+      "tx_hashes": [
+        "7d8c5da7fd418379048e430b33dc8ffcda739e44326b8a5d647dc0ad81ed2157",
+        "f031efa58744e97a34555ca98621d4e8a52ceb5f20b891d5c44ccae0daaaa644",
+        "30a5bfa58e128af9e5a4955725d8ad26d4d574a537b58b7dc6d357acad578572",
+        "457e4854863e7efaa03266ad781822ecce69df31a511786118c10771a87e69f2"
+      ],
+      "results": [
+        {
+          "code": 0,
+          "data": "",
+          "gas_wanted": 0,
+          "gas_used": 0,
+          "log": "",
+          "info": "",
+          "codespace": ""
+        },
+        {
+          "code": 128,
+          "data": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+          "gas_wanted": -1,
+          "gas_used": -9223372036854775808,
+          "log": "",
+          "info": "",
+          "codespace": ""
+        },
+        {
+          "code": 4294967295,
+          "data": "6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+          "gas_wanted": 9223372036854775807,
+          "gas_used": 1,
+          "log": "",
+          "info": "",
+          "codespace": ""
+        },
+        {
+          "code": 3,
+          "data": "00",
+          "gas_wanted": 1,
+          "gas_used": 0,
+          "log": "log",
+          "info": "info",
+          "codespace": "sdk"
+        }
+      ],
+      "data_hash": "daa6c769d1a39486302b7770c2fe6b574ec7a47dffa5d7d90d8f127ae6231437",
+      "last_results_hash": "3194b9ced775f97040464b7df653a023b00e611b2e6813193bece569d6186229"
     }
   ]
 }

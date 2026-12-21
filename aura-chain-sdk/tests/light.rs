@@ -1,150 +1,25 @@
 //! Lekki klient: wejście z punktu kontrolnego, odświeżenie z bisekcją i odmowy, na blokach
 //! podpisanych prawdziwymi kluczami ed25519 (tendermint-testgen).
 
+mod common;
+
 use std::time::Duration;
 
 use aura_chain_sdk::light::{
-    self, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, CLOCK_DRIFT, CONSENSUS_HASH, Checkpoint, LightError,
-    MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod, Trusted, Update,
+    self, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, CONSENSUS_HASH, Checkpoint, LightError, MAX_BLOCKS,
+    MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod, Trusted, Update,
 };
+use common::*;
 use serde::Deserialize;
+use tendermint::Time;
 use tendermint::block::signed_header::SignedHeader;
-use tendermint::block::{self as tm_block, CommitSig};
 use tendermint::validator::Set;
-use tendermint::vote::{self, Power, SignedVote, ValidatorIndex};
-use tendermint::{Hash, Time};
+use tendermint::vote::Power;
 use tendermint_light_client_verifier::types::LightBlock;
-use tendermint_testgen::{Commit, Generator, Header, Validator, Vote};
+use tendermint_testgen::{Commit, Generator, Header, Validator};
 
-const CHAIN: &str = "aura-light-test";
-const DAY: u64 = 24 * 60 * 60;
-/// Okres zaufania testów: z okresu odwiązania 21 dni, czyli 14 dni.
-fn period() -> TrustPeriod {
-    TrustPeriod::of_unbonding(Duration::from_secs(21 * DAY))
-}
-/// Okres zaufania w sekundach.
-const PERIOD: u64 = TRUST_PERIOD_CAP.as_secs();
-/// Dryf zegara w sekundach.
-const DRIFT: i64 = CLOCK_DRIFT.as_secs() as i64;
-/// Czas bloku 1 w sekundach od epoki; kolejne bloki co 5 s.
-const START: i64 = 1_800_000_000;
 /// Wysokość, do której dochodzi odświeżenie zbioru zmienianego co blok, zanim skończą mu się bloki.
 const REACHED: u64 = 32;
-
-fn validators(names: &[&str]) -> Vec<Validator> {
-    names
-        .iter()
-        .map(|name| Validator::new(name).voting_power(50))
-        .collect()
-}
-
-fn time(height: u64) -> Time {
-    Time::from_unix_timestamp(START + 5 * height as i64, 0).unwrap()
-}
-
-/// Czas bloku `height` przesunięty o `seconds` (ujemne: wcześniej).
-fn shifted(height: u64, seconds: i64) -> Time {
-    Time::from_unix_timestamp(START + 5 * height as i64 + seconds, 0).unwrap()
-}
-
-fn after(height: u64, seconds: u64) -> Time {
-    (time(height) + Duration::from_secs(seconds)).unwrap()
-}
-
-fn header(height: u64, vals: &[Validator], next: &[Validator]) -> Header {
-    Header::new(vals)
-        .height(height)
-        .chain_id(CHAIN)
-        .next_validators(next)
-        .time(time(height))
-}
-
-/// Blok wysokości `height` zbioru `vals` z następnym `next`, podpisany przez `signers`.
-fn signed_by(
-    height: u64,
-    vals: &[Validator],
-    next: &[Validator],
-    signers: &[Validator],
-) -> LightBlock {
-    let header = header(height, vals, next);
-    let votes = signers
-        .iter()
-        .map(|signer| Vote::new(signer.clone(), header.clone()))
-        .collect();
-    let commit = Commit::new_with_votes(header.clone(), 1, votes);
-    convert(
-        tendermint_testgen::LightBlock::new(header, commit)
-            .validators(vals)
-            .next_validators(next),
-        signers,
-    )
-}
-
-/// Blok wysokości `height` zbioru `vals` z następnym `next`, podpisany przez cały zbiór.
-fn block(height: u64, vals: &[Validator], next: &[Validator]) -> LightBlock {
-    let header = header(height, vals, next);
-    convert(
-        tendermint_testgen::LightBlock::new(header.clone(), Commit::new(header, 1))
-            .validators(vals)
-            .next_validators(next),
-        vals,
-    )
-}
-
-/// Blok z testgen z `consensus_hash` protokołu (testgen wpisuje tam skrót walidatorów),
-/// podpisany od nowa przez tych z `signers`, którzy podpisali go w testgen: głosy jak w testgen
-/// (`Vote::generate`), z kluczem walidatora testgen.
-fn convert(block: tendermint_testgen::LightBlock, signers: &[Validator]) -> LightBlock {
-    let block = block.generate().unwrap();
-    let mut header = block.signed_header.header;
-    header.consensus_hash = Hash::Sha256(CONSENSUS_HASH);
-    let id = tm_block::Id {
-        hash: header.hash(),
-        part_set_header: tm_block::parts::Header::new(1, header.hash()).unwrap(),
-    };
-    let mut commit = block.signed_header.commit;
-    commit.block_id = id;
-    for (index, signature) in commit.signatures.iter_mut().enumerate() {
-        let CommitSig::BlockIdFlagCommit {
-            validator_address,
-            timestamp,
-            signature,
-        } = signature
-        else {
-            continue;
-        };
-        let signer = signers
-            .iter()
-            .find(|signer| signer.generate().unwrap().address == *validator_address)
-            .expect("a signer of the commit");
-        let vote = vote::Vote {
-            vote_type: vote::Type::Precommit,
-            height: header.height,
-            round: commit.round,
-            block_id: Some(id),
-            timestamp: Some(*timestamp),
-            validator_address: *validator_address,
-            validator_index: ValidatorIndex::try_from(index as u32).unwrap(),
-            // Miejsce na podpis jak w testgen: SignedVote bierze tylko głos z podpisem, a bajty do
-            // podpisu go nie obejmują.
-            signature: tendermint::Signature::new(vec![0; 64]).unwrap(),
-            extension: vec![],
-            extension_signature: None,
-        };
-        let bytes = SignedVote::from_vote(vote, header.chain_id.clone())
-            .unwrap()
-            .sign_bytes();
-        let key =
-            ed25519_consensus::SigningKey::try_from(signer.get_private_key().unwrap()).unwrap();
-        *signature = Some(key.sign(&bytes).into());
-    }
-    LightBlock::new(
-        SignedHeader::new(header, commit).unwrap(),
-        block.validators,
-        block.next_validators,
-        block.provider,
-    )
-}
 
 /// Odmowa weryfikatora dla wysokości `height` z powodem, który zawiera `text`.
 #[track_caller]
@@ -156,20 +31,6 @@ fn invalid(error: LightError, height: u64, text: &str) {
         } if *got == height && reason.contains(text) => {}
         _ => panic!("not an invalid header {height} with {text:?}: {error:?}"),
     }
-}
-
-fn checkpoint(block: &LightBlock) -> Checkpoint {
-    let header = &block.signed_header.header;
-    Checkpoint {
-        chain_id: header.chain_id.to_string(),
-        height: header.height.value(),
-        hash: header.hash().as_bytes().try_into().unwrap(),
-    }
-}
-
-fn trusted(block: LightBlock) -> Trusted {
-    let height = block.signed_header.header.height.value();
-    light::enter(&checkpoint(&block), block, period(), after(height, 1)).unwrap()
 }
 
 /// Prowadzi odświeżenie do końca, biorąc bloki z `chain` (indeks = wysokość), i zwraca
@@ -718,53 +579,6 @@ fn a_validator_set_without_validators_power_or_with_too_many_is_refused() {
     invalid(error, 10, "invalid next validator set");
 }
 
-/// Łańcuch nagłówków podpisany przez CometBFT (wektor Go `testdata/light/headers.json`).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CometHeaders {
-    #[allow(dead_code)]
-    description: String,
-    chain_id: String,
-    blocks: Vec<CometBlock>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CometBlock {
-    hash: String,
-    signed_header: SignedHeader,
-    validators: Vec<tendermint::validator::Info>,
-    next_validators: Vec<tendermint::validator::Info>,
-}
-
-/// Bloki wektora CometBFT; indeks = wysokość (blok 0 to kopia bloku 1, nieużywana).
-fn comet_chain() -> (Vec<LightBlock>, Vec<String>, String) {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../testdata/light/headers.json"
-    );
-    let vector: CometHeaders = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    let mut blocks = Vec::new();
-    let mut hashes = Vec::new();
-    for block in vector.blocks {
-        hashes.push(block.hash);
-        blocks.push(LightBlock::new(
-            block.signed_header,
-            Set::without_proposer(block.validators),
-            Set::without_proposer(block.next_validators),
-            tendermint::node::Id::new([0; 20]),
-        ));
-    }
-    blocks.insert(0, blocks[0].clone());
-    hashes.insert(0, hashes[0].clone());
-    (blocks, hashes, vector.chain_id)
-}
-
-/// Chwila po wszystkich blokach wektora CometBFT (blok 8 ma czas 2027-01-01T00:00:40Z).
-fn comet_now() -> Time {
-    "2027-01-01T00:01:00Z".parse().unwrap()
-}
-
 #[test]
 fn headers_signed_by_cometbft_are_trusted_with_its_hashes() {
     let (chain, hashes, chain_id) = comet_chain();
@@ -813,9 +627,4 @@ fn a_trusted_header_is_the_same_from_any_node_and_with_any_signatures() {
     assert_ne!(trusted(block(10, &b, &b)), first);
     let (chain, _, _) = comet_chain();
     assert_ne!(trusted_at(&chain[2]), trusted_at(&chain[1]));
-}
-
-/// Wchodzi do zaufania z bloku wektora CometBFT.
-fn trusted_at(block: &LightBlock) -> Trusted {
-    light::enter(&checkpoint(block), block.clone(), period(), comet_now()).unwrap()
 }
