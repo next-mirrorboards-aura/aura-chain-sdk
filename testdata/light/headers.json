@@ -1,9 +1,9 @@
 {
-  "description": "A chain of aura headers signed by CometBFT, in the shape of the RPC answers /commit and /validators, for the light client: blocks[i] is height i+1, a validator set A signs heights 1 to 4 and an unrelated set B heights 5 to 8. Written by go test -update in aura/light.",
+  "description": "A chain of aura headers signed by CometBFT, in the shape of the RPC answers /commit and /validators, for the light client: blocks[i] is height i+1, a validator set A signs heights 1 to 4 and an unrelated set B heights 5 to 8; the weakest validator votes nil at height 3 and is absent at height 8, the commit of height 4 is from round 1, and every time has nanoseconds. Written by go test -update in aura/light.",
   "chain_id": "aura-light-vectors",
   "blocks": [
     {
-      "hash": "3FCE878C8920263B8BDD69D0DDA92691E25E5F209ADF87397F7684C361B2710E",
+      "hash": "A663C597E7354DE3E25048919382E0EF44F0BDE5FEA0F57A927A31256619FA86",
       "signed_header": {
         "header": {
           "version": {
@@ -12,7 +12,7 @@
           },
           "chain_id": "aura-light-vectors",
           "height": "1",
-          "time": "2027-01-01T00:00:05Z",
+          "time": "2027-01-01T00:00:05.123456789Z",
           "last_block_id": {
             "hash": "",
             "parts": {
@@ -34,7 +34,7 @@
           "height": "1",
           "round": 0,
           "block_id": {
-            "hash": "3FCE878C8920263B8BDD69D0DDA92691E25E5F209ADF87397F7684C361B2710E",
+            "hash": "A663C597E7354DE3E25048919382E0EF44F0BDE5FEA0F57A927A31256619FA86",
             "parts": {
               "total": 1,
               "hash": "A4A8014682227C17B9E42177409696AFF94F3DA7B7853AB9DF85A1129CDA35C3"
@@ -44,20 +44,20 @@
             {
               "block_id_flag": 2,
               "validator_address": "CFB4C7186E8A06A03EF9D152771FAC75942DEB32",
-              "timestamp": "2027-01-01T00:00:06Z",
-              "signature": "5uTgFydIy+XlJ2aNYnqNyFV962NTQNCMcvQD0VmVD0EeCNJCkk2UE0WALpirt0A2kgIjJ7IwTD59NUKLCqzGCA=="
+              "timestamp": "2027-01-01T00:00:06.123456789Z",
+              "signature": "LKt30ps9+eHeZwmByAciKbyYI1jC2hJMZ/qx9JCOXCSb4RGALVQGHJO2z1nSQ+6iE5y37i3lVEQqZox25eR5Cw=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "CEDE3B980EC059AB42BC72AA037F117B6E4089F8",
-              "timestamp": "2027-01-01T00:00:06Z",
-              "signature": "LO+7n/T6P42PZ5flofXIgv7v3r4vgg/A2hBpJzSDDmxQjl4enlKyNa15ZiNfMiE7+GZIgGSKRuFHZ3Fv2kzbCg=="
+              "timestamp": "2027-01-01T00:00:06.130456789Z",
+              "signature": "Dh9mNCEspLVlGVK0nl5PmuEPPlbsVgT5vqXlUMH2Ex7L5Drps03lUCFDZEl0QFZU05hI/lXiBMXSWaN+TfGdBw=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "E5BDC55032E792DEB65A51815F190B7D6A0B998A",
-              "timestamp": "2027-01-01T00:00:06Z",
-              "signature": "suWU5b/ErKzFZODElt27VpDN/adDLe5ZGPCJIQB2nmzJMfVpPA5ZxAZEFNE5vvh1aMzTgGhwAMsjFbrhpkL6BA=="
+              "timestamp": "2027-01-01T00:00:06.137456789Z",
+              "signature": "QyA96GOb/et3VAnBGkOzvSkyYktiG80oNnFWjeTUhDxfbr8o/imD+voGjmGllKW+Bz52U09wB400OnnbAszLBw=="
             }
           ]
         }
@@ -122,7 +122,7 @@
       ]
     },
     {
-      "hash": "D404554C8C671A0168867FE3B23D4BFB0B5EB66E85737DF41AC05830660FF8D3",
+      "hash": "DC2B707D4F43F3996F11CF79DD2AF0A95D408B48F823B40B881C050EC2B9C98B",
       "signed_header": {
         "header": {
           "version": {
@@ -131,15 +131,15 @@
           },
           "chain_id": "aura-light-vectors",
           "height": "2",
-          "time": "2027-01-01T00:00:10Z",
+          "time": "2027-01-01T00:00:10.123456789Z",
           "last_block_id": {
-            "hash": "3FCE878C8920263B8BDD69D0DDA92691E25E5F209ADF87397F7684C361B2710E",
+            "hash": "A663C597E7354DE3E25048919382E0EF44F0BDE5FEA0F57A927A31256619FA86",
             "parts": {
               "total": 1,
               "hash": "A4A8014682227C17B9E42177409696AFF94F3DA7B7853AB9DF85A1129CDA35C3"
             }
           },
-          "last_commit_hash": "08617B11CC27344E2120A21EF8867E296170E6289BD01E894606E2DFECAC7BE8",
+          "last_commit_hash": "0204B7066E96476D0072E7095C12108DC1EFDB15F8390107F21FA9FAFCFBCF88",
           "data_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
           "validators_hash": "D542E94B23C8ECDE8E7919F5863ACB107F8563C002C8912FE934C566AAD612BF",
           "next_validators_hash": "D542E94B23C8ECDE8E7919F5863ACB107F8563C002C8912FE934C566AAD612BF",
@@ -153,7 +153,7 @@
           "height": "2",
           "round": 0,
           "block_id": {
-            "hash": "D404554C8C671A0168867FE3B23D4BFB0B5EB66E85737DF41AC05830660FF8D3",
+            "hash": "DC2B707D4F43F3996F11CF79DD2AF0A95D408B48F823B40B881C050EC2B9C98B",
             "parts": {
               "total": 1,
               "hash": "6E34EA8D2C63B2D86B3B05121EE6AA13CF7BBA6A1608CBBB1F8881E4E59A45A8"
@@ -163,20 +163,20 @@
             {
               "block_id_flag": 2,
               "validator_address": "CFB4C7186E8A06A03EF9D152771FAC75942DEB32",
-              "timestamp": "2027-01-01T00:00:11Z",
-              "signature": "xjnCqi+Dy2mY1BZpDaTqkcrO6BUEnRru6ZV0JyCkVFLgfweGyl49RiC9gmj9RMkuS0aYL6z2ODZ5VpIig+bhBQ=="
+              "timestamp": "2027-01-01T00:00:11.123456789Z",
+              "signature": "WAbMNsdFVSabDBTwNV7kybsFxKYJ+TP3drX/QWWKSPo5M6Fn6a3pQpbp8v5iIL4TDFH8S5uG3QB7y+VTmkDcBA=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "CEDE3B980EC059AB42BC72AA037F117B6E4089F8",
-              "timestamp": "2027-01-01T00:00:11Z",
-              "signature": "FTJXCTdv1IT1QjL8CXKTDjNItYP6m96iua2D3BVzSuvG5LFjDlIB5Efkgi1FpOwCkv7kEoDmgKWr6naggy5VAw=="
+              "timestamp": "2027-01-01T00:00:11.130456789Z",
+              "signature": "fs6D8tX0xY/zJiwwenV9fN651ix7CXSWLAfJuQ24kBKGpDhFW+JljlQ87+siCKTBI7SwekBN2JADeVIil1ooCA=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "E5BDC55032E792DEB65A51815F190B7D6A0B998A",
-              "timestamp": "2027-01-01T00:00:11Z",
-              "signature": "puWJDUm5XaUFtRqmhlhBFap/hR8/tw7+3r99ai2cZOjFCgdT1GyK4A5mSYiy8oeprrB0glaDcjJbFvVR0ZuxDg=="
+              "timestamp": "2027-01-01T00:00:11.137456789Z",
+              "signature": "x7nB21Pq8Flfz96tLeoBb+C+B7BnufQPHjIBXb5/vv6SEmjfcXh+s/3uIWmZmQNp7PJktMAXr7bKPrvbQJtVCw=="
             }
           ]
         }
@@ -241,7 +241,7 @@
       ]
     },
     {
-      "hash": "7605EBD9E8454D8CF0595A556384EFA271ADF79EC28A316975687A5FC3A69122",
+      "hash": "6C25D1D228E5A3026AD47968647190B3FEEAEE5A1A666A5A93EA33DB4CABBF88",
       "signed_header": {
         "header": {
           "version": {
@@ -250,15 +250,15 @@
           },
           "chain_id": "aura-light-vectors",
           "height": "3",
-          "time": "2027-01-01T00:00:15Z",
+          "time": "2027-01-01T00:00:15.123456789Z",
           "last_block_id": {
-            "hash": "D404554C8C671A0168867FE3B23D4BFB0B5EB66E85737DF41AC05830660FF8D3",
+            "hash": "DC2B707D4F43F3996F11CF79DD2AF0A95D408B48F823B40B881C050EC2B9C98B",
             "parts": {
               "total": 1,
               "hash": "6E34EA8D2C63B2D86B3B05121EE6AA13CF7BBA6A1608CBBB1F8881E4E59A45A8"
             }
           },
-          "last_commit_hash": "B0C1B1EBCDA8D53708C1CA0248D3CAFDB635AD6AC7B5937727AE25B22059103F",
+          "last_commit_hash": "01A463C41299FEC2D2E7B788F4B3AF406438166935FE66D548539316669B6FF8",
           "data_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
           "validators_hash": "D542E94B23C8ECDE8E7919F5863ACB107F8563C002C8912FE934C566AAD612BF",
           "next_validators_hash": "D542E94B23C8ECDE8E7919F5863ACB107F8563C002C8912FE934C566AAD612BF",
@@ -272,7 +272,7 @@
           "height": "3",
           "round": 0,
           "block_id": {
-            "hash": "7605EBD9E8454D8CF0595A556384EFA271ADF79EC28A316975687A5FC3A69122",
+            "hash": "6C25D1D228E5A3026AD47968647190B3FEEAEE5A1A666A5A93EA33DB4CABBF88",
             "parts": {
               "total": 1,
               "hash": "F7410BB977412A5EDC0F6F136E028C506B90084A6C3B2F03A7C3ECE8C6D3BD0F"
@@ -282,20 +282,20 @@
             {
               "block_id_flag": 2,
               "validator_address": "CFB4C7186E8A06A03EF9D152771FAC75942DEB32",
-              "timestamp": "2027-01-01T00:00:16Z",
-              "signature": "0nD69DlA5FtboRSVhuVj64KfE1ZO5xSyq4yioxS5cZFMTUdqut55EVG2hNOthqXz4Vo5iqtE40PzGlgzZdtrAg=="
+              "timestamp": "2027-01-01T00:00:16.123456789Z",
+              "signature": "LVcDzod4STCbAPULdn6DHZxqsg1SgGsAnVMOm6HRP5HT8GEnd210fEgyFEVMWO6jnrGyX4wqvwjApiH9bW5sBQ=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "CEDE3B980EC059AB42BC72AA037F117B6E4089F8",
-              "timestamp": "2027-01-01T00:00:16Z",
-              "signature": "rU0CyZ5f6Oh3Ccx3+jjYJ7ArXbtiT2v9lKMdqy81hTlkLv2W5C7cMDalWYX68hPOVEuwbCCbabZaDqd8dNdwBw=="
+              "timestamp": "2027-01-01T00:00:16.130456789Z",
+              "signature": "ERspljVuknYQt/+heKMy57L5induIeBH0sxJ0+dXixypoev69qlJaD036U5smw3txgEjVS6pa2mFeVbgjBPyCA=="
             },
             {
-              "block_id_flag": 2,
+              "block_id_flag": 3,
               "validator_address": "E5BDC55032E792DEB65A51815F190B7D6A0B998A",
-              "timestamp": "2027-01-01T00:00:16Z",
-              "signature": "Tao+imKg6YWTseOwynM6tuYX4GdWiENqZOgDfH1UqbP8psqWC7MUqo1v3IYdkjzlnXPHotHO5rGQDWbJKAK6Dg=="
+              "timestamp": "2027-01-01T00:00:16.137456789Z",
+              "signature": "vYHuL6lzzfGu/j5F/BPhT2iw9E+uykkpvoHcy+u+m2vosL7ET131MYRyZw8FsumDcxues23QVEM6jQ9VzzGjAw=="
             }
           ]
         }
@@ -360,7 +360,7 @@
       ]
     },
     {
-      "hash": "0D9119EF1D4B5C6BE90DF65353F7A163663B4018A7ACA312561BC175241AB0EE",
+      "hash": "21AF0DDA7099035243F206AAE762910B428F846BDF7B7075CCBF72BBE8CBD1F9",
       "signed_header": {
         "header": {
           "version": {
@@ -369,15 +369,15 @@
           },
           "chain_id": "aura-light-vectors",
           "height": "4",
-          "time": "2027-01-01T00:00:20Z",
+          "time": "2027-01-01T00:00:20.123456789Z",
           "last_block_id": {
-            "hash": "7605EBD9E8454D8CF0595A556384EFA271ADF79EC28A316975687A5FC3A69122",
+            "hash": "6C25D1D228E5A3026AD47968647190B3FEEAEE5A1A666A5A93EA33DB4CABBF88",
             "parts": {
               "total": 1,
               "hash": "F7410BB977412A5EDC0F6F136E028C506B90084A6C3B2F03A7C3ECE8C6D3BD0F"
             }
           },
-          "last_commit_hash": "060432D05C238C4AA40936FC4FBE08FCA9FB1DB8439590D5FE74B2895F611C1F",
+          "last_commit_hash": "BCC63BCE930C60CD93D4DB92F5793557C1D8FD7A636D127C76F87A474E8BD00F",
           "data_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
           "validators_hash": "D542E94B23C8ECDE8E7919F5863ACB107F8563C002C8912FE934C566AAD612BF",
           "next_validators_hash": "FE06EF4E423730214720A1521C7BE2BEE763F058D85DB6C945AA4EF6D66FB160",
@@ -389,9 +389,9 @@
         },
         "commit": {
           "height": "4",
-          "round": 0,
+          "round": 1,
           "block_id": {
-            "hash": "0D9119EF1D4B5C6BE90DF65353F7A163663B4018A7ACA312561BC175241AB0EE",
+            "hash": "21AF0DDA7099035243F206AAE762910B428F846BDF7B7075CCBF72BBE8CBD1F9",
             "parts": {
               "total": 1,
               "hash": "052CC4FC425B692861C014D86FFCEDC224385F2F7D507E28DD61EF5D5B4C5B33"
@@ -401,20 +401,20 @@
             {
               "block_id_flag": 2,
               "validator_address": "CFB4C7186E8A06A03EF9D152771FAC75942DEB32",
-              "timestamp": "2027-01-01T00:00:21Z",
-              "signature": "f/dXO00dCYFaqGAkSir6EGZ0L0bwFKuXEJV8zt+zi9DHGrkf/Vji3WBV09iIF/XbP8grGriPrKlZ18gq3fTCDA=="
+              "timestamp": "2027-01-01T00:00:21.123456789Z",
+              "signature": "dbItZ+4iM+DIGSokYk/LeKV51/wytmpO03GefNqJrX3SicNoB9xCOK2Yhy0pM2HUbjBsg4Zqm4Aib1HohAcWAw=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "CEDE3B980EC059AB42BC72AA037F117B6E4089F8",
-              "timestamp": "2027-01-01T00:00:21Z",
-              "signature": "SVs+V/7DlhRx6KS27KBQ15YbP62fuNL7lSswvjCXNrX5htaT4M2QLRSEWq5bG6pBnScsqWEfhagogBnTR5CeBA=="
+              "timestamp": "2027-01-01T00:00:21.130456789Z",
+              "signature": "48EyGl6gZERfhz4qjba8jlgtCiqgsyoGfOaU0l55slMiWo74Cxv2qHAapbYDCTui5FgohbXLjc0lWNgrxI3HAw=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "E5BDC55032E792DEB65A51815F190B7D6A0B998A",
-              "timestamp": "2027-01-01T00:00:21Z",
-              "signature": "FbpHOqvs4Wm3TcAZFUp/lADlaHALKP89EFeG6QLkI8XY/P29IDsdMBmBUmyAu6fR/nRX60to3tqLtifi5RcfCg=="
+              "timestamp": "2027-01-01T00:00:21.137456789Z",
+              "signature": "4cHy4MrQIDZSgphybrUacNyl08OaKwTedQ3vmOjbK8hNd9dBBzGtFyYqo9c11IRDTjyBvm3Bqvv8HxdXBfTPAQ=="
             }
           ]
         }
@@ -488,7 +488,7 @@
       ]
     },
     {
-      "hash": "30B38CC9C1725E4DA8AFE28485D15182512EF075E90F5573C777E02A6C9C439C",
+      "hash": "75DB2F9EB33FB47FDE52A6AD9E0A8DE8605CCFD8F211B0E1C657C5AC69702A87",
       "signed_header": {
         "header": {
           "version": {
@@ -497,15 +497,15 @@
           },
           "chain_id": "aura-light-vectors",
           "height": "5",
-          "time": "2027-01-01T00:00:25Z",
+          "time": "2027-01-01T00:00:25.123456789Z",
           "last_block_id": {
-            "hash": "0D9119EF1D4B5C6BE90DF65353F7A163663B4018A7ACA312561BC175241AB0EE",
+            "hash": "21AF0DDA7099035243F206AAE762910B428F846BDF7B7075CCBF72BBE8CBD1F9",
             "parts": {
               "total": 1,
               "hash": "052CC4FC425B692861C014D86FFCEDC224385F2F7D507E28DD61EF5D5B4C5B33"
             }
           },
-          "last_commit_hash": "2CD9E3154FCFE2952E4F13B131B013D45E512D535D009C87FEC5C76EEFF47AC8",
+          "last_commit_hash": "61953171EBC933FB63D3F8EDD0801B4DECB8D16D7E833293A9EA64432B46C56E",
           "data_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
           "validators_hash": "FE06EF4E423730214720A1521C7BE2BEE763F058D85DB6C945AA4EF6D66FB160",
           "next_validators_hash": "FE06EF4E423730214720A1521C7BE2BEE763F058D85DB6C945AA4EF6D66FB160",
@@ -519,7 +519,7 @@
           "height": "5",
           "round": 0,
           "block_id": {
-            "hash": "30B38CC9C1725E4DA8AFE28485D15182512EF075E90F5573C777E02A6C9C439C",
+            "hash": "75DB2F9EB33FB47FDE52A6AD9E0A8DE8605CCFD8F211B0E1C657C5AC69702A87",
             "parts": {
               "total": 1,
               "hash": "85AA07C3706FDAA2AE4AFFFB9158DDC0E283FDFFD8433F551CF65D08EF179C9E"
@@ -529,26 +529,26 @@
             {
               "block_id_flag": 2,
               "validator_address": "A431C9842D30E5E9CD8A3A43A25194AE455D2A3F",
-              "timestamp": "2027-01-01T00:00:26Z",
-              "signature": "tAr0gWeshsjoZJwSThg5n9SmvWGIXseAoWnjyxUADQqg7FVnB6NKUa34bZmRVV+pK/vSOvk1QsBP9jpGjYQoAw=="
+              "timestamp": "2027-01-01T00:00:26.123456789Z",
+              "signature": "b14wOh84qLpPTNFGjzcd+zFry/MdJO4Cs5w+kb5V8nLD/gzNwxHlbKOnSN7U+qKX0oNRLiOwl1lTM4SnfVOfAA=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "899F1A43336B5F8B7313A05BC68857E7E649C2C4",
-              "timestamp": "2027-01-01T00:00:26Z",
-              "signature": "emfIkSFmxjY2hkzUt6rmBmQOF6uq5NNMT3vWvk6ITp6g3yU5KXC5T1dKawa5AckTLOw4GV8odbVNYG9Plck5Bg=="
+              "timestamp": "2027-01-01T00:00:26.130456789Z",
+              "signature": "5M59B6uxDT7bDFVOEMKsCN89CJqLxLYfEw6xNHF4DM5tbYiIVmtIzGQqOJsO8J1agfg0KWajesFA/GEWeQkQDQ=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "D5929D2FB88F946AB4AF811D9B1325D5274B7117",
-              "timestamp": "2027-01-01T00:00:26Z",
-              "signature": "c99w7CHzhpXu2621tVLRRNZAjdj04iZGvCeusd8lUrrspyfLWW82sVRGQshTuKPLoZnAWYL0+1E2WLlefM6uAg=="
+              "timestamp": "2027-01-01T00:00:26.137456789Z",
+              "signature": "mIt/42e6K7rt4a5ysjAXzzqoPCP2Y612kpvFwjnTpXAqB3egzA8GofZakHTrqTqJFQvydGeEe44Qo/44NRcCAQ=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "738C2BB1EA6AB146E7BCB67ED974BCF78549BBD3",
-              "timestamp": "2027-01-01T00:00:26Z",
-              "signature": "aeKdx3EUW3waTOT8v31ro7Ybm2rLyVPL9MZOpaLWdEvszIE/Bq2mWMl/gQtuMWyMx8QXBP3P5OkKpieID3hFCg=="
+              "timestamp": "2027-01-01T00:00:26.144456789Z",
+              "signature": "mHtkHjNnKu9IqnPL8LMu97BlEatZQ7pZFHuD+sYHXr01X5S3sKtc5dOJuRKUdCVlRXaN149upWRnHUqaGkXcDQ=="
             }
           ]
         }
@@ -631,7 +631,7 @@
       ]
     },
     {
-      "hash": "04BAF4D0B6A73A0FB9241D3C2B99D5737B37DA5BDE2C582E3E0E6026B9A04B27",
+      "hash": "C557B7C6D1C9566D382649A461FA65E3C59FA152B5356D9CBC5E6827AF22A5E1",
       "signed_header": {
         "header": {
           "version": {
@@ -640,15 +640,15 @@
           },
           "chain_id": "aura-light-vectors",
           "height": "6",
-          "time": "2027-01-01T00:00:30Z",
+          "time": "2027-01-01T00:00:30.123456789Z",
           "last_block_id": {
-            "hash": "30B38CC9C1725E4DA8AFE28485D15182512EF075E90F5573C777E02A6C9C439C",
+            "hash": "75DB2F9EB33FB47FDE52A6AD9E0A8DE8605CCFD8F211B0E1C657C5AC69702A87",
             "parts": {
               "total": 1,
               "hash": "85AA07C3706FDAA2AE4AFFFB9158DDC0E283FDFFD8433F551CF65D08EF179C9E"
             }
           },
-          "last_commit_hash": "CC78593D257EC22CD19D932643C7842E0F254E93B7D0D81B4A7FB9884C41EC63",
+          "last_commit_hash": "2B5D73EB427BC969127B6EB1B314C392FD75AE5B93B593118F7CF5DA2B211C94",
           "data_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
           "validators_hash": "FE06EF4E423730214720A1521C7BE2BEE763F058D85DB6C945AA4EF6D66FB160",
           "next_validators_hash": "FE06EF4E423730214720A1521C7BE2BEE763F058D85DB6C945AA4EF6D66FB160",
@@ -662,7 +662,7 @@
           "height": "6",
           "round": 0,
           "block_id": {
-            "hash": "04BAF4D0B6A73A0FB9241D3C2B99D5737B37DA5BDE2C582E3E0E6026B9A04B27",
+            "hash": "C557B7C6D1C9566D382649A461FA65E3C59FA152B5356D9CBC5E6827AF22A5E1",
             "parts": {
               "total": 1,
               "hash": "20798A062211C3C0A5915EC3EE80A63C02864100CC0FD30E92B867C8D95CA7C1"
@@ -672,26 +672,26 @@
             {
               "block_id_flag": 2,
               "validator_address": "A431C9842D30E5E9CD8A3A43A25194AE455D2A3F",
-              "timestamp": "2027-01-01T00:00:31Z",
-              "signature": "NPw4w4Zcla08rv4pqq1nX3kERW5sdr+XKrOtnA91uszLuulFVXFCxFzyxHh6Y3DSRRXR22Eul7atg49c3/X+Cg=="
+              "timestamp": "2027-01-01T00:00:31.123456789Z",
+              "signature": "Z2YABGQE3el8/9iEz7G16cCg+aWJFpQ7u/7t4gx1+5Nhq2BuAGlmQhof4XkHO7gbrywleVb/H0MwKZ3TKIHmAw=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "899F1A43336B5F8B7313A05BC68857E7E649C2C4",
-              "timestamp": "2027-01-01T00:00:31Z",
-              "signature": "x0PqpX68XrwkoWjMatc+Oh+t1YjRDPQUT0SfiHhaLuQFC3or1yajS52fMbLNeYGBPAnGgRcXlEK3Rqh+YAPnAw=="
+              "timestamp": "2027-01-01T00:00:31.130456789Z",
+              "signature": "KxKso9rc6rgoe8cL1V1mN3AjrkuuZwwCXs8cQxVkaW0y4WVhfRCuCnCEs6pNjAs/o1Wli2EIInLv11r/8fLACw=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "D5929D2FB88F946AB4AF811D9B1325D5274B7117",
-              "timestamp": "2027-01-01T00:00:31Z",
-              "signature": "5LYFxYLnXg1CQe0xgOqxBcBWME/lb9Iw1DzCEwMF2ymHP9me2R0ofxIEZqHb40hSy91GJuZiHTS5ZKwlVjq6BQ=="
+              "timestamp": "2027-01-01T00:00:31.137456789Z",
+              "signature": "qCaWXmnJjvoidlnUjv2+5Nm4Lnmrp4GLVQdLMaI1BHZE2JaUtjnsswCP3E1chEIZXYbXWhxKmF87e7ENErsEDw=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "738C2BB1EA6AB146E7BCB67ED974BCF78549BBD3",
-              "timestamp": "2027-01-01T00:00:31Z",
-              "signature": "TU6PpWI1howz9qQ+MfaizRxVuuwoiCuMmpq9WUAJV1Dy/+D2N51fJVFJVQBWPt0io7+x5HtHJqPXxdO22QFuBA=="
+              "timestamp": "2027-01-01T00:00:31.144456789Z",
+              "signature": "2/NMdHv1jBbhsZpAafnCPVCis86c5PE6w7KQGDPQxPMOKVsj4ydU2/t3XugTdgYcuHvIgDj/00rja1kdZ+KsBw=="
             }
           ]
         }
@@ -774,7 +774,7 @@
       ]
     },
     {
-      "hash": "FA9329E86AA4EE4A8FABCC874BB534B9B9725F0CA6A756406E8EB5D5113FA98D",
+      "hash": "7076F254B91C61F449EBD01DC0C9F85B6B769AEE4CB82EEF90EDCEE431F9DD52",
       "signed_header": {
         "header": {
           "version": {
@@ -783,15 +783,15 @@
           },
           "chain_id": "aura-light-vectors",
           "height": "7",
-          "time": "2027-01-01T00:00:35Z",
+          "time": "2027-01-01T00:00:35.123456789Z",
           "last_block_id": {
-            "hash": "04BAF4D0B6A73A0FB9241D3C2B99D5737B37DA5BDE2C582E3E0E6026B9A04B27",
+            "hash": "C557B7C6D1C9566D382649A461FA65E3C59FA152B5356D9CBC5E6827AF22A5E1",
             "parts": {
               "total": 1,
               "hash": "20798A062211C3C0A5915EC3EE80A63C02864100CC0FD30E92B867C8D95CA7C1"
             }
           },
-          "last_commit_hash": "4E4DB5A1BA58ED684FB5F3173954D079133D735BEEF3016266447020E1484A30",
+          "last_commit_hash": "6194F279F41A4645D835983C685C8CCD2F6EC0386BAAE407E6879BFA3CFCE845",
           "data_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
           "validators_hash": "FE06EF4E423730214720A1521C7BE2BEE763F058D85DB6C945AA4EF6D66FB160",
           "next_validators_hash": "FE06EF4E423730214720A1521C7BE2BEE763F058D85DB6C945AA4EF6D66FB160",
@@ -805,7 +805,7 @@
           "height": "7",
           "round": 0,
           "block_id": {
-            "hash": "FA9329E86AA4EE4A8FABCC874BB534B9B9725F0CA6A756406E8EB5D5113FA98D",
+            "hash": "7076F254B91C61F449EBD01DC0C9F85B6B769AEE4CB82EEF90EDCEE431F9DD52",
             "parts": {
               "total": 1,
               "hash": "55C3BB8CC0DCA1DD64A0AB1EB60EE8692E5C211D9EB2C64D6CF869ED0C972632"
@@ -815,26 +815,26 @@
             {
               "block_id_flag": 2,
               "validator_address": "A431C9842D30E5E9CD8A3A43A25194AE455D2A3F",
-              "timestamp": "2027-01-01T00:00:36Z",
-              "signature": "wOCCao0aLnGKOy8WxlJVZfsidOeQF3nAHND6rQ8ngqC57LTWu/3rwgvHQ6mSaAA5+hqTg5BdkKtucKrUGrVhCg=="
+              "timestamp": "2027-01-01T00:00:36.123456789Z",
+              "signature": "fGb4oDCnhsmyWWmIFwESaSnuh6tsUzsTw8pjopHFrbXvc0R+NaWyqDgX4xqGvW8fMPVfDe7coq42jaZYog8FCg=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "899F1A43336B5F8B7313A05BC68857E7E649C2C4",
-              "timestamp": "2027-01-01T00:00:36Z",
-              "signature": "FSTWQX03EoY+9K5N3vGOvXxscQ2NeyinXn72FI3DtRYZQAYoBHU6QwnHPB0yVEBueYcxXgdOtDPUpRtwb4TwAw=="
+              "timestamp": "2027-01-01T00:00:36.130456789Z",
+              "signature": "gpDxa3YaIdJKKqzOA/JYnXV8uOHHvWJwfR+Pmq/cdY3vGTLRdSiVjffREirW7oDJw3022jDdlDQFwAwiO/XBBg=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "D5929D2FB88F946AB4AF811D9B1325D5274B7117",
-              "timestamp": "2027-01-01T00:00:36Z",
-              "signature": "Dg8Uss9IoP4MxDceYY7wNBUm2cK+8sxcm3KQ1X96hrrcDtQMci2XEVpnC59NaTcicyAlkOvvUqxb/0dnKTcKCw=="
+              "timestamp": "2027-01-01T00:00:36.137456789Z",
+              "signature": "TsBLvU8CsMKNDaAwApS5jTHG4fmmuxSuCy1H4/j9fvGxktYOu0GGWxnXOaecVlq3m3RVPwmb0+oj/iwXVHEIDQ=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "738C2BB1EA6AB146E7BCB67ED974BCF78549BBD3",
-              "timestamp": "2027-01-01T00:00:36Z",
-              "signature": "Zt/tdrPRPudpoVPKDqeDu4JhWS0tNr+W5T/xuZthsFQMvtniaok6i/qxPR/UGpwW/KIRnF1GhCCpBkSEa5VBBA=="
+              "timestamp": "2027-01-01T00:00:36.144456789Z",
+              "signature": "HiesTWptTZIiA/pDM4u91DBX5ME+X7kWRoq9pXJwVmOq8oPn150oBLcqYKh+OUGu88LbrnQbvyjHicwk59aHBQ=="
             }
           ]
         }
@@ -917,7 +917,7 @@
       ]
     },
     {
-      "hash": "46D19509F8C9D23D5C9DF38AF94A3BB850737777E1BA0367C812FE74911363CA",
+      "hash": "0AEC6665643D472126AEA326E406EC6C3CF5B810B553A9187186B313A8F8B890",
       "signed_header": {
         "header": {
           "version": {
@@ -926,15 +926,15 @@
           },
           "chain_id": "aura-light-vectors",
           "height": "8",
-          "time": "2027-01-01T00:00:40Z",
+          "time": "2027-01-01T00:00:40.123456789Z",
           "last_block_id": {
-            "hash": "FA9329E86AA4EE4A8FABCC874BB534B9B9725F0CA6A756406E8EB5D5113FA98D",
+            "hash": "7076F254B91C61F449EBD01DC0C9F85B6B769AEE4CB82EEF90EDCEE431F9DD52",
             "parts": {
               "total": 1,
               "hash": "55C3BB8CC0DCA1DD64A0AB1EB60EE8692E5C211D9EB2C64D6CF869ED0C972632"
             }
           },
-          "last_commit_hash": "750D13044FCC9F99EEBA3D51BB0597B8C8E30F0DD37593B58F4A484F3564A158",
+          "last_commit_hash": "F8EFB15A3BC233655AAEA96E36553AD2D6F84148E96C0A630287A45F135F371F",
           "data_hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
           "validators_hash": "FE06EF4E423730214720A1521C7BE2BEE763F058D85DB6C945AA4EF6D66FB160",
           "next_validators_hash": "FE06EF4E423730214720A1521C7BE2BEE763F058D85DB6C945AA4EF6D66FB160",
@@ -948,7 +948,7 @@
           "height": "8",
           "round": 0,
           "block_id": {
-            "hash": "46D19509F8C9D23D5C9DF38AF94A3BB850737777E1BA0367C812FE74911363CA",
+            "hash": "0AEC6665643D472126AEA326E406EC6C3CF5B810B553A9187186B313A8F8B890",
             "parts": {
               "total": 1,
               "hash": "716B769669CC8ED0ABD8C9C5A0F1BE5032287012DF005A5A2C768A65794A9167"
@@ -958,26 +958,26 @@
             {
               "block_id_flag": 2,
               "validator_address": "A431C9842D30E5E9CD8A3A43A25194AE455D2A3F",
-              "timestamp": "2027-01-01T00:00:41Z",
-              "signature": "c93lmkcEMJSpfP+HFh1B1bLj87uUZo1RvA1wrDJWabJ76k6jP9DoWn43Si4p6x4hcHZFZ5FKk7RLpV3y5I5tAQ=="
+              "timestamp": "2027-01-01T00:00:41.123456789Z",
+              "signature": "fLwln90zeTm4Foq/dCvVAJBt7Bi/HF8ZlltpbHnkdQCv0AcDO/Tk6OLynmHyOhaXGIPaBAW/2k2y5RTHwgdbBA=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "899F1A43336B5F8B7313A05BC68857E7E649C2C4",
-              "timestamp": "2027-01-01T00:00:41Z",
-              "signature": "bZM+YQ6aRCRLOGz+N5x0YCjGhqk0tzOxDq4LfYCjKptuMofGiX6jFHUkjmTd/jNV4bANZ6C6n6130iJDG5t8Ag=="
+              "timestamp": "2027-01-01T00:00:41.130456789Z",
+              "signature": "HwIcyl9aKlsG9gkgaKu5uIZdS03+JBesHD6ddXQTKu42UUUBsDUEkOtTeeh0Kmi7+DmVx2N0ehbpQKTWiWrRCQ=="
             },
             {
               "block_id_flag": 2,
               "validator_address": "D5929D2FB88F946AB4AF811D9B1325D5274B7117",
-              "timestamp": "2027-01-01T00:00:41Z",
-              "signature": "Ip/oPyNmuJp9scwSeaWFF9BQBDy8rPf4gKIGEjzqvtFNb5e/r3z2LQXCglzsUtebs8mk0ajH5d2goRsRgnlpDA=="
+              "timestamp": "2027-01-01T00:00:41.137456789Z",
+              "signature": "CFh+bFrQhXwPkTHItshOjffbge8ZhAs9Ze+LZoHh+eiU14BOBO4nmNPFTx/JcZctiJGGpjbtmm2ta0/yJ19SAw=="
             },
             {
-              "block_id_flag": 2,
-              "validator_address": "738C2BB1EA6AB146E7BCB67ED974BCF78549BBD3",
-              "timestamp": "2027-01-01T00:00:41Z",
-              "signature": "CCMUF2GpWiB1+1LBVoufYXmP9oZG/2eznixRWK8SuaRXTBJ/T6YSFoqggToJMyJ8Hx++nVLdbQRYzlnLCrG4Cw=="
+              "block_id_flag": 1,
+              "validator_address": "",
+              "timestamp": "0001-01-01T00:00:00Z",
+              "signature": null
             }
           ]
         }

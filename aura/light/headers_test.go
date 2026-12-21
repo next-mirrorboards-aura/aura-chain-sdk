@@ -26,11 +26,18 @@ const (
 	// headersTop to najwyższa wysokość łańcucha wektorów.
 	headersTop = 8
 	// headersSwitch to ostatnia wysokość podpisana zbiorem A; nagłówek tej wysokości zapowiada B.
+	// Jego commit jest z rundy 1.
 	headersSwitch = 4
+	// headersNil to wysokość, na której najsłabszy walidator głosuje na nil.
+	headersNil = 3
+	// headersAbsent to wysokość, na której najsłabszy walidator nie głosuje.
+	headersAbsent = 8
 )
 
-// headersStart to czas bloku 0; blok h ma czas start + 5h s, a głosy sekundę później.
-var headersStart = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+// headersStart to czas bloku 0; blok h ma czas start + 5h s, a głosy sekundę i kilka
+// milisekund później. Nanosekundy są niezerowe, żeby bajty czasu w nagłówku i w głosie miały
+// pole nanos, jak na żywej aurze.
+var headersStart = time.Date(2027, 1, 1, 0, 0, 0, 123_456_789, time.UTC)
 
 // Headers to łańcuch nagłówków aury podpisany przez CometBFT, w kształcie odpowiedzi RPC.
 type Headers struct {
@@ -66,7 +73,8 @@ func (s signers) set(powers map[string]int64) *cmttypes.ValidatorSet {
 
 // headerChain buduje łańcuch wysokości 1..headersTop: do headersSwitch podpisuje zbiór A, potem
 // zbiór B bez wspólnych walidatorów, więc skok z A do B wymaga bisekcji. Moce są różne, żeby
-// porządek zbioru i jego skrót zależały od sortowania CometBFT.
+// porządek zbioru i jego skrót zależały od sortowania CometBFT. Commity mają głos na nil
+// (headersNil), brak głosu (headersAbsent) i rundę 1 (headersSwitch), z +2/3 mocy za blokiem.
 func headerChain(t *testing.T) ([]*cmttypes.SignedHeader, []*cmttypes.ValidatorSet) {
 	t.Helper()
 
@@ -108,14 +116,27 @@ func headerChain(t *testing.T) ([]*cmttypes.SignedHeader, []*cmttypes.ValidatorS
 			PartSetHeader: cmttypes.PartSetHeader{Total: 1, Hash: tmhash.Sum([]byte(fmt.Sprintf("parts %d", h)))},
 		}
 
-		votes := cmttypes.NewVoteSet(headersChain, h, 0, cmtproto.PrecommitType, vals)
+		round := int32(0)
+		if h == headersSwitch {
+			round = 1
+		}
+		votes := cmttypes.NewVoteSet(headersChain, h, round, cmtproto.PrecommitType, vals)
+		// Najsłabszy walidator jest ostatni w zbiorze posortowanym malejąco po mocy.
+		weakest := len(vals.Validators) - 1
 		for i, validator := range vals.Validators {
+			if h == headersAbsent && i == weakest {
+				continue
+			}
+			block := id
+			if h == headersNil && i == weakest {
+				block = cmttypes.BlockID{}
+			}
 			vote := &cmttypes.Vote{
 				Type:             cmtproto.PrecommitType,
 				Height:           h,
-				Round:            0,
-				BlockID:          id,
-				Timestamp:        header.Time.Add(time.Second),
+				Round:            round,
+				BlockID:          block,
+				Timestamp:        header.Time.Add(time.Second + time.Duration(i)*7*time.Millisecond),
 				ValidatorAddress: validator.Address,
 				ValidatorIndex:   int32(i),
 			}
@@ -129,6 +150,13 @@ func headerChain(t *testing.T) ([]*cmttypes.SignedHeader, []*cmttypes.ValidatorS
 			}
 		}
 		commit := votes.MakeExtendedCommit(cmttypes.ABCIParams{}).ToCommit()
+		flags := map[int64]cmttypes.BlockIDFlag{headersNil: cmttypes.BlockIDFlagNil, headersAbsent: cmttypes.BlockIDFlagAbsent}
+		if want, ok := flags[h]; ok && commit.Signatures[weakest].BlockIDFlag != want {
+			t.Fatalf("the weakest vote of height %d has the flag %v, not %v", h, commit.Signatures[weakest].BlockIDFlag, want)
+		}
+		if commit.Round != round {
+			t.Fatalf("the commit of height %d is from round %d, not %d", h, commit.Round, round)
+		}
 
 		signed := &cmttypes.SignedHeader{Header: header, Commit: commit}
 		if err := signed.ValidateBasic(headersChain); err != nil {
@@ -159,7 +187,8 @@ func TestHeaderVectors(t *testing.T) {
 	vectors := Headers{
 		Description: "A chain of aura headers signed by CometBFT, in the shape of the RPC answers /commit and /validators, " +
 			"for the light client: blocks[i] is height i+1, a validator set A signs heights 1 to 4 and an unrelated set B " +
-			"heights 5 to 8. Written by go test -update in aura/light.",
+			"heights 5 to 8; the weakest validator votes nil at height 3 and is absent at height 8, the commit of height 4 " +
+			"is from round 1, and every time has nanoseconds. Written by go test -update in aura/light.",
 		ChainID: headersChain,
 	}
 	for h := int64(1); h <= headersTop; h++ {

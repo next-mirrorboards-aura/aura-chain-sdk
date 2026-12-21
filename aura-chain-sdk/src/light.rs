@@ -56,7 +56,8 @@ pub const CLOCK_DRIFT: Duration = Duration::from_secs(10);
 /// Najwięcej bloków, które jedno odświeżenie pobiera przy bisekcji; więcej to błąd, nie pętla.
 pub const MAX_BLOCKS: usize = 32;
 
-/// Najwięcej walidatorów w zbiorze: tyle, ile głosów przyjmuje CometBFT (`types.MaxVotesCount`).
+/// Najwięcej walidatorów w zbiorze: tyle, ile głosów przyjmuje CometBFT (`types.MaxVotesCount`,
+/// wektor Go `testdata/light/consensus.json`).
 pub const MAX_VALIDATORS: usize = 10_000;
 
 /// Okres zaufania (FW-299): krótszy z [`TRUST_PERIOD_CAP`] i 2/3 okresu odwiązania aury. Powstaje
@@ -341,7 +342,6 @@ impl Update {
         }
         self.fetched += 1;
         sound(&block)?;
-        parameters(&block)?;
         self.trusted.check(self.period, now)?;
         self.pending.push(block);
 
@@ -356,6 +356,9 @@ impl Update {
             );
             match verdict {
                 Verdict::Success => {
+                    // Parametry bloku po podpisach: odmowa FW-300 mówi wtedy o nagłówku, który
+                    // podpisali walidatorzy, a nie o tym, co podał dowolny węzeł.
+                    parameters(untrusted)?;
                     let block = self.pending.pop().expect("the loop holds a pending block");
                     self.trusted = Trusted { block };
                 }

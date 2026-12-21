@@ -496,7 +496,7 @@ fn forged_blocks_are_refused() {
     foreign.validators = Set::without_proposer(infos);
     assert!(matches!(
         feed(foreign, after(11, 1)),
-        Err(LightError::Validators { height: 11, .. })
+        Err(LightError::Validators { height: 11, reason }) if reason.contains("not the address of its key")
     ));
 
     // Inny chain-id.
@@ -598,6 +598,7 @@ struct Consensus {
     block_max_bytes: u64,
     block_max_gas: i64,
     consensus_hash: String,
+    max_validators: usize,
 }
 
 #[test]
@@ -610,6 +611,7 @@ fn the_block_parameters_are_those_of_the_go_vector() {
     assert_eq!(vector.block_max_bytes, BLOCK_MAX_BYTES);
     assert_eq!(vector.block_max_gas, BLOCK_MAX_GAS);
     assert_eq!(vector.consensus_hash, hex::encode(CONSENSUS_HASH));
+    assert_eq!(vector.max_validators, MAX_VALIDATORS);
 }
 
 #[test]
@@ -639,8 +641,27 @@ fn a_header_with_other_block_parameters_is_refused() {
     let (mut update, _) =
         Update::new(trusted(block(9, &a, &a)), 10, period(), after(10, 1)).unwrap();
     assert_eq!(
-        update.feed(foreign, after(10, 1)),
+        update.feed(foreign.clone(), after(10, 1)),
         Err(LightError::BlockParameters { height: 10 })
+    );
+
+    // Nagłówek z innymi parametrami, którego walidatorzy nie podpisali (podmieniony AppHash):
+    // to podróbka węzła, nie zmiana parametrów aury, więc odmowa weryfikatora, nie FW-300.
+    let mut forged = foreign;
+    forged.signed_header = SignedHeader::new(
+        tendermint::block::Header {
+            app_hash: tendermint::AppHash::try_from(vec![7; 32]).unwrap(),
+            ..forged.signed_header.header
+        },
+        forged.signed_header.commit,
+    )
+    .unwrap();
+    let (mut update, _) =
+        Update::new(trusted(block(9, &a, &a)), 10, period(), after(10, 1)).unwrap();
+    invalid(
+        update.feed(forged, after(10, 1)).unwrap_err(),
+        10,
+        "invalid commit value",
     );
 }
 
@@ -787,6 +808,9 @@ fn a_trusted_header_is_the_same_from_any_node_and_with_any_signatures() {
     assert_eq!(trusted(signed_by(10, &a, &a, &a[..3])), first);
 
     assert_ne!(trusted(block(11, &a, &a)), first);
+    // Ta sama wysokość, inny nagłówek.
+    let b = validators(&["b1", "b2", "b3"]);
+    assert_ne!(trusted(block(10, &b, &b)), first);
     let (chain, _, _) = comet_chain();
     assert_ne!(trusted_at(&chain[2]), trusted_at(&chain[1]));
 }
