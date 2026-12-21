@@ -3,7 +3,8 @@
 Reguły aura chaina w jednym miejscu, dla Go i Rust, z jednym zestawem wektorów (FW-71). Usługi
 i moduły importują te reguły i czytają wektory stąd; nie kopiują ich.
 
-SDK ma tylko nasze pakiety `aura.*.v1`: katalog, mirrorlink, politykę akcji i widok strażnika (`aura.guard.v1`), oraz klasy najmów (bez proto). Crate Rust bierze do tego
+SDK ma tylko nasze pakiety `aura.*.v1`: katalog, mirrorlink, politykę akcji, widok strażnika
+(`aura.guard.v1`) i rozmowę wdrożenia (`aura.deploy.v1`), oraz klasy najmów (bez proto). Crate Rust bierze do tego
 z Cosmos SDK typy grantów opłat (`cosmos.feegrant.v1beta1`, z `cosmos.base.v1beta1.Coin`). Węzeł
 (`aura-node`, fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
 
@@ -334,6 +335,14 @@ transakcji modułu w narzędziu (`policy::gas_limit`: ⌈gaz symulacji × 1,5⌉
 Transakcji modułu CLI węzła (`akash tx policy`) nie ma: wpisy zakłada i zmienia `x policy`
 (KP4); zapytania (`akash query policy`) zostają do diagnostyki. Adres konta aury w zapisie
 `account::of_key` sprawdza `account::is_address`.
+
+## Rozmowa wdrożenia
+
+`aura.deploy.v1` to rozmowa providera Pulumi (`aura-pulumi`) z `x` przez gniazdo jednego przebiegu
+`x deploy`. Ramka to 4 bajty długości (big-endian) i `Request` albo `Response`; pierwsza ramka
+połączenia to `Hello` z tokenem przebiegu. Provider nie ma kluczy ani adresów węzłów: pyta o stan
+zasobu (`Read`), zgłasza w podglądzie założenia i zmiany (`Propose`), a po zgodzie osoby prosi o ich
+wykonanie (`Apply`) i o usunięcia (`Delete`). Rozmowa nie jest częścią łańcucha i nie ma usługi connectrpc.
 
 ## Opłata
 

@@ -7,6 +7,7 @@ const FILES: &[&str] = &[
     "aura/catalog/v1/proof.proto",
     "aura/catalog/v1/query.proto",
     "aura/catalog/v1/tx.proto",
+    "aura/deploy/v1/deploy.proto",
     "aura/guard/v1/guard.proto",
     "aura/mirrorlink/v1/genesis.proto",
     "aura/mirrorlink/v1/mirrorlink.proto",

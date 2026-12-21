@@ -1,0 +1,165 @@
+syntax = "proto3";
+
+// Protokół wdrożenia (FW-318, FW-319): `x deploy` i provider Pulumi `aura-pulumi`, którego uruchamia
+// Pulumi, rozmawiają przez gniazdo uniksowe jednego przebiegu ramkami: 4 bajty długości big-endian,
+// potem jedna wiadomość. Provider wysyła `Request`, `x` odpowiada jednym `Response`. Pierwsza ramka
+// połączenia to `HelloRequest` z tokenem przebiegu. Provider nie ma kluczy ani zaufania: nie składa
+// transakcji i nie czyta łańcucha, tylko nazywa zasób. Listę zmian liczy `x` z programu, własnego
+// dziennika i łańcucha, a zasób od providera musi być równy zasobowi z programu; `x` wykonuje tylko
+// to, na co osoba zgodziła się w podglądzie. Połączenie żyje najwyżej tyle, co przebieg; po jego
+// zamknięciu provider kończy pracę.
+package aura.deploy.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/deploy/v1;deployv1";
+
+// Żądanie providera.
+message Request {
+  // Rodzaj żądania.
+  oneof kind {
+    // Pierwsza ramka połączenia.
+    HelloRequest hello = 1;
+    // Stan zasobu na łańcuchu.
+    ReadRequest read = 2;
+    // Zamiar z podglądu.
+    ProposeRequest propose = 3;
+    // Założenie albo zmiana, na którą osoba się zgodziła.
+    ApplyRequest apply = 4;
+    // Usunięcie, na które osoba się zgodziła.
+    DeleteRequest delete = 5;
+  }
+}
+
+// Odpowiedź `x`.
+message Response {
+  // Rodzaj odpowiedzi, ten sam co w żądaniu, albo odmowa.
+  oneof kind {
+    // Połączenie przyjęte.
+    HelloResponse hello = 1;
+    // Stan zasobu.
+    ReadResponse read = 2;
+    // Zamiar przyjęty.
+    ProposeResponse propose = 3;
+    // Zasób założony albo zmieniony.
+    ApplyResponse apply = 4;
+    // Zasób usunięty.
+    DeleteResponse delete = 5;
+    // Odmowa; przebieg się nie uda.
+    Refusal refusal = 15;
+  }
+}
+
+// Otwarcie połączenia.
+message HelloRequest {
+  // Token przebiegu, 32 bajty, ze środowiska providera.
+  bytes token = 1;
+}
+
+// Połączenie przyjęte.
+message HelloResponse {}
+
+// Pytanie o stan zasobu przy odświeżeniu.
+message ReadRequest {
+  // Nazwa zasobu w programie.
+  string name = 1;
+}
+
+// Stan zasobu, sprawdzony dowodem.
+message ReadResponse {
+  // Zasób na łańcuchu; puste, gdy `x` ma dowód, że go nie ma. Bez dowodu `x` odmawia.
+  Deployed deployed = 1;
+}
+
+// Zasób na łańcuchu.
+message Deployed {
+  // Numer polityki albo tożsamości usługi, dziesiętnie.
+  string id = 1;
+  // Pola zasobu.
+  Resource resource = 2;
+  // Poprzedni przebieg przerwał pracę nad zasobem: provider zgłasza zmianę także wtedy, gdy pola
+  // są równe programowi.
+  bool unfinished = 3;
+}
+
+// Założenie albo zmiana z podglądu. Usunięć provider nie zgłasza, bo Pulumi nie woła go o nie
+// w podglądzie.
+message ProposeRequest {
+  // Nazwa zasobu w programie.
+  string name = 1;
+  // Zasób z programu. Numer polityki, którego Pulumi w podglądzie jeszcze nie zna, jest pusty.
+  Resource resource = 2;
+}
+
+// Zgłoszenie zgodne z programem.
+message ProposeResponse {}
+
+// Założenie albo zmiana zasobu.
+message ApplyRequest {
+  // Nazwa zasobu w programie.
+  string name = 1;
+  // Zasób z programu ze wszystkimi polami.
+  Resource resource = 2;
+}
+
+// Zasób założony albo zmieniony.
+message ApplyResponse {
+  // Zasób po operacji.
+  Deployed deployed = 1;
+}
+
+// Usunięcie zasobu.
+message DeleteRequest {
+  // Nazwa zasobu w programie, który go założył.
+  string name = 1;
+}
+
+// Zasób usunięty.
+message DeleteResponse {}
+
+// Odmowa z powodem dla osoby.
+message Refusal {
+  // Powód.
+  string text = 1;
+}
+
+// Zasób programu.
+message Resource {
+  // Typ zasobu.
+  oneof kind {
+    // `aura:Service`.
+    Service service = 1;
+    // `aura:ActionPolicy`.
+    ActionPolicy action_policy = 2;
+  }
+}
+
+// Usługa w najmie. Pola mają dokładnie zapis z programu.
+message Service {
+  // Pełna nazwa tożsamości usługi, np. `mania/echo`.
+  string name = 1;
+  // Tożsamość najwyższego poziomu, która ma usługę (FW-47).
+  string owner = 2;
+  // Tożsamość, która płaci (FW-47); dziś zawsze właściciel.
+  string payer = 3;
+  // Czy usługę można przekazać innej organizacji (FW-47).
+  bool transferable = 4;
+  // Chain-id aury instalacji.
+  string installation = 5;
+  // Typ usługi z katalogu.
+  string type = 6;
+  // Obraz przypięty skrótem.
+  string image = 7;
+  // Klasa najmu (FW-240).
+  string class = 8;
+  // Numer polityki akcji, dziesiętnie.
+  string policy = 9;
+  // Czas, na jaki depozyt opłaca usługę, np. `30d` (FW-320).
+  string paid_for = 10;
+}
+
+// Polityka akcji (FW-249).
+message ActionPolicy {
+  // Tożsamość najwyższego poziomu, właściciel polityki.
+  string owner = 1;
+  // Reguły w kształcie pliku `x policy write`: kanoniczny JSON tablicy.
+  string rules = 2;
+}
