@@ -11,7 +11,8 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
 /// Serwer, który na każde żądanie odpisuje kolejną odpowiedź z `answers` (bajty po nagłówkach
-/// i przerwa przed resztą), liczy połączenia i oddaje głowy żądań.
+/// i przerwa przed resztą; pusta to zamknięcie połączenia bez odpowiedzi), liczy połączenia
+/// i oddaje głowy żądań.
 async fn serve(
     answers: Vec<(Vec<u8>, Duration, Vec<u8>)>,
 ) -> (
@@ -49,6 +50,10 @@ async fn serve(
                     let Some((first, pause, rest)) = answers.lock().unwrap().next() else {
                         return;
                     };
+                    // Pusta odpowiedź: serwer zamyka połączenie bez odpowiedzi.
+                    if first.is_empty() {
+                        return;
+                    }
                     if stream.write_all(&first).await.is_err() {
                         return;
                     }
@@ -189,4 +194,77 @@ async fn no_server_is_a_failure() {
         fetch.get("/", 64).await,
         Err(FetchError::Failed(reason)) if reason.contains("connect")
     ));
+}
+
+#[tokio::test]
+async fn a_reused_connection_closed_by_the_node_is_tried_once_more_on_a_fresh_one() {
+    let (address, connections, _) = serve(vec![
+        now(response("200 OK", "", b"one")),
+        now(Vec::new()),
+        now(response("200 OK", "", b"two")),
+    ])
+    .await;
+    let fetch = HttpFetch::new(address, Duration::from_secs(5));
+    assert_eq!(fetch.get("/", 64).await.unwrap().body, b"one");
+    assert_eq!(fetch.get("/", 64).await.unwrap().body, b"two");
+    assert_eq!(connections.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_fresh_connection_closed_by_the_node_is_a_failure() {
+    let (address, connections, _) = serve(vec![now(Vec::new()), now(Vec::new())]).await;
+    let fetch = HttpFetch::new(address, Duration::from_secs(5));
+    assert!(matches!(
+        fetch.get("/", 64).await,
+        Err(FetchError::Failed(reason)) if reason.contains("request")
+    ));
+    assert_eq!(connections.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_refused_answer_leaves_no_connection_behind() {
+    let (address, connections, _) = serve(vec![
+        now(response("200 OK", "", &[b'x'; 100])),
+        now(response("200 OK", "Content-Encoding: gzip\r\n", b"x")),
+        now(response("200 OK", "", b"ok")),
+    ])
+    .await;
+    let fetch = HttpFetch::new(address, Duration::from_secs(5));
+    assert_eq!(
+        fetch.get("/", 10).await,
+        Err(FetchError::TooLarge { limit: 10 })
+    );
+    assert!(fetch.get("/", 64).await.is_err());
+    assert_eq!(fetch.get("/", 64).await.unwrap().body, b"ok");
+    assert_eq!(connections.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn a_chunked_body_above_the_limit_is_too_large() {
+    let mut chunked = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
+    for _ in 0..4 {
+        chunked.extend_from_slice(b"10\r\n0123456789abcdef\r\n");
+    }
+    chunked.extend_from_slice(b"0\r\n\r\n");
+    let (address, _, _) = serve(vec![now(chunked.clone()), now(chunked)]).await;
+    let fetch = HttpFetch::new(address, Duration::from_secs(5));
+    assert_eq!(
+        fetch.get("/", 63).await,
+        Err(FetchError::TooLarge { limit: 63 })
+    );
+    assert_eq!(fetch.get("/", 64).await.unwrap().body.len(), 64);
+}
+
+#[tokio::test]
+async fn requests_at_the_same_time_take_turns() {
+    let (address, connections, _) = serve(vec![
+        now(response("200 OK", "", b"a")),
+        now(response("200 OK", "", b"a")),
+    ])
+    .await;
+    let fetch = HttpFetch::new(address, Duration::from_secs(5));
+    let (first, second) = tokio::join!(fetch.get("/", 64), fetch.get("/", 64));
+    assert_eq!(first.unwrap().body, b"a");
+    assert_eq!(second.unwrap().body, b"a");
+    assert_eq!(connections.load(Ordering::SeqCst), 1);
 }

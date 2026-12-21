@@ -439,9 +439,17 @@ impl Update {
         let verifier = ProdVerifier::default();
         while let Some(untrusted) = self.pending.last() {
             let height = untrusted.signed_header.header.height.value();
-            // Przy pominięciu wysokości bez szans na 1/3 zaufanego zbioru: od razu bisekcja.
-            let hopeless =
-                height > self.trusted.height() + 1 && !trust_possible(untrusted, &self.trusted);
+            // Przy pominięciu wysokości bez szans na 1/3 zaufanego zbioru: od razu bisekcja. Tanie
+            // sprawdzenia weryfikatora (bez podpisów) idą przed skrótem, żeby nagłówek, który i tak
+            // jest zły, dostał odmowę teraz, a nie dopiero po bisekcji.
+            let state = untrusted.as_untrusted_state();
+            let trusted = self.trusted.block.as_trusted_state();
+            let passes = |verdict: Verdict| matches!(verdict, Verdict::Success);
+            let hopeless = height > self.trusted.height() + 1
+                && passes(verifier.verify_validator_sets(&state))
+                && passes(verifier.validate_against_trusted(&state, &trusted, &self.options, now))
+                && passes(verifier.check_header_is_from_past(&state, &self.options, now))
+                && !trust_possible(untrusted, &self.trusted);
             let verdict = if hopeless {
                 None
             } else {

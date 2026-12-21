@@ -21,6 +21,15 @@ use tendermint_testgen::Validator;
 struct Rpc {
     answers: Vec<Vector>,
     refusals: HashMap<String, Vector>,
+    pages: Pages,
+}
+
+#[derive(Deserialize)]
+struct Pages {
+    chain_id: String,
+    height: u64,
+    hash: String,
+    answers: Vec<Vector>,
 }
 
 #[derive(Deserialize, Clone)]
@@ -576,6 +585,13 @@ fn the_validators_are_gathered_from_full_pages_with_one_total() {
     page(&node, 2, 50, 151);
     invalid(enter(&node), "the total 151");
 
+    // Druga strona pełna, a razem więcej niż suma: odmowa bez pytania o trzecią.
+    let node = Node::new();
+    page(&node, 1, PER_PAGE, 150);
+    page(&node, 2, PER_PAGE, 150);
+    invalid(enter(&node), "before the last one");
+    assert_eq!(node.asked().len(), 3);
+
     // Druga strona za długa albo za krótka (a trzeciej nie ma, bo pierwsza i druga muszą być
     // pełne).
     let node = Node::new();
@@ -624,6 +640,17 @@ fn the_text_of_the_node_is_cut() {
     );
     match block_on(Source::new(&node).latest()) {
         Err(CometError::Unavailable { reason, .. }) => assert_eq!(reason.chars().count(), 200),
+        other => panic!("{other:?}"),
+    }
+    // Znak odwrócenia kierunku pisma i znak zerowej szerokości to `?`.
+    let node = Node::new();
+    node.answer(
+        "/header",
+        500,
+        "{\"jsonrpc\":\"2.0\",\"id\":-1,\"error\":{\"message\":\"a\\u202eb\\u200bc\",\"data\":\"\"}}",
+    );
+    match block_on(Source::new(&node).latest()) {
+        Err(CometError::Unavailable { reason, .. }) => assert_eq!(reason, "a?b?c "),
         other => panic!("{other:?}"),
     }
 }
@@ -706,5 +733,179 @@ fn an_update_stops_at_its_byte_budget_and_keeps_its_progress() {
     assert_eq!(
         stopped.trusted,
         trusted(chain[stopped.trusted.height() as usize].clone())
+    );
+}
+
+#[test]
+fn an_update_may_spend_exactly_its_byte_budget() {
+    let last = 24;
+    let sets: Vec<Vec<Validator>> = (0..=last + 1)
+        .map(|height| validators(&[&format!("v{height}a"), &format!("v{height}b")]))
+        .collect();
+    let chain: Vec<LightBlock> = (0..=last)
+        .map(|height| {
+            let height = height.max(1);
+            block(height, &sets[height as usize], &sets[height as usize + 1])
+        })
+        .collect();
+    let update = |node: &Node| {
+        node.asked.borrow_mut().clear();
+        block_on(
+            Source::new(node).update(trusted(chain[1].clone()), last, period(), || after(last, 1)),
+        )
+    };
+
+    // Odpowiedzi bez dopełnienia, potem dopełnione spacjami do sumy równej budżetowi.
+    let node = testgen_node(&chain, 0);
+    assert_eq!(
+        update(&node).unwrap(),
+        trusted(chain[last as usize].clone())
+    );
+    let asked = node.asked();
+    let once: Vec<&String> = asked
+        .iter()
+        .filter(|path| {
+            path.starts_with("/commit") && asked.iter().filter(|p| p == path).count() == 1
+        })
+        .collect();
+    let spent: usize = asked
+        .iter()
+        .map(|path| node.answers.borrow()[path].body.len())
+        .sum();
+    let mut missing = UPDATE_BUDGET - spent;
+    for path in &once {
+        let mut answers = node.answers.borrow_mut();
+        let body = &mut answers.get_mut(*path).unwrap().body;
+        let more = missing.min(COMMIT_LIMIT - body.len());
+        body.resize(body.len() + more, b' ');
+        missing -= more;
+    }
+    assert_eq!(missing, 0, "{} commits are too few", once.len());
+    assert_eq!(
+        update(&node).unwrap(),
+        trusted(chain[last as usize].clone())
+    );
+    assert_eq!(node.asked(), asked);
+
+    // Jeden bajt więcej: budżet przekroczony.
+    let path = once
+        .iter()
+        .find(|path| node.answers.borrow()[**path].body.len() < COMMIT_LIMIT)
+        .expect("a commit below its limit");
+    node.answers
+        .borrow_mut()
+        .get_mut(*path)
+        .unwrap()
+        .body
+        .push(b' ');
+    assert_eq!(update(&node).unwrap_err().error, CometError::Budget);
+}
+
+#[test]
+fn a_proof_may_reach_exactly_max_back_headers_back() {
+    // Zaufany nagłówek MAX_BACK + 1 nad wysokością h + 1: węzeł jest pytany o MAX_BACK nagłówków
+    // (każdy ten sam, więc pierwsze ogniwo jest zerwane).
+    let a = validators(&["a1", "a2", "a3"]);
+    let height = 8;
+    let top = trusted(block(height + 1 + MAX_BACK as u64, &a, &a));
+    let node = Node::new();
+    let header = node.answers.borrow()["/header?height=7"].body.clone();
+    for below in height + 1..top.height() {
+        node.answer(&format!("/header?height={below}"), 200, header.clone());
+    }
+    let error = block_on(Source::new(&node).prove(&top, height, &[0; 32])).unwrap_err();
+    let link = format!("the header of height {}", top.height());
+    assert!(
+        matches!(&error, CometError::Light(LightError::Unlinked { reason, .. }) if reason.ends_with(&link)),
+        "{error:?}"
+    );
+    assert_eq!(node.asked().len(), MAX_BACK);
+}
+
+#[test]
+fn a_set_larger_than_a_page_is_gathered_as_cometbft_cuts_it() {
+    let pages = rpc().pages;
+    let node = Node {
+        answers: RefCell::new(
+            pages
+                .answers
+                .into_iter()
+                .map(|vector| (vector.path.clone(), vector.into()))
+                .collect(),
+        ),
+        asked: RefCell::new(Vec::new()),
+    };
+    let mut hash = [0; 32];
+    hex::decode_to_slice(&pages.hash, &mut hash).unwrap();
+    let point = light::Checkpoint {
+        chain_id: pages.chain_id,
+        height: pages.height,
+        hash,
+    };
+    let trusted = block_on(Source::new(&node).enter(&point, period(), comet_now())).unwrap();
+    assert_eq!(trusted.block().validators.validators().len(), 150);
+    assert_eq!(
+        node.asked(),
+        [
+            "/commit?height=7".to_owned(),
+            format!("/validators?height=7&page=1&per_page={PER_PAGE}"),
+            format!("/validators?height=7&page=2&per_page={PER_PAGE}"),
+        ]
+    );
+}
+
+#[test]
+fn a_height_without_a_next_one_is_not_trusted() {
+    let (chain, _) = comet();
+    let node = Node::new();
+    assert_eq!(
+        block_on(Source::new(&node).prove(&trusted_at(&chain[8].block), u64::MAX, &[0; 32])),
+        Err(CometError::NotTrusted {
+            height: u64::MAX,
+            trusted: 8
+        })
+    );
+    assert!(node.asked().is_empty());
+}
+
+#[test]
+fn a_block_whose_transactions_take_more_than_a_block_is_refused_while_read() {
+    let (chain, _) = comet();
+    let top = trusted_at(&chain[8].block);
+    let refused = |txs: serde_json::Value| {
+        let node = Node::new();
+        node.change("/block?height=5", |result| {
+            result["block"]["data"]["txs"] = txs
+        });
+        match block_on(Source::new(&node).prove(&top, 5, &[0; 32])) {
+            Err(CometError::Invalid { reason, .. }) => reason,
+            other => panic!("{other:?}"),
+        }
+    };
+    let block_bytes = light::BLOCK_MAX_BYTES as usize;
+    // Pusta transakcja zajmuje w bloku 2 bajty.
+    let empty = serde_json::Value::Array(vec!["".into(); block_bytes / 2 + 1]);
+    assert!(refused(empty).contains("take more than"));
+    // Jedna transakcja wielkości bloku z tagiem i długością przekracza blok.
+    let whole = base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        vec![7; block_bytes - 3],
+    );
+    assert!(refused(serde_json::json!([whole])).contains("take more than"));
+    // Ta sama bez jednego bajtu mieści się w bloku (i odpada dopiero na skrócie bloku).
+    let fits = base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        vec![7; block_bytes - 4],
+    );
+    let node = Node::new();
+    node.change("/block?height=5", |result| {
+        result["block"]["data"]["txs"] = serde_json::json!([fits])
+    });
+    node.change("/block_results?height=5", |result| {
+        result["txs_results"] = serde_json::json!([{}])
+    });
+    assert_eq!(
+        block_on(Source::new(&node).prove(&top, 5, &[0; 32])),
+        Err(OutcomeError::DataHash { height: 5 }.into())
     );
 }

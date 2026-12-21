@@ -12,6 +12,7 @@ use aura_chain_sdk::light::{
 use common::*;
 use serde::Deserialize;
 use tendermint::Time;
+use tendermint::block::CommitSig;
 use tendermint::block::signed_header::SignedHeader;
 use tendermint::validator::Set;
 use tendermint::vote::Power;
@@ -451,6 +452,152 @@ fn a_skip_needs_only_more_than_a_third_of_the_trusted_power() {
     let (done, fetched) = run(trusted(chain[1].clone()), 9, &chain, after(9, 1));
     assert_eq!(done.unwrap().block(), &chain[9]);
     assert_eq!(fetched, [9]);
+
+    // 2/5 mocy zaufanego zbioru (między 1/3 a 1/2) też wystarcza na jeden skok.
+    let five = validators(&["a1", "a2", "a3", "a4", "a5"]);
+    let chain: Vec<LightBlock> = (0..=9)
+        .map(|height| match height {
+            0..=1 => block(1, &five, &five),
+            _ => block(height, &mixed, &mixed),
+        })
+        .collect();
+    let (done, fetched) = run(trusted(chain[1].clone()), 9, &chain, after(9, 1));
+    assert_eq!(done.unwrap().block(), &chain[9]);
+    assert_eq!(fetched, [9]);
+}
+
+/// Psuje podpis walidatora o adresie `address` w commicie bloku.
+fn corrupt_at(block: &mut LightBlock, address: tendermint::account::Id) {
+    let signature = block
+        .signed_header
+        .commit
+        .signatures
+        .iter_mut()
+        .find_map(|signature| match signature {
+            CommitSig::BlockIdFlagCommit {
+                validator_address,
+                signature,
+                ..
+            } if *validator_address == address => Some(signature),
+            _ => None,
+        })
+        .expect("the validator signed");
+    let mut bytes = signature.as_ref().unwrap().as_bytes().to_vec();
+    bytes[0] ^= 1;
+    *signature = Some(tendermint::Signature::try_from(bytes).unwrap());
+}
+
+/// Psuje podpis walidatora testgen `name` w commicie bloku.
+fn corrupt(block: &mut LightBlock, name: &str) {
+    corrupt_at(block, Validator::new(name).generate().unwrap().address);
+}
+
+#[test]
+fn a_skip_that_cannot_reach_a_third_of_the_trusted_power_skips_the_signatures() {
+    // Cel CometBFT z zepsutym podpisem, bez nikogo z zaufanego zbioru: bez wstępnego testu
+    // weryfikator sprawdziłby podpisy i odmówił, z nim od razu jest bisekcja (a nagłówek wraca do
+    // weryfikatora, gdy zaufanie dojdzie do sąsiedniej wysokości).
+    let (chain, _, _) = comet_chain();
+    let mut forged = chain[8].clone();
+    let signer = forged.validators.validators()[0].address;
+    corrupt_at(&mut forged, signer);
+    let (mut update, _) = Update::new(trusted_at(&chain[1]), 8, period(), comet_now()).unwrap();
+    assert_eq!(update.feed(forged.clone(), comet_now()), Ok(Step::Fetch(4)));
+    // Ten sam cel sprawdzony z sąsiedniej wysokości: odmowa podpisu.
+    let (mut update, _) = Update::new(trusted_at(&chain[7]), 8, period(), comet_now()).unwrap();
+    invalid(
+        update.feed(forged, comet_now()).unwrap_err(),
+        8,
+        "signature",
+    );
+
+    // Dokładnie 1/3 mocy zaufanego zbioru to jeszcze bez szans: bisekcja, choć podpis b1 jest
+    // zepsuty.
+    let a = validators(&["a1", "a2", "a3"]);
+    let third = validators(&["a1", "b1", "b2"]);
+    let mut target = block(10, &third, &third);
+    corrupt(&mut target, "b1");
+    let (mut update, _) =
+        Update::new(trusted(block(1, &a, &a)), 10, period(), after(10, 1)).unwrap();
+    assert_eq!(update.feed(target, after(10, 1)), Ok(Step::Fetch(5)));
+    // Ponad 1/3: weryfikator sprawdza podpisy i odmawia.
+    let more = validators(&["a1", "a2", "b1"]);
+    let mut target = block(10, &more, &more);
+    corrupt(&mut target, "b1");
+    let (mut update, _) =
+        Update::new(trusted(block(1, &a, &a)), 10, period(), after(10, 1)).unwrap();
+    invalid(
+        update.feed(target, after(10, 1)).unwrap_err(),
+        10,
+        "signature",
+    );
+}
+
+#[test]
+fn a_nil_vote_of_a_trusted_validator_is_no_trust() {
+    // Cel, w którym a1 i a2 z zaufanego zbioru głosują Nil, a podpis b1 jest zepsuty: bez nikogo
+    // z zaufanego zbioru za blokiem skok nie ma szans, więc bisekcja bez sprawdzania podpisów.
+    let a = validators(&["a1", "a2", "a3"]);
+    let mixed = validators(&["a1", "a2", "b1", "b2", "b3"]);
+    let mut target = block(10, &mixed, &mixed);
+    corrupt(&mut target, "b1");
+    for name in ["a1", "a2"] {
+        let address = Validator::new(name).generate().unwrap().address;
+        for signature in &mut target.signed_header.commit.signatures {
+            if let CommitSig::BlockIdFlagCommit {
+                validator_address,
+                timestamp,
+                signature: signed,
+            } = signature
+                && *validator_address == address
+            {
+                *signature = CommitSig::BlockIdFlagNil {
+                    validator_address: *validator_address,
+                    timestamp: *timestamp,
+                    signature: signed.clone(),
+                };
+            }
+        }
+    }
+    let (mut update, _) =
+        Update::new(trusted(block(1, &a, &a)), 10, period(), after(10, 1)).unwrap();
+    assert_eq!(update.feed(target, after(10, 1)), Ok(Step::Fetch(5)));
+}
+
+#[test]
+fn a_bad_header_is_refused_at_once_even_without_a_third_of_the_trusted_power() {
+    // Cel z przyszłości bez nikogo z zaufanego zbioru: odmowa od razu, nie bisekcja.
+    let a = validators(&["a1", "a2", "a3"]);
+    let b = validators(&["b1", "b2", "b3"]);
+    let target = block(10, &b, &b);
+    let (mut update, _) =
+        Update::new(trusted(block(1, &a, &a)), 10, period(), after(1, 1)).unwrap();
+    invalid(
+        update.feed(target, after(1, 1)).unwrap_err(),
+        10,
+        "from the future",
+    );
+    // Zbiór niezgodny ze skrótem nagłówka.
+    let mut target = block(10, &b, &b);
+    target.validators = block(10, &a, &a).validators;
+    let (mut update, _) =
+        Update::new(trusted(block(1, &a, &a)), 10, period(), after(10, 1)).unwrap();
+    invalid(
+        update.feed(target, after(10, 1)).unwrap_err(),
+        10,
+        "validator",
+    );
+    // Cel z czasem wcześniejszym niż zaufany.
+    let early = header(30, &b, &b).time(time(5));
+    let target = convert(
+        tendermint_testgen::LightBlock::new(early.clone(), Commit::new(early, 1))
+            .validators(&b)
+            .next_validators(&b),
+        &b,
+    );
+    let (mut update, _) =
+        Update::new(trusted(block(20, &a, &a)), 30, period(), after(30, 1)).unwrap();
+    invalid(update.feed(target, after(30, 1)).unwrap_err(), 30, "time");
 }
 
 #[derive(Deserialize)]

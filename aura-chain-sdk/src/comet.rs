@@ -64,7 +64,9 @@ pub const RESULTS_LIMIT: usize = 32 * 1024 * 1024;
 
 /// Najwięcej bajtów wszystkich odpowiedzi jednego [`Source::update`]: bisekcja [`light::MAX_BLOCKS`]
 /// bloków ze zbiorami rzędu tysiąca walidatorów. Więcej to węzeł, który karmi klienta zmyślonymi
-/// dużymi zbiorami (M2 planu kroku 3).
+/// dużymi zbiorami (M2 planu kroku 3). Przy zbiorach blisko [`MAX_VALIDATORS`] (około 7 MB na
+/// blok ze zmianą zbioru) budżet mieści około 9 bloków; postęp zostaje w [`Stopped`], więc
+/// następne odświeżenie idzie dalej.
 pub const UPDATE_BUDGET: usize = 64 * 1024 * 1024;
 
 /// Najwięcej znaków tekstu od węzła w błędzie.
@@ -247,7 +249,9 @@ impl<F: Fetch> Source<F> {
         height: u64,
         tx: &[u8; 32],
     ) -> Result<Proven, CometError> {
-        let next = height + 1;
+        // Wysokość od wołającego (np. z węzła): bez przepełnienia, u64::MAX jest zawsze ponad
+        // zaufaną.
+        let next = height.saturating_add(1);
         let top = trusted.height();
         if next > top {
             return Err(CometError::NotTrusted {
@@ -255,18 +259,19 @@ impl<F: Fetch> Source<F> {
                 trusted: top,
             });
         }
-        let back = (top - next) as usize;
+        let back = top - next;
         let linked = if back == 0 {
             Linked::from(trusted)
         } else {
-            if back > MAX_BACK {
+            // Porównanie w u64, przed rzutowaniem (na wasm32 usize ma 32 bity).
+            if back > MAX_BACK as u64 {
                 return Err(LightError::Unlinked {
                     height: next,
                     reason: format!("{back} headers back, more than {MAX_BACK}"),
                 }
                 .into());
             }
-            let mut headers = Vec::with_capacity(back);
+            let mut headers = Vec::with_capacity(MAX_BACK);
             for below in (next..top).rev() {
                 headers.push(
                     self.header(format!("/header?height={below}"), &mut 0)
@@ -282,6 +287,8 @@ impl<F: Fetch> Source<F> {
             .and_then(|result| result.block)
             .map(|block| (block.header, block.tx_hashes))
             .ok_or_else(|| unavailable(&path, "no block"))?;
+        // Ciało bloku nie jest już potrzebne, zanim przyjdą wyniki.
+        drop(answer);
         if header.height.value() != height {
             return Err(invalid(&path, format!("the height {}", header.height)));
         }
@@ -435,10 +442,15 @@ fn invalid(path: &str, reason: impl Into<String>) -> CometError {
     }
 }
 
-/// Tekst od węzła bez znaków sterujących (sekwencje terminala) i najwyżej [`REASON_LENGTH`] znaków.
+/// Tekst od węzła z samymi drukowalnymi znakami ASCII (bez sekwencji terminala, znaków kierunku
+/// pisma i znaków zerowej szerokości; inne znaki to `?`) i najwyżej [`REASON_LENGTH`] znaków.
 fn clean(text: &str) -> String {
     text.chars()
-        .filter(|character| !character.is_control())
+        .filter(|character| !character.is_ascii_control())
+        .map(|character| match character {
+            ' '..='~' => character,
+            _ => '?',
+        })
         .take(REASON_LENGTH)
         .collect()
 }
@@ -645,11 +657,19 @@ fn txs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 32]>, D::E
         fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
             let mut hashes = Vec::new();
             let mut bytes = Vec::new();
+            // Bajty, które transakcje zajmują w protobufie bloku: tag, długość i treść.
+            let mut encoded: u64 = 0;
             while let Some(tx) = seq.next_element::<std::borrow::Cow<'de, str>>()? {
                 bytes.clear();
                 base64::engine::general_purpose::STANDARD
                     .decode_vec(tx.as_bytes(), &mut bytes)
                     .map_err(|_| de::Error::custom("a transaction is not base64"))?;
+                encoded += encoded_length(bytes.len());
+                if encoded > BLOCK_MAX_BYTES {
+                    return Err(de::Error::custom(format!(
+                        "the transactions take more than the {BLOCK_MAX_BYTES} bytes of a block"
+                    )));
+                }
                 hashes.push(Sha256::digest(&bytes).into());
             }
             Ok(hashes)
@@ -657,6 +677,16 @@ fn txs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 32]>, D::E
     }
 
     deserializer.deserialize_option(Txs)
+}
+
+/// Bajty transakcji o długości `length` w polu `txs` protobufu `Data`: tag, długość jako varint
+/// i treść. Pusta transakcja to 2 bajty, więc blok ma najwyżej `BLOCK_MAX_BYTES / 2` transakcji;
+/// to ogranicza listę skrótów i wyników przy czytaniu, a nie dopiero przy porównaniu skrótów
+/// (M-1 przeglądu kroku 3).
+fn encoded_length(length: usize) -> u64 {
+    let length = length as u64;
+    let varint = u64::from(length.max(1).ilog2() / 7 + 1);
+    1 + varint + length
 }
 
 /// Wyniki bloku z `/block_results`.
@@ -740,7 +770,8 @@ impl<'de> Visitor<'de> for Bounded {
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        let mut outcomes = Vec::new();
+        // `most` to liczba transakcji bloku, już ograniczona bajtami bloku.
+        let mut outcomes = Vec::with_capacity(self.most);
         while outcomes.len() < self.most {
             match seq.next_element::<Entry>()? {
                 Some(entry) => outcomes.push(entry.into()),
