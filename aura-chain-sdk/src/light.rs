@@ -13,8 +13,11 @@
 //!   nagłówka (`LightBlock` nie ma bloku bez zbioru następnego);
 //! - każdy zbiór ma adresy wyprowadzone z kluczy i bez powtórzeń (więc i klucze się nie
 //!   powtarzają);
-//! - wysokość zaufana nigdy nie maleje, a nagłówek o tej samej wysokości i innym skrócie to
-//!   rozwidlenie, nie nowy stan;
+//! - zbiór ma od 1 do [`MAX_VALIDATORS`] walidatorów, każdy z mocą, a suma mocy mieści się
+//!   w [`Set::MAX_TOTAL_VOTING_POWER`] (arytmetyka weryfikatora się nie przepełnia);
+//! - wysokość zaufana nigdy nie maleje;
+//! - okres zaufania powstaje tylko z okresu odwiązania ([`TrustPeriod`]), a każde odświeżenie,
+//!   także do zaufanej wysokości, zaczyna od sprawdzenia, że zaufanie nie wygasło;
 //! - zegar cofnięty poniżej czasu zaufanego nagłówka (z dryfem) to odmowa, nie dłuższe zaufanie;
 //! - każdy nagłówek ma parametry bloku protokołu ([`CONSENSUS_HASH`], FW-300).
 
@@ -53,9 +56,24 @@ pub const CLOCK_DRIFT: Duration = Duration::from_secs(10);
 /// Najwięcej bloków, które jedno odświeżenie pobiera przy bisekcji; więcej to błąd, nie pętla.
 pub const MAX_BLOCKS: usize = 32;
 
-/// Okres zaufania dla okresu odwiązania aury `unbonding` (FW-299).
-pub fn trust_period(unbonding: Duration) -> Duration {
-    TRUST_PERIOD_CAP.min(unbonding * 2 / 3)
+/// Najwięcej walidatorów w zbiorze: tyle, ile głosów przyjmuje CometBFT (`types.MaxVotesCount`).
+pub const MAX_VALIDATORS: usize = 10_000;
+
+/// Okres zaufania (FW-299): krótszy z [`TRUST_PERIOD_CAP`] i 2/3 okresu odwiązania aury. Powstaje
+/// tylko z okresu odwiązania, więc nikt nie poda wprost dłuższego okna.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrustPeriod(Duration);
+
+impl TrustPeriod {
+    /// Okres zaufania dla okresu odwiązania aury `unbonding`.
+    pub fn of_unbonding(unbonding: Duration) -> Self {
+        Self(TRUST_PERIOD_CAP.min(unbonding / 3 * 2))
+    }
+
+    /// Długość okresu.
+    pub fn duration(self) -> Duration {
+        self.0
+    }
 }
 
 /// Punkt kontrolny instalacji: nagłówek aury, któremu ufa się bez sprawdzania podpisami
@@ -71,12 +89,39 @@ pub struct Checkpoint {
 }
 
 /// Zaufany nagłówek aury z jego zbiorem walidatorów i zbiorem następnym.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Trusted {
     block: LightBlock,
 }
 
+/// Ten sam nagłówek, bez względu na węzeł, od którego przyszedł, i na podpisy, którymi go
+/// sprawdzono (węzły mogą mieć różne zestawy podpisów tego samego bloku). Zbiory walidatorów są
+/// związane skrótami z nagłówkiem, więc ten sam nagłówek ma te same zbiory.
+impl PartialEq for Trusted {
+    fn eq(&self, other: &Self) -> bool {
+        self.block.signed_header.header == other.block.signed_header.header
+    }
+}
+
+impl Eq for Trusted {}
+
 impl Trusted {
+    /// Sprawdza, że w chwili `now` nagłówek jest w okresie zaufania `period`, a zegar nie jest
+    /// cofnięty poniżej jego czasu o więcej niż [`CLOCK_DRIFT`].
+    pub fn check(&self, period: TrustPeriod, now: Time) -> Result<(), LightError> {
+        let height = self.height();
+        let time = self.time();
+        let behind = (time - CLOCK_DRIFT).map_err(|_| LightError::ClockBehind { height })?;
+        if now < behind {
+            return Err(LightError::ClockBehind { height });
+        }
+        let end = (time + period.duration()).map_err(|_| LightError::Expired { height })?;
+        if now >= end {
+            return Err(LightError::Expired { height });
+        }
+        Ok(())
+    }
+
     /// Chain-id aury.
     pub fn chain_id(&self) -> &str {
         self.block.signed_header.header.chain_id.as_str()
@@ -114,7 +159,8 @@ pub enum LightError {
     /// Blok nie jest blokiem punktu kontrolnego.
     #[error("the block is not the checkpoint: {0}")]
     NotTheCheckpoint(String),
-    /// Zbiór walidatorów jest zły sam w sobie (adres nie z klucza albo powtórzony).
+    /// Zbiór walidatorów jest zły sam w sobie (pusty, za duży, adres nie z klucza albo
+    /// powtórzony, moc zerowa albo za duża).
     #[error("the validators of height {height} are invalid: {reason}")]
     Validators {
         /// Wysokość bloku.
@@ -166,7 +212,8 @@ pub enum LightError {
         /// Wysokość bloku.
         got: u64,
     },
-    /// Bisekcja potrzebowała więcej bloków niż [`MAX_BLOCKS`].
+    /// Bisekcja potrzebowałaby więcej bloków niż [`MAX_BLOCKS`]. Postęp do tej chwili zostaje w
+    /// [`Update::trusted`].
     #[error("the update needed more than {MAX_BLOCKS} blocks")]
     TooManyBlocks,
     /// Odświeżenie już się skończyło.
@@ -180,7 +227,7 @@ pub enum LightError {
 pub fn enter(
     checkpoint: &Checkpoint,
     block: LightBlock,
-    period: Duration,
+    period: TrustPeriod,
     now: Time,
 ) -> Result<Trusted, LightError> {
     let header = &block.signed_header.header;
@@ -213,7 +260,7 @@ pub fn enter(
     verdict(height, verifier.verify_commit(&untrusted))?;
 
     let trusted = Trusted { block };
-    fresh(&trusted, period, now)?;
+    trusted.check(period, now)?;
 
     Ok(trusted)
 }
@@ -236,20 +283,25 @@ pub struct Update {
     pending: Vec<LightBlock>,
     wanted: Option<u64>,
     fetched: usize,
+    period: TrustPeriod,
     options: Options,
 }
 
 impl Update {
-    /// Zaczyna odświeżenie `trusted` do wysokości `target` z okresem zaufania `period`. Gdy cel
-    /// jest zaufaną wysokością, odświeżenie od razu się kończy.
+    /// Zaczyna w chwili `now` odświeżenie `trusted` do wysokości `target` z okresem zaufania
+    /// `period`. Zaufanie, które wygasło, nie odświeża się (także do zaufanej wysokości: węzeł,
+    /// który stoi, nie przedłuża zaufania); gdy cel jest zaufaną wysokością, odświeżenie od razu
+    /// się kończy.
     pub fn new(
         trusted: Trusted,
         target: u64,
-        period: Duration,
+        period: TrustPeriod,
+        now: Time,
     ) -> Result<(Self, Step), LightError> {
+        trusted.check(period, now)?;
         let options = Options {
             trust_threshold: TrustThreshold::ONE_THIRD,
-            trusting_period: period,
+            trusting_period: period.duration(),
             clock_drift: CLOCK_DRIFT,
         };
         let height = trusted.height();
@@ -268,9 +320,16 @@ impl Update {
             pending: Vec::new(),
             wanted,
             fetched: 0,
+            period,
             options,
         };
         Ok((update, step))
+    }
+
+    /// Najwyższy nagłówek, któremu odświeżenie dotąd zaufało. Po odmowie wołający zapisuje go,
+    /// żeby następne odświeżenie nie zaczynało od początku.
+    pub fn trusted(&self) -> &Trusted {
+        &self.trusted
     }
 
     /// Przyjmuje blok wysokości z ostatniego [`Step::Fetch`] w chwili `now` i mówi, co dalej.
@@ -281,12 +340,9 @@ impl Update {
             return Err(LightError::WrongHeight { wanted, got });
         }
         self.fetched += 1;
-        if self.fetched > MAX_BLOCKS {
-            return Err(LightError::TooManyBlocks);
-        }
         sound(&block)?;
         parameters(&block)?;
-        fresh(&self.trusted, self.options.trusting_period, now)?;
+        self.trusted.check(self.period, now)?;
         self.pending.push(block);
 
         let verifier = ProdVerifier::default();
@@ -304,6 +360,9 @@ impl Update {
                     self.trusted = Trusted { block };
                 }
                 Verdict::NotEnoughTrust(_) => {
+                    if self.fetched == MAX_BLOCKS {
+                        return Err(LightError::TooManyBlocks);
+                    }
                     // Sąsiednie wysokości sprawdza się kolejno, bez progu 1/3, więc tu cel jest
                     // co najmniej dwa bloki dalej i środek leży między nimi.
                     let pivot = self.trusted.height() + (height - self.trusted.height()) / 2;
@@ -323,28 +382,11 @@ impl Update {
     }
 }
 
-/// Zaufany nagłówek jest w okresie zaufania w chwili `now`, a `now` nie jest cofnięte poniżej
-/// jego czasu o więcej niż [`CLOCK_DRIFT`].
-fn fresh(trusted: &Trusted, period: Duration, now: Time) -> Result<(), LightError> {
-    let height = trusted.height();
-    let time = trusted.time();
-    let behind = (time - CLOCK_DRIFT).map_err(|_| LightError::ClockBehind { height })?;
-    if now < behind {
-        return Err(LightError::ClockBehind { height });
-    }
-    let end = (time + period).map_err(|_| LightError::Expired { height })?;
-    if now >= end {
-        return Err(LightError::Expired { height });
-    }
-    Ok(())
-}
-
-/// Oba zbiory walidatorów bloku mają adresy wyprowadzone z kluczy i bez powtórzeń; adres jest
-/// skrótem klucza, więc różne adresy to też różne klucze.
+/// Oba zbiory walidatorów bloku są zdrowe ([`healthy`]).
 fn sound(block: &LightBlock) -> Result<(), LightError> {
     let height = block.signed_header.header.height.value();
     for set in [&block.validators, &block.next_validators] {
-        distinct(set).map_err(|reason| LightError::Validators { height, reason })?;
+        healthy(set).map_err(|reason| LightError::Validators { height, reason })?;
     }
     Ok(())
 }
@@ -360,9 +402,29 @@ fn parameters(block: &LightBlock) -> Result<(), LightError> {
     Ok(())
 }
 
-fn distinct(set: &Set) -> Result<(), String> {
+/// Zbiór ma od 1 do [`MAX_VALIDATORS`] walidatorów, adresy wyprowadzone z kluczy i bez powtórzeń
+/// (adres jest skrótem klucza, więc różne adresy to też różne klucze), moc każdego większą od
+/// zera, a sumę mocy w granicy [`Set::MAX_TOTAL_VOTING_POWER`]. Zbiór z węzła mógł powstać bez
+/// sprawdzeń konstruktora (`Set` ma pole publiczne), a weryfikator dodaje i mnoży moce bez
+/// sprawdzania przepełnienia.
+fn healthy(set: &Set) -> Result<(), String> {
+    let count = set.validators().len();
+    if count == 0 || count > MAX_VALIDATORS {
+        return Err(format!(
+            "{count} validators, not between 1 and {MAX_VALIDATORS}"
+        ));
+    }
     let mut addresses = HashSet::new();
+    let mut total: u64 = 0;
     for validator in set.validators() {
+        let power = validator.power.value();
+        if power == 0 {
+            return Err(format!("the validator {} has no power", validator.address));
+        }
+        total = total
+            .checked_add(power)
+            .filter(|total| *total <= Set::MAX_TOTAL_VOTING_POWER)
+            .ok_or_else(|| format!("the voting power is above {}", Set::MAX_TOTAL_VOTING_POWER))?;
         if account::Id::from(validator.pub_key) != validator.address {
             return Err(format!(
                 "the address {} is not the address of its key",

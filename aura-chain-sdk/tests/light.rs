@@ -5,23 +5,31 @@ use std::time::Duration;
 
 use aura_chain_sdk::light::{
     self, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, CLOCK_DRIFT, CONSENSUS_HASH, Checkpoint, LightError,
-    MAX_BLOCKS, Step, TRUST_PERIOD_CAP, Trusted, Update,
+    MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod, Trusted, Update,
 };
 use serde::Deserialize;
 use tendermint::block::signed_header::SignedHeader;
 use tendermint::block::{self as tm_block, CommitSig};
 use tendermint::validator::Set;
-use tendermint::vote::{self, SignedVote, ValidatorIndex};
+use tendermint::vote::{self, Power, SignedVote, ValidatorIndex};
 use tendermint::{Hash, Time};
 use tendermint_light_client_verifier::types::LightBlock;
 use tendermint_testgen::{Commit, Generator, Header, Validator, Vote};
 
 const CHAIN: &str = "aura-light-test";
-const PERIOD: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+const DAY: u64 = 24 * 60 * 60;
+/// Okres zaufania testów: z okresu odwiązania 21 dni, czyli 14 dni.
+fn period() -> TrustPeriod {
+    TrustPeriod::of_unbonding(Duration::from_secs(21 * DAY))
+}
+/// Okres zaufania w sekundach.
+const PERIOD: u64 = TRUST_PERIOD_CAP.as_secs();
 /// Dryf zegara w sekundach.
 const DRIFT: i64 = CLOCK_DRIFT.as_secs() as i64;
 /// Czas bloku 1 w sekundach od epoki; kolejne bloki co 5 s.
 const START: i64 = 1_800_000_000;
+/// Wysokość, do której dochodzi odświeżenie zbioru zmienianego co blok, zanim skończą mu się bloki.
+const REACHED: u64 = 32;
 
 fn validators(names: &[&str]) -> Vec<Validator> {
     names
@@ -138,6 +146,18 @@ fn convert(block: tendermint_testgen::LightBlock, signers: &[Validator]) -> Ligh
     )
 }
 
+/// Odmowa weryfikatora dla wysokości `height` z powodem, który zawiera `text`.
+#[track_caller]
+fn invalid(error: LightError, height: u64, text: &str) {
+    match &error {
+        LightError::Invalid {
+            height: got,
+            reason,
+        } if *got == height && reason.contains(text) => {}
+        _ => panic!("not an invalid header {height} with {text:?}: {error:?}"),
+    }
+}
+
 fn checkpoint(block: &LightBlock) -> Checkpoint {
     let header = &block.signed_header.header;
     Checkpoint {
@@ -149,7 +169,7 @@ fn checkpoint(block: &LightBlock) -> Checkpoint {
 
 fn trusted(block: LightBlock) -> Trusted {
     let height = block.signed_header.header.height.value();
-    light::enter(&checkpoint(&block), block, PERIOD, after(height, 1)).unwrap()
+    light::enter(&checkpoint(&block), block, period(), after(height, 1)).unwrap()
 }
 
 /// Prowadzi odświeżenie do końca, biorąc bloki z `chain` (indeks = wysokość), i zwraca
@@ -160,16 +180,30 @@ fn run(
     chain: &[LightBlock],
     now: Time,
 ) -> (Result<Trusted, LightError>, Vec<u64>) {
+    let (done, fetched, _) = run_keeping(trusted, target, chain, now);
+    (done, fetched)
+}
+
+/// Jak [`run`], ale zwraca też najwyższy nagłówek, któremu odświeżenie zaufało.
+fn run_keeping(
+    trusted: Trusted,
+    target: u64,
+    chain: &[LightBlock],
+    now: Time,
+) -> (Result<Trusted, LightError>, Vec<u64>, Trusted) {
     let mut fetched = Vec::new();
-    let (mut update, mut step) = Update::new(trusted, target, PERIOD).unwrap();
+    let (mut update, mut step) = Update::new(trusted, target, period(), now).unwrap();
     loop {
         match step {
-            Step::Done(trusted) => return (Ok(*trusted), fetched),
+            Step::Done(trusted) => {
+                let reached = update.trusted().clone();
+                return (Ok(*trusted), fetched, reached);
+            }
             Step::Fetch(height) => {
                 fetched.push(height);
                 match update.feed(chain[height as usize].clone(), now) {
                     Ok(next) => step = next,
-                    Err(error) => return (Err(error), fetched),
+                    Err(error) => return (Err(error), fetched, update.trusted().clone()),
                 }
             }
         }
@@ -178,18 +212,18 @@ fn run(
 
 #[test]
 fn the_trust_period_is_the_shorter_of_14_days_and_two_thirds_of_unbonding() {
-    let day = 24 * 60 * 60;
+    let of = |days: u64| TrustPeriod::of_unbonding(Duration::from_secs(days * DAY)).duration();
+    assert_eq!(of(21), TRUST_PERIOD_CAP);
+    assert_eq!(of(30), TRUST_PERIOD_CAP);
+    assert_eq!(of(15), Duration::from_secs(10 * DAY));
     assert_eq!(
-        light::trust_period(Duration::from_secs(21 * day)),
-        TRUST_PERIOD_CAP
+        TrustPeriod::of_unbonding(Duration::from_secs(21 * DAY - 3)).duration(),
+        Duration::from_secs(14 * DAY - 2)
     );
+    // Największe odwiązanie nie przepełnia rachunku.
     assert_eq!(
-        light::trust_period(Duration::from_secs(30 * day)),
+        TrustPeriod::of_unbonding(Duration::MAX).duration(),
         TRUST_PERIOD_CAP
-    );
-    assert_eq!(
-        light::trust_period(Duration::from_secs(15 * day)),
-        Duration::from_secs(10 * day)
     );
 }
 
@@ -198,7 +232,7 @@ fn the_checkpoint_block_enters_with_its_chain_height_and_hash() {
     let a = validators(&["a1", "a2", "a3"]);
     let first = block(10, &a, &a);
     let point = checkpoint(&first);
-    let trusted = light::enter(&point, first.clone(), PERIOD, after(10, 1)).unwrap();
+    let trusted = light::enter(&point, first.clone(), period(), after(10, 1)).unwrap();
     assert_eq!(trusted.height(), 10);
     assert_eq!(trusted.chain_id(), CHAIN);
     assert_eq!(trusted.hash().as_bytes(), point.hash);
@@ -206,7 +240,7 @@ fn the_checkpoint_block_enters_with_its_chain_height_and_hash() {
     assert_eq!(trusted.block(), &first);
 
     let refuse = |point: Checkpoint, block: LightBlock, now: Time| {
-        light::enter(&point, block, PERIOD, now).unwrap_err()
+        light::enter(&point, block, period(), now).unwrap_err()
     };
     let other = Checkpoint {
         chain_id: "other".into(),
@@ -234,7 +268,7 @@ fn the_checkpoint_block_enters_with_its_chain_height_and_hash() {
 
     // Za stary i z zegarem cofniętym poniżej czasu nagłówka.
     assert_eq!(
-        refuse(point.clone(), first.clone(), after(10, PERIOD.as_secs())),
+        refuse(point.clone(), first.clone(), after(10, PERIOD)),
         LightError::Expired { height: 10 }
     );
     let before = shifted(10, -DRIFT - 1);
@@ -243,28 +277,26 @@ fn the_checkpoint_block_enters_with_its_chain_height_and_hash() {
         LightError::ClockBehind { height: 10 }
     );
     let within = shifted(10, -DRIFT);
-    light::enter(&point, first, PERIOD, within).unwrap();
+    light::enter(&point, first, period(), within).unwrap();
 }
 
 #[test]
 fn the_checkpoint_needs_two_thirds_of_its_validators() {
     let a = validators(&["a1", "a2", "a3"]);
     let short = signed_by(10, &a, &a, &a[..2]);
-    let error = light::enter(&checkpoint(&short), short, PERIOD, after(10, 1)).unwrap_err();
-    assert!(
-        matches!(error, LightError::Invalid { height: 10, .. }),
-        "{error}"
+    let error = light::enter(&checkpoint(&short), short, period(), after(10, 1)).unwrap_err();
+    invalid(
+        error,
+        10,
+        "insufficient signers overlap: VotingPower(total=150 tallied=100 trust_threshold=2/3)",
     );
 
     // Zbiór następny inny niż w nagłówku: skrót się nie zgadza.
     let b = validators(&["b1", "b2", "b3"]);
     let mut swapped = block(10, &a, &a);
     swapped.next_validators = block(10, &b, &b).validators;
-    let error = light::enter(&checkpoint(&swapped), swapped, PERIOD, after(10, 1)).unwrap_err();
-    assert!(
-        matches!(error, LightError::Invalid { height: 10, .. }),
-        "{error}"
-    );
+    let error = light::enter(&checkpoint(&swapped), swapped, period(), after(10, 1)).unwrap_err();
+    invalid(error, 10, "invalid next validator set");
 }
 
 #[test]
@@ -276,7 +308,7 @@ fn validators_with_foreign_or_repeated_addresses_are_refused() {
     let mut infos = repeated.validators.validators().clone();
     infos.push(infos[0].clone());
     repeated.validators = Set::without_proposer(infos);
-    let error = light::enter(&checkpoint(&repeated), repeated, PERIOD, after(10, 1)).unwrap_err();
+    let error = light::enter(&checkpoint(&repeated), repeated, period(), after(10, 1)).unwrap_err();
     assert!(
         matches!(&error, LightError::Validators { height: 10, reason } if reason.contains("twice")),
         "{error}"
@@ -286,7 +318,7 @@ fn validators_with_foreign_or_repeated_addresses_are_refused() {
     let mut infos = foreign.next_validators.validators().clone();
     infos[1].address = infos[0].address;
     foreign.next_validators = Set::without_proposer(infos);
-    let error = light::enter(&checkpoint(&foreign), foreign, PERIOD, after(10, 1)).unwrap_err();
+    let error = light::enter(&checkpoint(&foreign), foreign, period(), after(10, 1)).unwrap_err();
     assert!(
         matches!(&error, LightError::Validators { height: 10, reason } if reason.contains("not the address of its key")),
         "{error}"
@@ -297,7 +329,7 @@ fn validators_with_foreign_or_repeated_addresses_are_refused() {
     let mut infos = shared.validators.validators().clone();
     infos[1].pub_key = infos[0].pub_key;
     shared.validators = Set::without_proposer(infos);
-    let error = light::enter(&checkpoint(&shared), shared, PERIOD, after(10, 1)).unwrap_err();
+    let error = light::enter(&checkpoint(&shared), shared, period(), after(10, 1)).unwrap_err();
     assert!(
         matches!(&error, LightError::Validators { height: 10, reason } if reason.contains("not the address of its key")),
         "{error}"
@@ -308,15 +340,33 @@ fn validators_with_foreign_or_repeated_addresses_are_refused() {
 fn an_update_to_the_trusted_height_is_done_and_below_it_is_refused() {
     let a = validators(&["a1", "a2"]);
     let first = trusted(block(10, &a, &a));
-    let (_, step) = Update::new(first.clone(), 10, PERIOD).unwrap();
+    let (_, step) = Update::new(first.clone(), 10, period(), after(10, 1)).unwrap();
     assert_eq!(step, Step::Done(Box::new(first.clone())));
-    let error = Update::new(first, 9, PERIOD).unwrap_err();
+    let error = Update::new(first.clone(), 9, period(), after(10, 1)).unwrap_err();
     assert_eq!(
         error,
         LightError::Backwards {
             target: 9,
             trusted: 10
         }
+    );
+
+    // Węzeł, który stoi na zaufanej wysokości, nie przedłuża zaufania: wygasłe albo z cofniętym
+    // zegarem nie odświeża się do żadnego celu.
+    for target in [10, 11] {
+        assert_eq!(
+            Update::new(first.clone(), target, period(), after(10, PERIOD)).unwrap_err(),
+            LightError::Expired { height: 10 }
+        );
+        assert_eq!(
+            Update::new(first.clone(), target, period(), shifted(10, -DRIFT - 1)).unwrap_err(),
+            LightError::ClockBehind { height: 10 }
+        );
+    }
+    first.check(period(), after(10, PERIOD - 1)).unwrap();
+    assert_eq!(
+        first.check(period(), after(10, PERIOD)),
+        Err(LightError::Expired { height: 10 })
     );
 }
 
@@ -373,9 +423,15 @@ fn a_validator_set_that_changes_every_block_runs_out_of_blocks() {
             block(height, &sets[height as usize], &sets[height as usize + 1])
         })
         .collect();
-    let (done, fetched) = run(trusted(chain[1].clone()), last, &chain, after(last, 1));
+    let (done, fetched, reached) =
+        run_keeping(trusted(chain[1].clone()), last, &chain, after(last, 1));
     assert_eq!(done.unwrap_err(), LightError::TooManyBlocks);
-    assert_eq!(fetched.len(), MAX_BLOCKS + 1);
+    assert_eq!(fetched.len(), MAX_BLOCKS);
+    // Postęp zostaje: następne odświeżenie zaczyna od niego i dochodzi do celu.
+    assert_eq!(reached.height(), REACHED);
+    assert_eq!(reached.block(), &chain[REACHED as usize]);
+    let (done, _) = run(reached, last, &chain, after(last, 1));
+    assert_eq!(done.unwrap().block(), &chain[last as usize]);
 
     let (done, fetched) = run(trusted(chain[1].clone()), 5, &chain, after(5, 1));
     assert_eq!(done.unwrap().block(), &chain[5]);
@@ -398,10 +454,7 @@ fn a_skip_without_a_third_of_the_trusted_power_is_not_trusted() {
         .collect();
     let (done, fetched) = run(trusted(chain[1].clone()), 9, &chain, after(9, 1));
     // Blok 2 zapowiada zbiór, którego nagłówek 1 nie zapowiedział: sfałszowana zmiana zbioru.
-    assert!(matches!(
-        done.unwrap_err(),
-        LightError::Invalid { height: 2, .. }
-    ));
+    invalid(done.unwrap_err(), 2, "invalid next validator set");
     assert_eq!(fetched, [9, 5, 3, 2]);
 }
 
@@ -415,24 +468,26 @@ fn forged_blocks_are_refused() {
     let first = trusted(chain[10].clone());
     let feed = |block: LightBlock, now: Time| {
         let height = block.signed_header.header.height.value();
-        let (mut update, _) = Update::new(first.clone(), height, PERIOD).unwrap();
+        let (mut update, _) = Update::new(first.clone(), height, period(), after(10, 1)).unwrap();
         update.feed(block, now)
     };
 
     // Za mało podpisów następnego bloku.
     let short = signed_by(11, &a, &a, &a[..2]);
-    assert!(matches!(
-        feed(short, after(11, 1)),
-        Err(LightError::Invalid { height: 11, .. })
-    ));
+    invalid(
+        feed(short, after(11, 1)).unwrap_err(),
+        11,
+        "insufficient signers overlap: VotingPower(total=150 tallied=100 trust_threshold=2/3)",
+    );
 
     // Zbiór następny podmieniony (H3): nie zgadza się ze skrótem nagłówka.
     let mut swapped = chain[11].clone();
     swapped.next_validators = block(11, &b, &b).validators;
-    assert!(matches!(
-        feed(swapped, after(11, 1)),
-        Err(LightError::Invalid { height: 11, .. })
-    ));
+    invalid(
+        feed(swapped, after(11, 1)).unwrap_err(),
+        11,
+        "invalid next validator set",
+    );
 
     // Adres walidatora nie z jego klucza: odmowa zbioru, zanim weryfikator policzy skróty.
     let mut foreign = chain[11].clone();
@@ -454,25 +509,27 @@ fn forged_blocks_are_refused() {
         tendermint_testgen::LightBlock::new(header.clone(), Commit::new(header, 1)),
         &a,
     );
-    assert!(matches!(
-        feed(other, after(11, 1)),
-        Err(LightError::Invalid { height: 11, .. })
-    ));
+    invalid(
+        feed(other, after(11, 1)).unwrap_err(),
+        11,
+        "chain-id mismatch: got=other expected=aura-light-test",
+    );
 
     // Zegar dzwoniącego spóźniony o 5 s względem walidatorów to zwykła różnica zegarów.
     feed(chain[11].clone(), shifted(11, -5)).unwrap();
 
     // Z przyszłości: czas nagłówka dalej niż dryf przed `now`.
     let early = shifted(12, -DRIFT - 1);
-    assert!(matches!(
-        feed(chain[12].clone(), early),
-        Err(LightError::Invalid { height: 12, .. })
-    ));
+    invalid(
+        feed(chain[12].clone(), early).unwrap_err(),
+        12,
+        "header from the future: header_time=2027-01-15T08:01:00Z now=2027-01-15T08:00:49Z",
+    );
     feed(chain[12].clone(), shifted(12, -DRIFT + 1)).unwrap();
 
     // Zaufany nagłówek wygasł albo zegar cofnął się poniżej niego.
     assert_eq!(
-        feed(chain[11].clone(), after(10, PERIOD.as_secs())),
+        feed(chain[11].clone(), after(10, PERIOD)),
         Err(LightError::Expired { height: 10 })
     );
     let behind = shifted(10, -DRIFT - 1);
@@ -488,7 +545,8 @@ fn the_update_takes_only_the_height_it_asked_for_and_ends_once() {
     let chain: Vec<LightBlock> = (0..=12)
         .map(|height| block(height.max(1), &a, &a))
         .collect();
-    let (mut update, step) = Update::new(trusted(chain[10].clone()), 12, PERIOD).unwrap();
+    let (mut update, step) =
+        Update::new(trusted(chain[10].clone()), 12, period(), after(12, 1)).unwrap();
     assert_eq!(step, Step::Fetch(12));
     assert_eq!(
         update.feed(chain[11].clone(), after(12, 1)),
@@ -503,7 +561,8 @@ fn the_update_takes_only_the_height_it_asked_for_and_ends_once() {
         Err(LightError::Over)
     );
 
-    let (mut update, _) = Update::new(trusted(chain[10].clone()), 12, PERIOD).unwrap();
+    let (mut update, _) =
+        Update::new(trusted(chain[10].clone()), 12, period(), after(12, 1)).unwrap();
     assert!(matches!(
         update.feed(chain[12].clone(), after(12, 1)),
         Ok(Step::Done(_))
@@ -568,13 +627,171 @@ fn a_header_with_other_block_parameters_is_refused() {
         raw.provider,
     );
     assert_eq!(
-        light::enter(&checkpoint(&foreign), foreign.clone(), PERIOD, after(10, 1)),
+        light::enter(
+            &checkpoint(&foreign),
+            foreign.clone(),
+            period(),
+            after(10, 1)
+        ),
         Err(LightError::BlockParameters { height: 10 })
     );
 
-    let (mut update, _) = Update::new(trusted(block(9, &a, &a)), 10, PERIOD).unwrap();
+    let (mut update, _) =
+        Update::new(trusted(block(9, &a, &a)), 10, period(), after(10, 1)).unwrap();
     assert_eq!(
         update.feed(foreign, after(10, 1)),
         Err(LightError::BlockParameters { height: 10 })
     );
+}
+
+#[test]
+fn a_validator_set_without_validators_power_or_with_too_many_is_refused() {
+    let a = validators(&["a1", "a2", "a3"]);
+    let good = block(10, &a, &a);
+    let refused = |block: LightBlock| {
+        let error = light::enter(&checkpoint(&block), block, period(), after(10, 1)).unwrap_err();
+        match error {
+            LightError::Validators { height: 10, reason } => reason,
+            error => panic!("{error}"),
+        }
+    };
+
+    let mut empty = good.clone();
+    empty.validators = Set::without_proposer(vec![]);
+    assert!(refused(empty).contains("0 validators"));
+
+    let first = good.validators.validators()[0].clone();
+    let mut many = good.clone();
+    many.next_validators.validators = vec![first.clone(); MAX_VALIDATORS + 1];
+    assert!(refused(many).contains(&format!("{} validators", MAX_VALIDATORS + 1)));
+    // Dokładnie MAX_VALIDATORS przechodzi limit liczby (i odpada dopiero na powtórzeniu).
+    let mut most = good.clone();
+    most.next_validators.validators = vec![first; MAX_VALIDATORS];
+    assert!(refused(most).contains("twice"));
+
+    let mut powerless = good.clone();
+    powerless.validators.validators[1].power = Power::from(0_u32);
+    assert!(refused(powerless).contains("no power"));
+
+    // Suma mocy ponad limit, także taka, która przepełniłaby u64.
+    for power in [Set::MAX_TOTAL_VOTING_POWER / 2, u64::MAX / 2] {
+        let mut heavy = good.clone();
+        for info in &mut heavy.next_validators.validators {
+            info.power = Power::try_from(power).unwrap();
+        }
+        assert!(refused(heavy).contains("voting power is above"));
+    }
+    // Suma równa limitowi przechodzi limit mocy (i odpada dopiero na skrócie zbioru).
+    let mut full = good;
+    let count = full.next_validators.validators.len() as u64;
+    let share = Set::MAX_TOTAL_VOTING_POWER / count;
+    for (index, info) in full.next_validators.validators.iter_mut().enumerate() {
+        let power = if index == 0 {
+            Set::MAX_TOTAL_VOTING_POWER - (count - 1) * share
+        } else {
+            share
+        };
+        info.power = Power::try_from(power).unwrap();
+    }
+    let error = light::enter(&checkpoint(&full), full, period(), after(10, 1)).unwrap_err();
+    invalid(error, 10, "invalid next validator set");
+}
+
+/// Łańcuch nagłówków podpisany przez CometBFT (wektor Go `testdata/light/headers.json`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CometHeaders {
+    #[allow(dead_code)]
+    description: String,
+    chain_id: String,
+    blocks: Vec<CometBlock>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CometBlock {
+    hash: String,
+    signed_header: SignedHeader,
+    validators: Vec<tendermint::validator::Info>,
+    next_validators: Vec<tendermint::validator::Info>,
+}
+
+/// Bloki wektora CometBFT; indeks = wysokość (blok 0 to kopia bloku 1, nieużywana).
+fn comet_chain() -> (Vec<LightBlock>, Vec<String>, String) {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../testdata/light/headers.json"
+    );
+    let vector: CometHeaders = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut blocks = Vec::new();
+    let mut hashes = Vec::new();
+    for block in vector.blocks {
+        hashes.push(block.hash);
+        blocks.push(LightBlock::new(
+            block.signed_header,
+            Set::without_proposer(block.validators),
+            Set::without_proposer(block.next_validators),
+            tendermint::node::Id::new([0; 20]),
+        ));
+    }
+    blocks.insert(0, blocks[0].clone());
+    hashes.insert(0, hashes[0].clone());
+    (blocks, hashes, vector.chain_id)
+}
+
+/// Chwila po wszystkich blokach wektora CometBFT (blok 8 ma czas 2027-01-01T00:00:40Z).
+fn comet_now() -> Time {
+    "2027-01-01T00:01:00Z".parse().unwrap()
+}
+
+#[test]
+fn headers_signed_by_cometbft_are_trusted_with_its_hashes() {
+    let (chain, hashes, chain_id) = comet_chain();
+    for (height, block) in chain.iter().enumerate().skip(1) {
+        let header = &block.signed_header.header;
+        assert_eq!(header.height.value(), height as u64);
+        // Skrót nagłówka i zbiorów walidatorów liczony tu jest tym, który policzył CometBFT.
+        assert_eq!(header.hash().to_string(), hashes[height]);
+        assert_eq!(block.validators.hash(), header.validators_hash);
+        assert_eq!(block.next_validators.hash(), header.next_validators_hash);
+    }
+
+    let point = checkpoint(&chain[1]);
+    assert_eq!(point.chain_id, chain_id);
+    let first = light::enter(&point, chain[1].clone(), period(), comet_now()).unwrap();
+
+    let (next, fetched) = run(first.clone(), 2, &chain, comet_now());
+    assert_eq!(next.unwrap().block(), &chain[2]);
+    assert_eq!(fetched, [2]);
+
+    let (skip, fetched) = run(first.clone(), 3, &chain, comet_now());
+    assert_eq!(skip.unwrap().block(), &chain[3]);
+    assert_eq!(fetched, [3]);
+
+    // Zbiór B nie ma nic wspólnego z A: do 8 przez nagłówek 4, który zapowiada B.
+    let (done, fetched) = run(first, 8, &chain, comet_now());
+    assert_eq!(done.unwrap().block(), &chain[8]);
+    assert_eq!(fetched, [8, 4]);
+}
+
+#[test]
+fn a_trusted_header_is_the_same_from_any_node_and_with_any_signatures() {
+    let a = validators(&["a1", "a2", "a3", "a4"]);
+    let all = block(10, &a, &a);
+    let first = trusted(all.clone());
+
+    let mut elsewhere = all;
+    elsewhere.provider = tendermint::node::Id::new([7; 20]);
+    assert_eq!(trusted(elsewhere), first);
+    // Ten sam blok podpisany przez trzech z czterech.
+    assert_eq!(trusted(signed_by(10, &a, &a, &a[..3])), first);
+
+    assert_ne!(trusted(block(11, &a, &a)), first);
+    let (chain, _, _) = comet_chain();
+    assert_ne!(trusted_at(&chain[2]), trusted_at(&chain[1]));
+}
+
+/// Wchodzi do zaufania z bloku wektora CometBFT.
+fn trusted_at(block: &LightBlock) -> Trusted {
+    light::enter(&checkpoint(block), block.clone(), period(), comet_now()).unwrap()
 }
