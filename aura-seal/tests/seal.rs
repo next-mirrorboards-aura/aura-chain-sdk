@@ -1,0 +1,239 @@
+//! `aura-seal` jako proces: pakiet na stdout otwiera komórka, sekret nie wycieka do wyjść,
+//! a każdy zły argument albo zła linia stdin kończy się nazwanym błędem bez wartości.
+
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
+
+use aura_chain_sdk::cell::lease::Lease;
+use aura_chain_sdk::cell::quote::DEV_MAGIC;
+use aura_chain_sdk::cell::report_data::{self, Service};
+use aura_chain_sdk::secrets::{self, HpkeSecret, Recipient};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use ed25519_consensus::SigningKey;
+use hpke::rand_core::{CryptoRng, RngCore};
+use mirrorboards_chain_sdk::envelope::Suite;
+
+const LEASE: &str = "akash1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnwduagr/1/1/1/akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f";
+const SECRET: &[u8] = b"the-state-key-of-the-guard-0123456789";
+const SEED: [u8; 32] = [9; 32];
+
+struct TestRng(u8);
+
+impl RngCore for TestRng {
+    fn next_u32(&mut self) -> u32 {
+        self.next_u64() as u32
+    }
+    fn next_u64(&mut self) -> u64 {
+        let mut bytes = [0; 8];
+        self.fill_bytes(&mut bytes);
+        u64::from_le_bytes(bytes)
+    }
+    fn fill_bytes(&mut self, destination: &mut [u8]) {
+        for byte in destination {
+            self.0 = self.0.wrapping_mul(31).wrapping_add(7);
+            *byte = self.0;
+        }
+    }
+}
+
+impl CryptoRng for TestRng {}
+
+struct Fixture {
+    dir: tempfile::TempDir,
+    hpke: HpkeSecret,
+}
+
+fn fixture() -> Fixture {
+    let hpke = HpkeSecret::generate(&mut TestRng(1));
+    let dir = tempfile::tempdir().unwrap();
+    let lease = Lease::parse(LEASE).unwrap();
+    let service = Service::parse("mania/echo").unwrap();
+    let data = report_data::secrets_data(&lease, &service, Suite::One, hpke.public(), &[3; 64]);
+    let offer = serde_json::json!({
+        "report": STANDARD.encode([&DEV_MAGIC[..], &data[..]].concat()),
+        "cert_chain": "",
+        "tee_platform": "dev",
+        "auxblob": "",
+        "tls_bound": false,
+        "hpke_key": STANDARD.encode(hpke.public()),
+    });
+    std::fs::write(dir.path().join("offer.json"), offer.to_string()).unwrap();
+    std::fs::write(
+        dir.path().join("sender.key"),
+        format!("{}\n", hex::encode(SEED)),
+    )
+    .unwrap();
+    Fixture { dir, hpke }
+}
+
+fn seal(fixture: &Fixture, extra: &[(&str, &str)], stdin: &[u8]) -> Output {
+    let mut args = vec![
+        ("--lease", LEASE.to_owned()),
+        ("--service", "mania/echo".to_owned()),
+        ("--isolation", "tee".to_owned()),
+        ("--chain-id", "aura-localnet".to_owned()),
+        ("--nonce", hex::encode([3; 64])),
+        (
+            "--offer",
+            fixture.dir.path().join("offer.json").display().to_string(),
+        ),
+        ("--epoch", "1".to_owned()),
+        ("--issued-at", "1766300000".to_owned()),
+        ("--min-height", "3".to_owned()),
+        ("--config-hash", hex::encode([4; 32])),
+        (
+            "--sender-key",
+            fixture.dir.path().join("sender.key").display().to_string(),
+        ),
+    ];
+    for (name, value) in extra {
+        args.iter_mut().find(|(n, _)| n == name).unwrap().1 = (*value).to_owned();
+    }
+    let mut child = Command::new(env!("CARGO_BIN_EXE_aura-seal"))
+        .args(args.iter().flat_map(|(n, v)| [n.to_string(), v.clone()]))
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(stdin).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+fn line(name: &str, value: &[u8]) -> Vec<u8> {
+    format!("{name}={}\n", STANDARD.encode(value)).into_bytes()
+}
+
+fn leaks(output: &Output) -> bool {
+    let encoded = STANDARD.encode(SECRET);
+    [&output.stdout, &output.stderr].iter().any(|out| {
+        out.windows(SECRET.len()).any(|w| w == SECRET)
+            || out.windows(encoded.len()).any(|w| w == encoded.as_bytes())
+    })
+}
+
+#[test]
+fn the_package_on_stdout_opens_in_the_cell_and_holds_no_secret_in_the_clear() {
+    let fixture = fixture();
+    let output = seal(
+        &fixture,
+        &[],
+        &[line("state-key", SECRET), line("token", b"x")].concat(),
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+    assert!(!leaks(&output));
+
+    let lease = Lease::parse(LEASE).unwrap();
+    let service = Service::parse("mania/echo").unwrap();
+    let delivered = secrets::open_in_cell(
+        &output.stdout,
+        &Recipient {
+            lease: &lease,
+            service: &service,
+            hpke: &fixture.hpke,
+            epoch: 1,
+            config: [4; 32],
+            sender: SigningKey::from(SEED).verification_key(),
+        },
+    )
+    .unwrap();
+    assert_eq!(delivered.secrets.get("state-key"), Some(SECRET));
+    assert_eq!(delivered.secrets.get("token"), Some(&b"x"[..]));
+    assert_eq!(
+        (delivered.issued_at, delivered.min_height),
+        (1_766_300_000, 3)
+    );
+}
+
+/// Przypadek odmowy: zmienione argumenty, stdin i fragment błędu.
+type Refusal<'a> = (Vec<(&'a str, &'a str)>, Vec<u8>, &'a str);
+
+#[test]
+fn every_refusal_is_named_and_never_shows_the_secret() {
+    let fixture = fixture();
+    let good = line("state-key", SECRET);
+    let zeros = "00".repeat(64);
+    let cases: Vec<Refusal> = vec![
+        (
+            vec![("--nonce", zeros.as_str())],
+            good.clone(),
+            "the report is not for what was asked",
+        ),
+        (
+            vec![("--chain-id", "aura-1")],
+            good.clone(),
+            "only on the localnet chain",
+        ),
+        (vec![("--isolation", "plain")], good.clone(), "isolation"),
+        (
+            vec![("--service", "mania/other")],
+            good.clone(),
+            "the report is not for what was asked",
+        ),
+        (vec![("--lease", "x")], good.clone(), "not a lease"),
+        (vec![("--config-hash", "zz")], good.clone(), "--config-hash"),
+        (
+            vec![],
+            [good.clone(), good.clone()].concat(),
+            "line 2: the secret state-key is there already",
+        ),
+        (
+            vec![],
+            format!("state-key {}\n", STANDARD.encode(SECRET)).into_bytes(),
+            "line 1: the name is not a label of FW-101",
+        ),
+        (
+            vec![],
+            format!("State={}\n", STANDARD.encode(SECRET)).into_bytes(),
+            "line 1: ",
+        ),
+        (
+            vec![],
+            [&good[..good.len() - 2], b"!\n"].concat(),
+            "line 1: the value is not base64",
+        ),
+        (
+            vec![],
+            good[..good.len() - 1].to_vec(),
+            "does not end with a new line",
+        ),
+        (vec![], Vec::new(), "does not end with a new line"),
+        (vec![], vec![b'a'; 64 * 1024 + 1], "longer than"),
+    ];
+    for (extra, stdin, want) in cases {
+        let output = seal(&fixture, &extra, &stdin);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{extra:?} passed");
+        assert!(
+            output.stdout.is_empty(),
+            "{extra:?}: a package on a refusal"
+        );
+        assert!(stderr.contains(want), "{extra:?} {want}: {stderr}");
+        assert!(!leaks(&output), "{extra:?}: the secret in the output");
+    }
+
+    std::fs::write(fixture.dir.path().join("sender.key"), "nothex\n").unwrap();
+    let output = seal(&fixture, &[], &good);
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("--sender-key is not 64 hex characters")
+    );
+}
+
+/// Sekret w argumentach nie jest drogą: nie ma takiego argumentu.
+#[test]
+fn there_is_no_argument_for_a_secret() {
+    let help = Command::new(env!("CARGO_BIN_EXE_aura-seal"))
+        .arg("--help")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&help.stdout);
+    assert!(text.contains("--sender-key"));
+    assert!(!text.to_lowercase().contains("--secret"));
+}

@@ -1,0 +1,255 @@
+//! `aura-seal`: nadawca sekretów komórki (FW-304; K17 Z2). Pieczętuje sekrety funkcją
+//! `seal_for_cell` SDK aury, tą samą, której użyje usługa kluczy, i nic poza tym: sieć (żądanie
+//! `/quote` z nonce, dostawa pakietu) robi ten, kto go uruchamia.
+//!
+//! - Argumenty mówią tylko to, co jawne: komórkę (najem, usługa, izolacja z zamówienia, łańcuch),
+//!   nonce żądania `/quote`, plik z odpowiedzią komórki, warunki pakietu i plik klucza nadawcy.
+//! - Sekrety przychodzą wyłącznie na stdin, po jednym w linii `nazwa=wartość w base64`; nigdy
+//!   w argumentach ani w zmiennych środowiska, które widać w `/proc/<pid>/cmdline` i `environ`.
+//! - Klucz nadawcy (ziarno Ed25519, 64 znaki szesnastkowe) przychodzi z pliku.
+//! - Pakiet idzie na stdout; błąd na stderr nazywa przyczynę i nigdy nie powtarza wartości.
+
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use aura_chain_sdk::cell::lease::Lease;
+use aura_chain_sdk::cell::quote::{Isolation, Quote};
+use aura_chain_sdk::cell::report_data::{HPKE_KEY_BYTES, Service};
+use aura_chain_sdk::secrets::{self, Cell, Offer, Secrets, ServiceBinding, Terms};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use clap::{Parser, ValueEnum};
+use ed25519_consensus::SigningKey;
+use hpke::rand_core::{CryptoRng, RngCore};
+use mirrorboards_chain_sdk::names;
+use serde::Deserialize;
+use zeroize::Zeroizing;
+
+/// Najwięcej bajtów stdin: sekrety w base64 z nazwami.
+const MOST_INPUT_BYTES: usize = 64 * 1024;
+
+/// Najwięcej bajtów pliku z odpowiedzią komórki.
+const MOST_OFFER_BYTES: u64 = 64 * 1024;
+
+#[derive(Parser)]
+#[command(
+    about = "Seal the secrets on stdin for a cell whose report it checks; the package goes to stdout."
+)]
+struct Args {
+    /// The lease of the cell: owner/dseq/gseq/oseq/provider.
+    #[arg(long)]
+    lease: String,
+    /// The service of the cell, a name of the Mirrorboards chain.
+    #[arg(long)]
+    service: String,
+    /// The isolation of the lease in its order on the chain.
+    #[arg(long, value_enum)]
+    isolation: IsolationArg,
+    /// The chain id of aura as the sender's node reports it.
+    #[arg(long)]
+    chain_id: String,
+    /// The nonce of the /quote request, 64 bytes in hex.
+    #[arg(long)]
+    nonce: String,
+    /// The answer of the cell to /quote in the secrets domain (JSON).
+    #[arg(long)]
+    offer: PathBuf,
+    /// The key epoch of the package.
+    #[arg(long)]
+    epoch: u64,
+    /// The time of signing in Unix seconds.
+    #[arg(long)]
+    issued_at: u64,
+    /// The least aura height the guard must trust.
+    #[arg(long)]
+    min_height: u64,
+    /// SHA-256 of the public configuration of the guard, 32 bytes in hex.
+    #[arg(long)]
+    config_hash: String,
+    /// The file with the sender's Ed25519 seed, 64 hex characters.
+    #[arg(long)]
+    sender_key: PathBuf,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum IsolationArg {
+    Tee,
+    Plain,
+}
+
+/// Odpowiedź komórki na `/quote` w domenie sekretów.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfferJson {
+    report: String,
+    cert_chain: String,
+    tee_platform: String,
+    auxblob: String,
+    tls_bound: bool,
+    /// Klucz HPKE komórki w base64.
+    hpke_key: String,
+}
+
+/// Źródło losowości systemu dla HPKE.
+struct SystemRandom;
+
+impl RngCore for SystemRandom {
+    fn next_u32(&mut self) -> u32 {
+        let mut bytes = [0; 4];
+        self.fill_bytes(&mut bytes);
+        u32::from_le_bytes(bytes)
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        let mut bytes = [0; 8];
+        self.fill_bytes(&mut bytes);
+        u64::from_le_bytes(bytes)
+    }
+
+    fn fill_bytes(&mut self, destination: &mut [u8]) {
+        getrandom::fill(destination).expect("the randomness of the system");
+    }
+}
+
+impl CryptoRng for SystemRandom {}
+
+fn main() -> ExitCode {
+    let args = Args::parse();
+    match run(&args) {
+        Ok(package) => match std::io::stdout().lock().write_all(&package) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("aura-seal: stdout: {error}");
+                ExitCode::FAILURE
+            }
+        },
+        Err(why) => {
+            eprintln!("aura-seal: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(args: &Args) -> Result<Vec<u8>, String> {
+    let lease = Lease::parse(&args.lease).map_err(|error| error.to_string())?;
+    let service = Service::parse(&args.service).map_err(|error| error.to_string())?;
+    let nonce: [u8; 64] = hex::decode(&args.nonce)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or("--nonce is not 64 bytes in hex")?;
+    let config: [u8; 32] = hex::decode(&args.config_hash)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or("--config-hash is not 32 bytes in hex")?;
+    let offer = offer(&args.offer)?;
+    let sender = sender(&args.sender_key)?;
+    let secrets = secrets_from_stdin()?;
+
+    let cell = Cell {
+        lease: &lease,
+        service: &service,
+        isolation: match args.isolation {
+            IsolationArg::Tee => Isolation::Tee,
+            IsolationArg::Plain => Isolation::Plain,
+        },
+        chain_id: &args.chain_id,
+    };
+    let terms = Terms {
+        epoch: args.epoch,
+        issued_at: args.issued_at,
+        min_height: args.min_height,
+        config,
+    };
+    secrets::seal_for_cell(
+        &cell,
+        &nonce,
+        &offer,
+        ServiceBinding::NotCheckedDevOrNone,
+        &terms,
+        &secrets,
+        &sender,
+        &mut SystemRandom,
+    )
+    .map_err(|error| error.to_string())
+}
+
+fn offer(path: &PathBuf) -> Result<Offer, String> {
+    let file = std::fs::File::open(path).map_err(|error| format!("--offer: {error}"))?;
+    let mut data = Vec::new();
+    file.take(MOST_OFFER_BYTES + 1)
+        .read_to_end(&mut data)
+        .map_err(|error| format!("--offer: {error}"))?;
+    if data.len() as u64 > MOST_OFFER_BYTES {
+        return Err(format!("--offer is longer than {MOST_OFFER_BYTES} bytes"));
+    }
+    let json: OfferJson = serde_json::from_slice(&data)
+        .map_err(|error| format!("--offer is not the answer of a cell: {error}"))?;
+    let hpke_key: [u8; HPKE_KEY_BYTES] = STANDARD
+        .decode(&json.hpke_key)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or("--offer: hpke_key is not 32 bytes in base64")?;
+
+    Ok(Offer {
+        quote: Quote {
+            report: json.report,
+            cert_chain: json.cert_chain,
+            tee_platform: json.tee_platform,
+            auxblob: json.auxblob,
+            tls_bound: json.tls_bound,
+        },
+        hpke_key,
+    })
+}
+
+fn sender(path: &PathBuf) -> Result<SigningKey, String> {
+    let text = Zeroizing::new(
+        std::fs::read_to_string(path).map_err(|error| format!("--sender-key: {error}"))?,
+    );
+    let mut seed = Zeroizing::new([0u8; 32]);
+    hex::decode_to_slice(text.trim_end_matches('\n'), seed.as_mut_slice())
+        .map_err(|_| "--sender-key is not 64 hex characters".to_owned())?;
+    Ok(SigningKey::from(*seed))
+}
+
+/// Sekrety z stdin: linie `nazwa=base64`, każda zakończona `\n`, najwyżej
+/// [`MOST_INPUT_BYTES`] bajtów w sumie. Błąd podaje numer linii, nigdy jej treść.
+fn secrets_from_stdin() -> Result<Secrets, String> {
+    let mut input = Zeroizing::new(Vec::new());
+    std::io::stdin()
+        .lock()
+        .take(MOST_INPUT_BYTES as u64 + 1)
+        .read_to_end(&mut input)
+        .map_err(|error| format!("stdin: {error}"))?;
+    if input.len() > MOST_INPUT_BYTES {
+        return Err(format!("stdin is longer than {MOST_INPUT_BYTES} bytes"));
+    }
+    parse(&input)
+}
+
+fn parse(input: &[u8]) -> Result<Secrets, String> {
+    let Some(body) = input.strip_suffix(b"\n") else {
+        return Err("stdin does not end with a new line".to_owned());
+    };
+    let mut secrets = Secrets::new();
+    for (index, line) in body.split(|byte| *byte == b'\n').enumerate() {
+        let number = index + 1;
+        let Some(at) = line.iter().position(|byte| *byte == b'=') else {
+            return Err(format!("line {number} is not name=base64"));
+        };
+        let name = std::str::from_utf8(&line[..at])
+            .ok()
+            .filter(|name| names::is_label(name))
+            .ok_or_else(|| format!("line {number}: the name is not a label of FW-101"))?;
+        let mut value = Zeroizing::new(vec![0u8; line.len() - at]);
+        let length = STANDARD
+            .decode_slice(&line[at + 1..], value.as_mut_slice())
+            .map_err(|_| format!("line {number}: the value is not base64"))?;
+        value.truncate(length);
+        secrets
+            .insert(name, value)
+            .map_err(|error| format!("line {number}: {error}"))?;
+    }
+    Ok(secrets)
+}

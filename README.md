@@ -16,6 +16,8 @@ z Cosmos SDK typy grantów opłat (`cosmos.feegrant.v1beta1`, z `cosmos.base.v1b
 - `aura-chain-sdk/`: crate Rust z typami proto aura chaina i klientami connectrpc, generowanymi
   z grafu buf (`build.rs`, FW-225), z tymi samymi stałymi i z klientem węzła (`chain`).
 - `aura-policy/`: crate Rust silnika polityki akcji, jedna kratka dla bramy i strażnika (FW-256).
+- `aura-seal/`: binarka nadawcy sekretów komórki (FW-304): pieczętuje sekrety z stdin funkcją
+  `seal_for_cell` i oddaje pakiet na stdout.
 - `aura-policy-cedar-diff/`: testy różnicowe silnika z Cedarem jako wyrocznią (FW-257); poza
   grafem produktu.
 - `testdata/`: wektory, czytane przez testy obu języków.
@@ -358,6 +360,19 @@ z niego pod na węzłach puli klasy (`Class.Pool`). Komórka ma klasę, znacznik
 poda; stan to warunki `Admitted` i `PodReady`, nazwa i adres poda. Typy zależą tylko od
 `k8s.io/api` i `k8s.io/apimachinery`. CRD i rolę z nich generuje operator.
 
+Raport komórki (`report_data`, FW-279, FW-304) ma trzy domeny: `nonce`, `tls` i `secrets`. Liczą je
+Go (`aura/attestation`), Rust (`cell::report_data`) i aura-cell, każde na tych samych wektorach
+`aura/attestation/testdata/report-data.json` z niezależnego generatora
+`testdata/gen/report_data.py`. `cell::quote` w Rust sprawdza raport: `dev` tylko dla najmu z TEE
+na łańcuchu localnetu, `none` tylko dla najmu bez TEE, SNP i TDX odmawia.
+
+Sekrety idą do komórki pakietem z `secrets` (cecha `secrets`): koperta FW-208 z HPKE zestawu 1
+(FW-209) i podpisem nadawcy. `seal_for_cell` pieczętuje dopiero po sprawdzeniu raportu domeny
+`secrets`, `open_in_cell` otwiera w komórce i nazywa każdą odmowę. Cecha jest osobna, bo hpke
+ciągnie `getrandom` 0.2, który nie buduje się do przeglądarki. Nadawcą na localnecie jest
+`aura-seal`: sekrety tylko na stdin (`nazwa=base64` w linii), klucz nadawcy z pliku, nigdy
+w argumentach ani zmiennych środowiska.
+
 ## Generowanie
 
 Kod Go z proto, z korzenia workspace'u:
@@ -389,5 +404,5 @@ Z korzenia workspace'u:
 
 ```
 go test github.com/next-mirrorboards-aura/aura-chain-sdk/...
-cargo test -p aura-chain-sdk -p aura-policy -p aura-policy-cedar-diff
+cargo test -p aura-chain-sdk -p aura-policy -p aura-policy-cedar-diff -p aura-seal
 ```
