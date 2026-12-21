@@ -48,6 +48,7 @@ use std::fmt;
 
 use curve25519_dalek::edwards::CompressedEdwardsY;
 use ed25519_consensus::{Signature, SigningKey, VerificationKey};
+use hmac::{Hmac, Mac as _};
 use hpke::aead::AesGcm256;
 use hpke::kdf::HkdfSha256;
 use hpke::kem::X25519HkdfSha256;
@@ -55,6 +56,7 @@ use hpke::rand_core::{CryptoRng, RngCore};
 use hpke::{Deserializable, Kem as _, OpModeR, OpModeS, Serializable};
 use mirrorboards_chain_sdk::envelope::{self, EnvelopeError, Format, Header, Suite, cbor};
 use mirrorboards_chain_sdk::names;
+use sha2::Sha256;
 use thiserror::Error;
 use zeroize::Zeroizing;
 
@@ -64,6 +66,9 @@ use crate::cell::report_data::{self, HPKE_KEY_BYTES, Service};
 
 /// Znacznik podpisu nadawcy i `info` HPKE pakietu.
 pub const PACKAGE_TAG: &[u8] = b"aura-cell/v1/secrets-package";
+
+/// Znacznik dowodu, że strażnik trzyma klucz stanu ([`held_proof`]).
+pub const HELD_TAG: &[u8] = b"aura-cell/v1/held";
 
 /// Format koperty pakietu: wersja 1, najwyżej 64 KiB.
 pub const FORMAT: Format = Format {
@@ -586,6 +591,36 @@ pub fn open_in_cell(
         Ok(delivered) => Ok(delivered),
         Err(error) => Err(Refused { error, hpke }),
     }
+}
+
+/// Dowód, że komórka trzyma klucz stanu `state_key`, w odpowiedzi na pakiet z kluczem HPKE
+/// `hpke_public`: HMAC-SHA256(klucz stanu, [`HELD_TAG`] ‖ klucz HPKE). Strażnik podaje go przy
+/// przyjęciu i przy „już mam klucz”, a nadawca sprawdza swoim kluczem stanu
+/// ([`verify_held`]): sama odpowiedź „przyjęty” od komórki, którą ktoś karmi własnym kluczem,
+/// niczego nie dowodzi (przegląd planu K17 S4, M5). Klucz HPKE wiąże dowód z tą dostawą.
+pub fn held_proof(state_key: &[u8; 32], hpke_public: &[u8; HPKE_KEY_BYTES]) -> [u8; 32] {
+    held_mac(state_key, hpke_public)
+        .finalize()
+        .into_bytes()
+        .into()
+}
+
+/// Czy `proof` to [`held_proof`] klucza stanu `state_key` dla klucza HPKE `hpke_public`;
+/// porównanie w stałym czasie.
+pub fn verify_held(
+    state_key: &[u8; 32],
+    hpke_public: &[u8; HPKE_KEY_BYTES],
+    proof: &[u8; 32],
+) -> bool {
+    held_mac(state_key, hpke_public).verify_slice(proof).is_ok()
+}
+
+fn held_mac(state_key: &[u8; 32], hpke_public: &[u8; HPKE_KEY_BYTES]) -> Hmac<Sha256> {
+    let mut mac =
+        <Hmac<Sha256>>::new_from_slice(state_key).expect("HMAC takes a key of any length");
+    mac.update(HELD_TAG);
+    mac.update(hpke_public);
+    mac
 }
 
 fn open(

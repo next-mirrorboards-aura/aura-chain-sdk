@@ -376,6 +376,9 @@ Sekrety idą do komórki pakietem z `secrets` (cecha `secrets`): koperta FW-208 
 ciągnie `getrandom` 0.2, który nie buduje się do przeglądarki. Nadawcą na localnecie jest
 `aura-seal`: sekrety tylko na stdin (`nazwa=base64` w linii), klucz nadawcy z pliku, nigdy
 w argumentach ani zmiennych środowiska.
+Komórka, która przyjęła pakiet albo już ma klucz stanu, odpowiada dowodem `held_proof`:
+HMAC-SHA256(klucz stanu, `aura-cell/v1/held` ‖ klucz HPKE tej dostawy). Nadawca sprawdza go
+swoim kluczem stanu (`verify_held`), bo samo „przyjęty” nie mówi, czyj klucz komórka trzyma.
 
 Pakiet wiąże skrót jawnej konfiguracji strażnika komórki (`Terms::config`, FW-306): funkcja
 `cell::guard_config::GuardConfig`, dostępna także bez cechy `secrets` (np. w `x deploy`). Skrót to

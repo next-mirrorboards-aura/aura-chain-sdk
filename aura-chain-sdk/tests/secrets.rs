@@ -10,7 +10,8 @@ use std::cell::RefCell;
 
 use aura_chain_sdk::secrets::{
     self, Cell, Delivered, FORMAT, HpkeSecret, MOST_SECRETS, MOST_VALUE_BYTES, Offer, OpenError,
-    PACKAGE_TAG, Recipient, SealError, Secrets, SenderKey, ServiceBinding, Terms,
+    PACKAGE_TAG, Recipient, SealError, Secrets, SenderKey, ServiceBinding, Terms, held_proof,
+    verify_held,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -525,4 +526,26 @@ fn an_accepted_package_spends_the_key_of_the_cell() {
     let fresh = HpkeSecret::generate(&mut TestRng(7));
     let again = secrets::open_in_cell(&package, &recipient(&world), fresh).unwrap_err();
     assert_eq!(again.error, OpenError::Recipient("key"));
+}
+
+/// Dowód trzymania klucza stanu: HMAC-SHA256 z wektora policzonego osobno (Python `hmac`),
+/// a inny klucz stanu, inny klucz HPKE albo zmieniony bajt nie przechodzą.
+#[test]
+fn the_held_proof_binds_the_state_key_and_the_hpke_key_of_the_delivery() {
+    let state: [u8; 32] = std::array::from_fn(|i| i as u8);
+    let hpke = [0x5e; 32];
+    let proof = held_proof(&state, &hpke);
+    let hex: String = proof.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(
+        hex,
+        "e61870ec1e75bd7b7199582a143b8fac03b9ecba55e509d8d55a161c253e2ca6"
+    );
+    assert!(verify_held(&state, &hpke, &proof));
+    let mut other = state;
+    other[0] ^= 1;
+    assert!(!verify_held(&other, &hpke, &proof));
+    assert!(!verify_held(&state, &[0x5f; 32], &proof));
+    let mut bent = proof;
+    bent[31] ^= 1;
+    assert!(!verify_held(&state, &hpke, &bent));
 }
