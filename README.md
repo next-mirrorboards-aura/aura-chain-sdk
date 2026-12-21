@@ -373,6 +373,11 @@ ciągnie `getrandom` 0.2, który nie buduje się do przeglądarki. Nadawcą na l
 `aura-seal`: sekrety tylko na stdin (`nazwa=base64` w linii), klucz nadawcy z pliku, nigdy
 w argumentach ani zmiennych środowiska.
 
+Format pakietu przypina złoty wektor `testdata/secrets/package.json`: pakiet z ziarnistego
+ChaCha20, sprawdzany bajt w bajt (test `secrets_vector`). Komórka i nadawca chodzą w różnych
+wersjach, więc zmiana formatu to zawsze świadoma zmiana tego pliku
+(`AURA_SECRETS_UPDATE_VECTOR=1 cargo test -p aura-chain-sdk --features secrets --test secrets_vector`).
+
 ## Generowanie
 
 Kod Go z proto, z korzenia workspace'u:
