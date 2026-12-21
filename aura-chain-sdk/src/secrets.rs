@@ -55,7 +55,6 @@ use hpke::rand_core::{CryptoRng, RngCore};
 use hpke::{Deserializable, Kem as _, OpModeR, OpModeS, Serializable};
 use mirrorboards_chain_sdk::envelope::{self, EnvelopeError, Format, Header, Suite, cbor};
 use mirrorboards_chain_sdk::names;
-use sha2::{Digest, Sha256};
 use thiserror::Error;
 use zeroize::Zeroizing;
 
@@ -375,7 +374,8 @@ pub enum ServiceBinding {
 }
 
 /// Warunki pakietu: epoka klucza (FW-208), czas podpisu i najmniejsza wysokość aury (FW-309)
-/// oraz SHA-256 jawnej konfiguracji strażnika, którą nadawca zna (FW-306).
+/// oraz skrót jawnej konfiguracji strażnika, którą nadawca zna (FW-306,
+/// [`crate::cell::guard_config::GuardConfig::hash`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Terms {
     pub epoch: u64,
@@ -519,8 +519,8 @@ impl SenderKey {
     }
 }
 
-/// Komórka, która otwiera: jej najem i usługa, bieżąca epoka, SHA-256 jej jawnej konfiguracji
-/// strażnika i jedyny nadawca, którego przyjmuje (z danych mierzonych; dev i none: z jawnej
+/// Komórka, która otwiera: jej najem i usługa, bieżąca epoka, skrót jej jawnej konfiguracji
+/// strażnika ([`crate::cell::guard_config::GuardConfig::hash`]) i jedyny nadawca, którego przyjmuje (z danych mierzonych; dev i none: z jawnej
 /// konfiguracji).
 #[derive(Debug)]
 pub struct Recipient<'a> {
@@ -567,8 +567,10 @@ pub struct Refused {
 }
 
 /// Pakiet nie niesie nonce raportu: nonce jest nadawcy i komórka go nie zna, a wiąże tylko raport
-/// z kluczem HPKE. Przed powtórką chroni jednorazowy klucz, zużywany tu przy przyjęciu, a przed
-/// starym pakietem świeżość, którą sprawdza strażnik (FW-309).
+/// z kluczem HPKE. Przed powtórką chroni jednorazowy klucz, zużywany tu przy przyjęciu. Przed
+/// starym pakietem chroni termin klucza: komórka (`aura-cell serve`) wymienia klucz po kilku
+/// minutach także bez przyjęcia, więc pakiet przetrzymany dłużej trafia na klucz, którego już nie
+/// ma. Strażnik sprawdza do tego czas podpisu i najmniejszą wysokość aury (FW-309).
 ///
 /// Otwiera pakiet `bytes` dla komórki `recipient` jej kluczem `hpke` w kolejności z opisu
 /// modułu. Przyjęty pakiet zużywa klucz; odmowa go oddaje.
@@ -686,11 +688,6 @@ fn info(lease: &Lease, service: &Service) -> Vec<u8> {
 /// Bajty podpisu nadawcy: [`PACKAGE_TAG`] ‖ kodowanie koperty bez podpisu.
 fn signed(unsigned: &[u8]) -> Vec<u8> {
     [PACKAGE_TAG, unsigned].concat()
-}
-
-/// SHA-256 jawnej konfiguracji strażnika, jak ją wiąże pakiet.
-pub fn config_hash(config: &[u8]) -> [u8; 32] {
-    Sha256::digest(config).into()
 }
 
 #[cfg(test)]

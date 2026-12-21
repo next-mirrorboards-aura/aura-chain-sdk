@@ -262,3 +262,55 @@ fn the_vectors_come_from_the_generator() {
         "aura/attestation/testdata/report-data.json różni się od generatora"
     );
 }
+
+/// Skrót jawnej konfiguracji strażnika: tylko podane zmienne z przedrostkami strażnika, kolejność
+/// podania bez znaczenia, każda zmiana nazwy albo wartości to inny skrót.
+#[test]
+fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
+    use aura_chain_sdk::cell::guard_config::GuardConfig;
+
+    let given = [
+        ("AURA_GUARD_SERVICE", "127.0.0.1:8091"),
+        ("KOREA_SERVER_LISTEN", "0.0.0.0:8791"),
+        ("KOREA_CALLER_GUARD_TOKEN_FILE", "/run/aura-guard/token"),
+        ("AURA_GUARD_SERVICE_TYPE", "xboards.echo.v1.Echo"),
+    ];
+    let config = GuardConfig::from_pairs(given.iter().copied().chain([("PATH", "/bin")]));
+    let names: Vec<_> = config.variables().map(|(name, _)| name).collect();
+    assert_eq!(
+        names,
+        [
+            "AURA_GUARD_SERVICE",
+            "AURA_GUARD_SERVICE_TYPE",
+            "KOREA_CALLER_GUARD_TOKEN_FILE",
+            "KOREA_SERVER_LISTEN"
+        ]
+    );
+    assert_eq!(
+        GuardConfig::from_pairs(given.iter().rev().copied()).hash(),
+        config.hash()
+    );
+
+    // Kanoniczny CBOR: mapa 4 par, klucze rosnąco po bajtach kodowania (krótsze najpierw).
+    let encoded = config.encode();
+    assert_eq!(encoded[0], 0xa4);
+    assert_eq!(&encoded[1..20], b"\x72AURA_GUARD_SERVICE");
+
+    let mut changed = given;
+    changed[0].1 = "127.0.0.1:8092";
+    assert_ne!(GuardConfig::from_pairs(changed).hash(), config.hash());
+    let mut renamed = given;
+    renamed[1].0 = "AURA_GUARD_SERVICE_TYPO";
+    assert_ne!(GuardConfig::from_pairs(renamed).hash(), config.hash());
+    assert_ne!(
+        GuardConfig::from_pairs(given.iter().copied().chain([("AURA_GUARD_EXTRA", "")])).hash(),
+        config.hash()
+    );
+
+    // Złoty skrót, policzony niezależnie (Python: hashlib i ręczny CBOR): zmiana kodowania albo
+    // znacznika musi być świadoma, bo x deploy, nadawca i komórka liczą go w różnych wersjach.
+    assert_eq!(
+        hex::encode(config.hash()),
+        "4717dd4ac0c59199b0fc18d3bb628eb6365015b547894fbf0cc23d0c98ee6418"
+    );
+}

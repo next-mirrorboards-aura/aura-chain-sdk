@@ -65,7 +65,8 @@ struct Args {
     /// The least aura height the guard must trust.
     #[arg(long)]
     min_height: u64,
-    /// SHA-256 of the public configuration of the guard, 32 bytes in hex.
+    /// The hash of the explicit configuration of the guard (`cell::guard_config::GuardConfig`),
+    /// 32 bytes in hex.
     #[arg(long)]
     config_hash: String,
     /// The file with the sender's Ed25519 seed, 64 hex characters.

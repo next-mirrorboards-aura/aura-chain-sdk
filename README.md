@@ -377,6 +377,14 @@ ciągnie `getrandom` 0.2, który nie buduje się do przeglądarki. Nadawcą na l
 `aura-seal`: sekrety tylko na stdin (`nazwa=base64` w linii), klucz nadawcy z pliku, nigdy
 w argumentach ani zmiennych środowiska.
 
+Pakiet wiąże skrót jawnej konfiguracji strażnika komórki (`Terms::config`, FW-306): funkcja
+`cell::guard_config::GuardConfig`, dostępna także bez cechy `secrets` (np. w `x deploy`). Skrót to
+SHA-256(`aura-cell/v1/guard-config` ‖ CBOR mapy nazwa → wartość) nad podanymi zmiennymi
+z przedrostkami `AURA_GUARD_`, `KOREA_SERVER_` i `KOREA_CALLER_`, w kodowaniu deterministycznym
+(RFC 8949, 4.2.1). Wartości domyślnych w nim nie ma: wiąże je pomiar kodu strażnika, a strażnik
+odrzuca każdą nieznaną zmienną z tymi przedrostkami. Każdy, kto zna kopertę z SDL, liczy więc skrót
+bez znajomości pól strażnika. Test `cell` sprawdza go na skrócie policzonym niezależnie.
+
 Format pakietu przypina złoty wektor `testdata/secrets/package.json`: pakiet z ziarnistego
 ChaCha20, sprawdzany bajt w bajt (test `secrets_vector`). Komórka i nadawca chodzą w różnych
 wersjach, więc zmiana formatu to zawsze świadoma zmiana tego pliku
