@@ -6,7 +6,8 @@
 //!   nonce żądania `/quote`, plik z odpowiedzią komórki, warunki pakietu i plik klucza nadawcy.
 //! - Sekrety przychodzą wyłącznie na stdin, po jednym w linii `nazwa=wartość w base64`; nigdy
 //!   w argumentach ani w zmiennych środowiska, które widać w `/proc/<pid>/cmdline` i `environ`.
-//! - Klucz nadawcy (ziarno Ed25519, 64 znaki szesnastkowe) przychodzi z pliku.
+//! - Klucz nadawcy (ziarno Ed25519, 64 znaki szesnastkowe) przychodzi ze zwykłego pliku, którego
+//!   nie czyta nikt poza właścicielem (bez praw grupy i innych).
 //! - Pakiet idzie na stdout; błąd na stderr nazywa przyczynę i nigdy nie powtarza wartości.
 
 use std::io::{Read, Write};
@@ -203,20 +204,29 @@ fn offer(path: &PathBuf) -> Result<Offer, String> {
     })
 }
 
-fn sender(path: &PathBuf) -> Result<SigningKey, String> {
+fn sender(path: &PathBuf) -> Result<Zeroizing<SigningKey>, String> {
+    let metadata = std::fs::metadata(path).map_err(|error| format!("--sender-key: {error}"))?;
+    if !metadata.is_file() {
+        return Err("--sender-key is not a regular file".to_owned());
+    }
+    if std::os::unix::fs::PermissionsExt::mode(&metadata.permissions()) & 0o077 != 0 {
+        return Err("--sender-key can be read by others than its owner".to_owned());
+    }
     let text = Zeroizing::new(
         std::fs::read_to_string(path).map_err(|error| format!("--sender-key: {error}"))?,
     );
     let mut seed = Zeroizing::new([0u8; 32]);
     hex::decode_to_slice(text.trim_end_matches('\n'), seed.as_mut_slice())
         .map_err(|_| "--sender-key is not 64 hex characters".to_owned())?;
-    Ok(SigningKey::from(*seed))
+    Ok(Zeroizing::new(SigningKey::from(*seed)))
 }
 
 /// Sekrety z stdin: linie `nazwa=base64`, każda zakończona `\n`, najwyżej
 /// [`MOST_INPUT_BYTES`] bajtów w sumie. Błąd podaje numer linii, nigdy jej treść.
 fn secrets_from_stdin() -> Result<Secrets, String> {
-    let mut input = Zeroizing::new(Vec::new());
+    // Bufor od razu na cały limit: bez realokacji, które zostawiłyby kopie, i z odczytami większymi
+    // od bufora stdin, więc wartości omijają jego wewnętrzną kopię.
+    let mut input = Zeroizing::new(Vec::with_capacity(MOST_INPUT_BYTES + 1));
     std::io::stdin()
         .lock()
         .take(MOST_INPUT_BYTES as u64 + 1)

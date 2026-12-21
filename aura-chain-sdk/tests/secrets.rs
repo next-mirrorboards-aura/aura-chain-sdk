@@ -6,9 +6,11 @@ use aura_chain_sdk::cell::quote::{
     DEV_MAGIC, Isolation, LOCALNET_CHAIN_ID, NONE_MAGIC, Quote, QuoteError,
 };
 use aura_chain_sdk::cell::report_data::{self, Service};
+use std::cell::RefCell;
+
 use aura_chain_sdk::secrets::{
-    self, Cell, FORMAT, HpkeSecret, Offer, OpenError, PACKAGE_TAG, Recipient, SealError, Secrets,
-    ServiceBinding, Terms,
+    self, Cell, Delivered, FORMAT, HpkeSecret, Offer, OpenError, PACKAGE_TAG, Recipient, SealError,
+    Secrets, SenderKey, ServiceBinding, Terms,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -55,17 +57,36 @@ const TERMS: Terms = Terms {
 struct World {
     lease: Lease,
     service: Service,
-    hpke: HpkeSecret,
+    /// Klucz HPKE komórki: odmowa go oddaje, przyjęty pakiet zużywa.
+    hpke: RefCell<Option<HpkeSecret>>,
+    public: [u8; 32],
     sender: SigningKey,
     rng: TestRng,
 }
 
+impl World {
+    /// Otwiera `bytes` kluczem komórki jak aura-cell: odmowa zostawia klucz, przyjęcie go zużywa.
+    fn open(&self, bytes: &[u8]) -> Result<Delivered, OpenError> {
+        let hpke = self
+            .hpke
+            .borrow_mut()
+            .take()
+            .expect("the key of the cell is spent");
+        secrets::open_in_cell(bytes, &recipient(self), hpke).map_err(|refused| {
+            *self.hpke.borrow_mut() = Some(refused.hpke);
+            refused.error
+        })
+    }
+}
+
 fn world() -> World {
     let mut rng = TestRng(0);
+    let hpke = HpkeSecret::generate(&mut rng);
     World {
         lease: Lease::parse(LEASE).unwrap(),
         service: Service::parse("mania/echo").unwrap(),
-        hpke: HpkeSecret::generate(&mut rng),
+        public: *hpke.public(),
+        hpke: RefCell::new(Some(hpke)),
         sender: SigningKey::from([9; 32]),
         rng,
     }
@@ -85,7 +106,7 @@ fn offer(world: &World, platform: &str, magic: &[u8]) -> Offer {
         &world.lease,
         &world.service,
         Suite::One,
-        world.hpke.public(),
+        &world.public,
         &NONCE,
     );
     Offer {
@@ -96,7 +117,7 @@ fn offer(world: &World, platform: &str, magic: &[u8]) -> Offer {
             auxblob: String::new(),
             tls_bound: false,
         },
-        hpke_key: *world.hpke.public(),
+        hpke_key: world.public,
     }
 }
 
@@ -134,10 +155,9 @@ fn recipient(world: &World) -> Recipient<'_> {
     Recipient {
         lease: &world.lease,
         service: &world.service,
-        hpke: &world.hpke,
         epoch: TERMS.epoch,
         config: CONFIG,
-        sender: world.sender.verification_key(),
+        sender: SenderKey::from_bytes(world.sender.verification_key().to_bytes()).unwrap(),
     }
 }
 
@@ -145,7 +165,7 @@ fn recipient(world: &World) -> Recipient<'_> {
 fn a_cell_opens_the_package_sealed_for_its_report() {
     let mut world = world();
     let package = seal(&mut world);
-    let delivered = secrets::open_in_cell(&package, &recipient(&world)).unwrap();
+    let delivered = world.open(&package).unwrap();
     assert_eq!(delivered.secrets, state_key());
     assert_eq!(delivered.issued_at, TERMS.issued_at);
     assert_eq!(delivered.min_height, TERMS.min_height);
@@ -170,7 +190,7 @@ fn a_plain_lease_takes_a_none_report_and_a_tee_lease_does_not() {
         &mut TestRng(1),
     )
     .unwrap();
-    assert!(secrets::open_in_cell(&package, &recipient(&world)).is_ok());
+    assert!(world.open(&package).is_ok());
 
     let tee = cell(&world, Isolation::Tee);
     assert!(matches!(
@@ -261,12 +281,13 @@ fn a_sender_seals_nothing_for_a_report_it_did_not_ask_for() {
         Err(SealError::Quote(QuoteError::DevOffLocalnet(_)))
     ));
 
-    // SNP i TDX: odmowa, zanim cokolwiek się zaszyfruje (H4).
+    // SNP i TDX: bez sprawdzonego wiązania usługi (AF-Q270) odmowa, zanim ktokolwiek obejrzy
+    // raport, i zanim cokolwiek się zaszyfruje (H4).
     for platform in ["snp", "tdx"] {
         let hardware = offer(&world, platform, b"");
         assert!(matches!(
             try_seal(&hardware, &NONCE, &tee),
-            Err(SealError::Quote(QuoteError::Unsupported(_)))
+            Err(SealError::Binding)
         ));
     }
 
@@ -321,7 +342,7 @@ fn every_refusal_of_the_cell_has_its_name() {
     let mut world = world();
     let package = seal(&mut world);
     let recipient = recipient(&world);
-    let open = |bytes: &[u8]| secrets::open_in_cell(bytes, &recipient);
+    let open = |bytes: &[u8]| world.open(bytes);
 
     // Rozmiar i nagłówek, zanim cokolwiek innego.
     assert_eq!(
@@ -441,16 +462,11 @@ fn every_refusal_of_the_cell_has_its_name() {
         Err(OpenError::Decrypt)
     );
 
-    // Inna komórka z nowym kluczem (restart, klucz zużyty) nie otwiera starego pakietu.
-    let fresh = HpkeSecret::generate(&mut TestRng(99));
-    let restarted = Recipient {
-        hpke: &fresh,
-        ..recipient_of(&world)
-    };
-    assert_eq!(
-        secrets::open_in_cell(&package, &restarted),
-        Err(OpenError::Recipient("key"))
-    );
+    // Komórka z nowym kluczem (restart) nie otwiera starego pakietu.
+    let restarted =
+        secrets::open_in_cell(&package, &recipient, HpkeSecret::generate(&mut TestRng(99)))
+            .unwrap_err();
+    assert_eq!(restarted.error, OpenError::Recipient("key"));
 
     // Nieznane pole i brak pola.
     assert_eq!(
@@ -473,6 +489,18 @@ fn every_refusal_of_the_cell_has_its_name() {
     );
 }
 
-fn recipient_of(world: &World) -> Recipient<'_> {
-    recipient(world)
+/// Przyjęty pakiet zużywa klucz: ten sam pakiet drugi raz trafia już na nowy klucz komórki.
+#[test]
+fn an_accepted_package_spends_the_key_of_the_cell() {
+    let mut world = world();
+    let package = seal(&mut world);
+    assert!(world.open(&package).is_ok());
+    assert!(
+        world.hpke.borrow().is_none(),
+        "the key outlived its package"
+    );
+
+    let fresh = HpkeSecret::generate(&mut TestRng(7));
+    let again = secrets::open_in_cell(&package, &recipient(&world), fresh).unwrap_err();
+    assert_eq!(again.error, OpenError::Recipient("key"));
 }

@@ -7,7 +7,7 @@ use std::process::{Command, Output, Stdio};
 use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::cell::quote::DEV_MAGIC;
 use aura_chain_sdk::cell::report_data::{self, Service};
-use aura_chain_sdk::secrets::{self, HpkeSecret, Recipient};
+use aura_chain_sdk::secrets::{self, HpkeSecret, Recipient, SenderKey};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ed25519_consensus::SigningKey;
@@ -39,6 +39,12 @@ impl RngCore for TestRng {
 
 impl CryptoRng for TestRng {}
 
+fn write_key(path: &std::path::Path, text: &str, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
 struct Fixture {
     dir: tempfile::TempDir,
     hpke: HpkeSecret,
@@ -59,11 +65,11 @@ fn fixture() -> Fixture {
         "hpke_key": STANDARD.encode(hpke.public()),
     });
     std::fs::write(dir.path().join("offer.json"), offer.to_string()).unwrap();
-    std::fs::write(
-        dir.path().join("sender.key"),
-        format!("{}\n", hex::encode(SEED)),
-    )
-    .unwrap();
+    write_key(
+        &dir.path().join("sender.key"),
+        &format!("{}\n", hex::encode(SEED)),
+        0o600,
+    );
     Fixture { dir, hpke }
 }
 
@@ -137,11 +143,12 @@ fn the_package_on_stdout_opens_in_the_cell_and_holds_no_secret_in_the_clear() {
         &Recipient {
             lease: &lease,
             service: &service,
-            hpke: &fixture.hpke,
             epoch: 1,
             config: [4; 32],
-            sender: SigningKey::from(SEED).verification_key(),
+            sender: SenderKey::from_bytes(SigningKey::from(SEED).verification_key().to_bytes())
+                .unwrap(),
         },
+        fixture.hpke,
     )
     .unwrap();
     assert_eq!(delivered.secrets.get("state-key"), Some(SECRET));
@@ -219,10 +226,26 @@ fn every_refusal_is_named_and_never_shows_the_secret() {
         assert!(!leaks(&output), "{extra:?}: the secret in the output");
     }
 
-    std::fs::write(fixture.dir.path().join("sender.key"), "nothex\n").unwrap();
-    let output = seal(&fixture, &[], &good);
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("--sender-key is not 64 hex characters")
+    let key = fixture.dir.path().join("sender.key");
+    let dir = fixture.dir.path().display().to_string();
+    let refused = |extra: &[(&str, &str)], want: &str| {
+        let output = seal(&fixture, extra, &good);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && stderr.contains(want),
+            "{want}: {stderr}"
+        );
+        assert!(output.stdout.is_empty());
+    };
+    write_key(&key, &format!("{}\n", hex::encode(SEED)), 0o640);
+    refused(&[], "--sender-key can be read by others than its owner");
+    write_key(&key, &format!("{}\n", hex::encode(SEED)), 0o604);
+    refused(&[], "--sender-key can be read by others than its owner");
+    write_key(&key, "nothex\n", 0o600);
+    refused(&[], "--sender-key is not 64 hex characters");
+    refused(
+        &[("--sender-key", dir.as_str())],
+        "--sender-key is not a regular file",
     );
 }
 
