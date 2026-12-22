@@ -10,7 +10,8 @@ repository root:
 
 The signed bytes are TAG and the CBOR array [chain id, lease, service, route, pod, run, SHA-256 of
 the body, Unix seconds the request expires at]: six text strings, a byte string and an unsigned
-integer, each with the shortest head. The file also lists every tag the key of the sender signs.
+integer, each with the shortest head. The file also has the method and the target of each request,
+every tag the key of the sender signs, and the names and limits both sides of the gateway share.
 """
 
 import hashlib
@@ -64,15 +65,31 @@ CASES = [
     ("a package for one run", request("secrets", "cell-0", RUN, "a package")),
     ("a time beyond 32 bits", request("guard", expires=1 << 32)),
     ("a pod of 253 bytes and a service of 63", request("quote", "p" * 253, RUN, "{}", service="s" * 63)),
-    ("a pod of 300 bytes", request("secrets", "p" * 300, RUN, "x")),
 ]
+
+
+def target(request):
+    path = "/sender/lease/" + request["lease"].rpartition("/")[0] + "/" + request["service"] + "/" + request["route"]
+    return path + (f"?pod={request['pod']}&run={request['run']}" if request["pod"] else "")
 
 
 def vectors():
     return {
         "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) checks them, and Rust (secrets::PACKAGE_TAG) the tags.",
         "tags": TAGS,
-        "cases": [{"name": name, "request": case, "signed": signed(case).hex()} for name, case in CASES],
+        "refusals": ["sender", "expired", "rate"],
+        "ends": {"code": 1000, "reasons": ["renew", "guard_changed"]},
+        "limits": {"ahead_seconds": 60, "skew_seconds": 30, "guard_answer_bytes": 32768, "cells_message_bytes": 4096, "cells_seconds": 300},
+        "cases": [
+            {
+                "name": name,
+                "request": case,
+                "method": "POST" if case["pod"] else "GET",
+                "target": target(case),
+                "signed": signed(case).hex(),
+            }
+            for name, case in CASES
+        ],
     }
 
 

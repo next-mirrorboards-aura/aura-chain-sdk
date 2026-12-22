@@ -3,16 +3,20 @@ package v1alpha1
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"filippo.io/edwards25519"
 )
 
 type senderVector struct {
@@ -27,6 +31,8 @@ type senderVector struct {
 		Body    string `json:"body"`
 		Expires uint64 `json:"expires"`
 	} `json:"request"`
+	Method string `json:"method"`
+	Target string `json:"target"`
 	Signed string `json:"signed"`
 }
 
@@ -95,6 +101,9 @@ func TestTheSenderSignsTheBytesOfTheVectors(t *testing.T) {
 		if err != nil || !read.Signs(key, request) {
 			t.Errorf("%s: %v, not signed", c.Name, err)
 		}
+		if target, err := request.Target(); err != nil || target != c.Target || request.Route.Method() != c.Method {
+			t.Errorf("%s: %s %s %v, want %s %s", c.Name, request.Route.Method(), target, err, c.Method, c.Target)
+		}
 	}
 }
 
@@ -138,7 +147,7 @@ func TestASignatureOfTheSenderIsForOneRequestOnly(t *testing.T) {
 func TestARequestOfTheSenderExpires(t *testing.T) {
 	signed := time.Unix(1766416000, 0)
 	private, _ := senderPair(t, 1)
-	header, err := SenderRequest{ChainID: "c", Lease: "l", Service: "s", Route: SenderGuard}.Authorize(private, signed)
+	header, err := SenderRequest{ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderGuard}.Authorize(private, signed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,17 +188,22 @@ func TestARequestOfTheSenderHasTheShapeOfItsRoute(t *testing.T) {
 	private, key := senderPair(t, 1)
 	run := strings.Repeat("a", 32)
 	for name, r := range map[string]SenderRequest{
-		"no chain":             {Lease: "l", Service: "s", Route: SenderGuard},
+		"no chain":             {Lease: "o/1/1/1/p", Service: "s", Route: SenderGuard},
 		"no lease":             {ChainID: "c", Service: "s", Route: SenderGuard},
-		"no service":           {ChainID: "c", Lease: "l", Route: SenderGuard},
-		"unknown route":        {ChainID: "c", Lease: "l", Service: "s", Route: "logs"},
-		"an envelope of a pod": {ChainID: "c", Lease: "l", Service: "s", Route: SenderGuard, Pod: "p"},
-		"a stream of a run":    {ChainID: "c", Lease: "l", Service: "s", Route: SenderCells, Run: run},
-		"a stream with a body": {ChainID: "c", Lease: "l", Service: "s", Route: SenderCells, Body: []byte("b")},
-		"a quote of no pod":    {ChainID: "c", Lease: "l", Service: "s", Route: SenderQuote, Run: run, Body: []byte("b")},
-		"a quote of no run":    {ChainID: "c", Lease: "l", Service: "s", Route: SenderQuote, Pod: "p", Run: "r", Body: []byte("b")},
-		"no package":           {ChainID: "c", Lease: "l", Service: "s", Route: SenderSecrets, Pod: "p", Run: run},
-		"a package over 4 KiB": {ChainID: "c", Lease: "l", Service: "s", Route: SenderSecrets, Pod: "p", Run: run, Body: make([]byte, MostPackageBytes+1)},
+		"a lease of four":      {ChainID: "c", Lease: "o/1/1/1", Service: "s", Route: SenderGuard},
+		"a lease with a zero":  {ChainID: "c", Lease: "o/01/1/1/p", Service: "s", Route: SenderGuard},
+		"a service up a path":  {ChainID: "c", Lease: "o/1/1/1/p", Service: "../s", Route: SenderGuard},
+		"a pod up a path":      {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Pod: "../p", Run: run, Body: []byte("b")},
+		"a pod with a line":    {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Pod: "p\n", Run: run, Body: []byte("b")},
+		"no service":           {ChainID: "c", Lease: "o/1/1/1/p", Route: SenderGuard},
+		"unknown route":        {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: "logs"},
+		"an envelope of a pod": {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderGuard, Pod: "p"},
+		"a stream of a run":    {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderCells, Run: run},
+		"a stream with a body": {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderCells, Body: []byte("b")},
+		"a quote of no pod":    {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Run: run, Body: []byte("b")},
+		"a quote of no run":    {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Pod: "p", Run: "r", Body: []byte("b")},
+		"no package":           {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderSecrets, Pod: "p", Run: run},
+		"a package over 4 KiB": {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderSecrets, Pod: "p", Run: run, Body: make([]byte, MostPackageBytes+1)},
 	} {
 		if _, err := r.Authorize(private, time.Unix(1766416000, 0)); !errors.Is(err, ErrSenderRequest) {
 			t.Errorf("%s: %v", name, err)
@@ -199,11 +213,14 @@ func TestARequestOfTheSenderHasTheShapeOfItsRoute(t *testing.T) {
 		if authorization.Signs(key, r) {
 			t.Errorf("%s: the gateway takes it", name)
 		}
+		if target, err := r.Target(); err == nil {
+			t.Errorf("%s: goes to %s", name, target)
+		}
 	}
 }
 
 // Klucz małego rzędu przyjąłby podpis każdego, a zapis z dużymi cyframi to drugi zapis tego samego.
-func TestAKeyOfASenderIsAPointOfTheMainGroupInOneForm(t *testing.T) {
+func TestAKeyOfASenderIsNoPointOfSmallOrderAndHasLowerDigits(t *testing.T) {
 	_, key := senderPair(t, 1)
 	good := hex.EncodeToString(key.key)
 	for name, text := range map[string]string{
@@ -221,8 +238,101 @@ func TestAKeyOfASenderIsAPointOfTheMainGroupInOneForm(t *testing.T) {
 	}
 }
 
-func TestThePathOfARouteOfTheSender(t *testing.T) {
-	if path := SenderPath("akash1owner", 7, 1, 2, "cell", SenderQuote); path != "/sender/lease/akash1owner/7/1/2/cell/quote" {
-		t.Error(path)
+// signature to podpis message skalarem secret, z punktem jednorazowym przesuniętym o extra.
+func signature(t *testing.T, secret *edwards25519.Scalar, extra *edwards25519.Point, message []byte) (out [ed25519.SignatureSize]byte) {
+	t.Helper()
+	once, err := new(edwards25519.Scalar).SetUniformBytes(bytes.Repeat([]byte{7}, 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	point := new(edwards25519.Point).ScalarBaseMult(once)
+	point.Add(point, extra)
+	public := new(edwards25519.Point).ScalarBaseMult(secret).Bytes()
+	hash := sha512.Sum512(slices.Concat(point.Bytes(), public, message))
+	challenge, err := new(edwards25519.Scalar).SetUniformBytes(hash[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(out[:32], point.Bytes())
+	copy(out[32:], new(edwards25519.Scalar).MultiplyAdd(challenge, secret, once).Bytes())
+
+	return out
+}
+
+// Klucz prywatny klucza zastępczego to 1, więc każdy umie nim podpisać. Brama bez koperty i tak odmawia.
+func TestASignatureOfTheStandInKeyOpensNothing(t *testing.T) {
+	one, err := new(edwards25519.Scalar).SetCanonicalBytes(append([]byte{1}, make([]byte, 31)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := SenderRequest{ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderGuard}
+	read := SenderAuthorization{expires: 1, signature: signature(t, one, edwards25519.NewIdentityPoint(), request.signed(1))}
+	if key, err := ParseSenderKey(hex.EncodeToString(standInKey)); err != nil || !read.Signs(key, request) {
+		t.Fatalf("%v, the signature is not of the stand-in key", err)
+	}
+	if read.Signs(SenderKey{}, request) {
+		t.Error("a gateway without a key takes the signature of the stand-in")
+	}
+}
+
+// Podpis sprawdza ZIP-215, jak pakiet w Ruście: punkt jednorazowy z małą podgrupą przechodzi, choć
+// crypto/ed25519 go odrzuca.
+func TestTheSignatureIsCheckedByZIP215(t *testing.T) {
+	secret, err := new(edwards25519.Scalar).SetUniformBytes(bytes.Repeat([]byte{9}, 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	small, err := new(edwards25519.Point).SetBytes(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := SenderRequest{ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderGuard}
+	read := SenderAuthorization{expires: 1, signature: signature(t, secret, small, request.signed(1))}
+	public := new(edwards25519.Point).ScalarBaseMult(secret).Bytes()
+	key, err := ParseSenderKey(hex.EncodeToString(public))
+	if err != nil || !read.Signs(key, request) || ed25519.Verify(public, request.signed(1), read.signature[:]) {
+		t.Errorf("%v: not the rules of ZIP-215", err)
+	}
+}
+
+// Nazwy i granice, które brama i nadawca mają wspólne, są te z pliku.
+func TestTheNamesAndLimitsOfTheGatewayAreThoseOfTheFile(t *testing.T) {
+	data, err := os.ReadFile("../../../testdata/cell/sender-request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Refusals []GatewayRefusal `json:"refusals"`
+		Ends     struct {
+			Code    int      `json:"code"`
+			Reasons []string `json:"reasons"`
+		} `json:"ends"`
+		Limits map[string]int64 `json:"limits"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	limits := map[string]int64{
+		"ahead_seconds": int64(SenderRequestAhead / time.Second), "skew_seconds": int64(SenderClockSkew / time.Second),
+		"guard_answer_bytes": MostGuardAnswerBytes, "cells_message_bytes": MostCellsMessageBytes, "cells_seconds": int64(CellsLongest / time.Second),
+	}
+	if !slices.Equal(file.Refusals, []GatewayRefusal{GatewaySender, GatewayExpired, GatewayRate}) || file.Ends.Code != CellsCloseCode ||
+		!slices.Equal(file.Ends.Reasons, []string{CellsRenew, CellsGuardChanged}) || !maps.Equal(file.Limits, limits) {
+		t.Errorf("%+v", file)
+	}
+	for value, want := range map[string]any{
+		`{"cell":{"service":"s","pod":"p","uid":"u","run":"r","started":true,"ready":false,"guard":"unknown","gone":false}}`: CellsMessage{Cell: &CellEvent{Service: "s", Pod: "p", UID: "u", Run: "r", Started: true, Guard: GuardUnknown}},
+		`{"guard":[{"name":"n","value":"v"}]}`: GuardAnswer{Guard: []GuardVar{{Name: "n", Value: "v"}}},
+	} {
+		if got, err := json.Marshal(want); err != nil || string(got) != value {
+			t.Errorf("%s %v, want %s", got, err, value)
+		}
+	}
+}
+
+func TestAKeyOfAnotherLengthSignsNothing(t *testing.T) {
+	request := SenderRequest{ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderGuard}
+	if _, err := request.Authorize(make([]byte, 32), time.Unix(1766416000, 0)); !errors.Is(err, ErrSenderKey) {
+		t.Error(err)
 	}
 }

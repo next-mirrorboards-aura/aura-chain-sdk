@@ -8,12 +8,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
 	"filippo.io/edwards25519"
 	"github.com/hdevalence/ed25519consensus"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 // Wejście nadawcy sekretów do bramy providera (FW-316). Nadawca, którego klucz stoi
@@ -50,14 +53,29 @@ const (
 type SenderRoute string
 
 const (
-	// SenderGuard: koperta strażnika usługi ([GuardAnswer]). GET.
+	// SenderGuard: koperta strażnika usługi ([GuardAnswer]).
 	SenderGuard SenderRoute = "guard"
-	// SenderCells: strumień stanu podów usługi ([CellsMessage]). GET, WebSocket.
+	// SenderCells: strumień stanu podów usługi ([CellsMessage]) przez WebSocket.
 	SenderCells SenderRoute = "cells"
-	// SenderQuote: raport przebiegu aura-cell w domenie sekretów. POST z celem.
+	// SenderQuote: raport przebiegu aura-cell w domenie sekretów, z celem.
 	SenderQuote SenderRoute = "quote"
-	// SenderSecrets: pakiet dla przebiegu aura-cell. POST z celem.
+	// SenderSecrets: pakiet dla przebiegu aura-cell, z celem.
 	SenderSecrets SenderRoute = "secrets"
+)
+
+// Method to metoda HTTP trasy.
+func (r SenderRoute) Method() string {
+	if r == SenderQuote || r == SenderSecrets {
+		return http.MethodPost
+	}
+
+	return http.MethodGet
+}
+
+// Parametry zapytania z celem tras [SenderQuote] i [SenderSecrets].
+const (
+	SenderPodQuery = "pod"
+	SenderRunQuery = "run"
 )
 
 // Odmowy bramy na trasach nadawcy, obok [GatewayNoCell] i [GatewayCellRestarted]. Każda jest
@@ -79,6 +97,8 @@ const (
 	CellsRenew = "renew"
 	// CellsGuardChanged: koperta strażnika usługi się zmieniła albo komórka zniknęła.
 	CellsGuardChanged = "guard_changed"
+	// CellsCloseCode to kod zamknięcia WebSocket przy obu.
+	CellsCloseCode = 1000
 )
 
 // GuardAnswer to odpowiedź trasy [SenderGuard]: koperta z Cell usługi i nic poza nią.
@@ -106,8 +126,8 @@ var (
 	// ErrSenderKey to klucz, który nie jest 64 małymi cyframi szesnastkowymi punktu krzywej spoza
 	// małej podgrupy.
 	ErrSenderKey = errors.New("not a key of a sender")
-	// ErrSenderRequest to żądanie bez najmu albo usługi, z nieznaną trasą albo z celem, którego
-	// trasa nie bierze.
+	// ErrSenderRequest to żądanie bez łańcucha, z najmem, usługą albo podem, które nimi nie są,
+	// z nieznaną trasą albo z celem, którego trasa nie bierze.
 	ErrSenderRequest = errors.New("not a request of a sender")
 	// ErrSenderHeader to nagłówek, który nie jest `Aura-Sender <base64>` terminu i podpisu.
 	ErrSenderHeader = errors.New("not the authorization of a sender")
@@ -134,16 +154,28 @@ type SenderRequest struct {
 	Body []byte
 }
 
-// SenderPath to ścieżka trasy route dla usługi service najmu. Providera w niej nie ma: jest nim
-// brama, a podpis obejmuje go w najmie.
-func SenderPath(owner string, dseq uint64, gseq, oseq uint32, service string, route SenderRoute) string {
-	return fmt.Sprintf("/sender/lease/%s/%d/%d/%d/%s/%s", url.PathEscape(owner), dseq, gseq, oseq, url.PathEscape(service), route)
+// Target to ścieżka z zapytaniem, pod którą idzie to żądanie, z tych samych pól co podpis:
+// `/sender/lease/{owner}/{dseq}/{gseq}/{oseq}/{service}/{trasa}`, a przy celu `?pod=…&run=…`.
+// Providera w niej nie ma: jest nim brama, a podpis obejmuje go w najmie.
+func (r SenderRequest) Target() (string, error) {
+	if err := r.check(); err != nil {
+		return "", err
+	}
+	target := "/sender/lease/" + r.Lease[:strings.LastIndexByte(r.Lease, '/')] + "/" + r.Service + "/" + string(r.Route)
+	if r.Pod != "" {
+		target += "?" + url.Values{SenderPodQuery: {r.Pod}, SenderRunQuery: {r.Run}}.Encode()
+	}
+
+	return target, nil
 }
+
+// leaseShape to kształt najmu; czy adresy są adresami, sprawdza attestation.ParseLease.
+var leaseShape = regexp.MustCompile(`^[a-z0-9]+/[1-9][0-9]{0,19}/[1-9][0-9]{0,9}/[1-9][0-9]{0,9}/[a-z0-9]+$`)
 
 // check mówi, czy żądanie ma kształt, który nadawca podpisuje, a brama przyjmuje.
 func (r SenderRequest) check() error {
-	if r.ChainID == "" || r.Lease == "" || r.Service == "" {
-		return fmt.Errorf("%w: no chain, lease or service", ErrSenderRequest)
+	if r.ChainID == "" || !leaseShape.MatchString(r.Lease) || len(validation.IsDNS1123Label(r.Service)) != 0 {
+		return fmt.Errorf("%w: no chain, or not a lease or a service", ErrSenderRequest)
 	}
 
 	switch r.Route {
@@ -152,7 +184,7 @@ func (r SenderRequest) check() error {
 			return fmt.Errorf("%w: %s takes no pod, run or body", ErrSenderRequest, r.Route)
 		}
 	case SenderQuote, SenderSecrets:
-		if r.Pod == "" || !IsRun(r.Run) || len(r.Body) == 0 || len(r.Body) > MostPackageBytes {
+		if len(validation.IsDNS1123Subdomain(r.Pod)) != 0 || !IsRun(r.Run) || len(r.Body) == 0 || len(r.Body) > MostPackageBytes {
 			return fmt.Errorf("%w: %s takes a pod, a run and a body up to %d bytes", ErrSenderRequest, r.Route, MostPackageBytes)
 		}
 	default:
@@ -226,10 +258,23 @@ func ReadSenderAuthorization(header string, now time.Time) (SenderAuthorization,
 	return out, nil
 }
 
-// Signs mówi, czy klucz key podpisał żądanie request z tym terminem.
+// standInKey to klucz, którym [SenderAuthorization.Signs] liczy podpis, gdy klucza nie ma: punkt bazowy
+// krzywej. Każdy zna jego klucz prywatny, więc wynik się nie liczy.
+var standInKey = ed25519.PublicKey(edwards25519.NewGeneratorPoint().Bytes())
+
+// Signs mówi, czy klucz key podpisał żądanie request z tym terminem. Przy zerowym kluczu odmawia
+// w tym samym czasie co przy złym podpisie: brama woła je także bez koperty, żeby nie zdradzić, czy
+// usługa ma strażnika.
 func (a SenderAuthorization) Signs(key SenderKey, request SenderRequest) bool {
-	return request.check() == nil &&
-		ed25519consensus.Verify(key.key, request.signed(a.expires), a.signature[:])
+	if request.check() != nil {
+		return false
+	}
+	public, held := key.key, key.key != nil
+	if !held {
+		public = standInKey
+	}
+
+	return ed25519consensus.Verify(public, request.signed(a.expires), a.signature[:]) && held
 }
 
 // SenderKey to klucz publiczny nadawcy z koperty strażnika. Zerowa wartość niczego nie przyjmuje.

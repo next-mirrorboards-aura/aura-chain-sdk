@@ -74,8 +74,9 @@ type CellEvent struct {
 	UID string `json:"uid"`
 	// Run to przebieg aura-cell ([RunOf]); pusty, zanim kontener ruszył.
 	Run string `json:"run"`
-	// Started: aura-cell przeszła sondę startu w tym przebiegu, a pod działa (Running), więc brama
-	// może jej dostarczyć pakiet. Pod w Pending ma false, także gdy aura-cell już wstała.
+	// Started: aura-cell przeszła sondę startu w tym przebiegu, a pod działa (Running) i nie jest
+	// usuwany, więc brama może jej dostarczyć pakiet. Pod w Pending ma false, także gdy aura-cell już
+	// wstała.
 	Started bool `json:"started"`
 	// Ready: kontener aura-cell jest gotowy (nie gotowość poda). Niegotowy nie znaczy bez klucza:
 	// to mówi Guard.
