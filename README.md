@@ -439,6 +439,12 @@ samych wektorach `aura/attestation/testdata/report-data.json` z niezależnego ge
 `testdata/gen/report_data.py`. `cell::quote` w Rust sprawdza raport: `dev` tylko dla najmu z TEE
 na łańcuchu localnetu, `none` tylko dla najmu bez TEE, SNP i TDX odmawia.
 
+Host, pod którym wejście providera wystawia usługę najmu, wynika z najmu i nazwy usługi: Go
+(`aura/ingress`) liczy go dla providera, Rust (`cell::ingress`) dla dzwoniącego, który ma najem
+z wiązania. Domenę i port wejścia provider ogłasza w atrybutach `aura-ingress/domain`
+i `aura-ingress/port`, a audytor je poświadcza. Oba języki czytają `testdata/ingress/vectors.json`
+z niezależnego generatora `testdata/gen/ingress.py`.
+
 Sekrety idą do komórki pakietem z `secrets` (cecha `secrets`): koperta FW-208 z HPKE zestawu 1
 (FW-209) i podpisem nadawcy. `seal_for_cell` pieczętuje dopiero po sprawdzeniu raportu domeny
 `secrets`, `open_in_cell` otwiera w komórce i nazywa każdą odmowę. Cecha jest osobna, bo hpke

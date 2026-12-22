@@ -1,0 +1,157 @@
+{
+  "host": "lower(base32hex(SHA-256(\"aura/ingress/host/v1/\" || lease || \"/\" || service))) || \".\" || domain",
+  "hosts": [
+    {
+      "lease": "akash1v3jkvemgd94xkmrddehhqutjwd682anh0puh57mu04l8lqyps2psapmk7q/7/2/3/akash19guh0vtv",
+      "service": "service",
+      "domain": "localhost",
+      "host": "dtbcvh3b0ubccmda3r4q32bbi6vn6epif2qnlueamd9fv1ghh4h0.localhost"
+    },
+    {
+      "lease": "akash1v3jkvemgd94xkmrddehhqutjwd682anh0puh57mu04l8lqyps2psapmk7q/7/2/3/akash19guh0vtv",
+      "service": "service",
+      "domain": "provider.example",
+      "host": "dtbcvh3b0ubccmda3r4q32bbi6vn6epif2qnlueamd9fv1ghh4h0.provider.example"
+    },
+    {
+      "lease": "akash1v3jkvemgd94xkmrddehhqutjwd682anh0puh57mu04l8lqyps2psapmk7q/7/2/3/akash19guh0vtv",
+      "service": "service-2",
+      "domain": "localhost",
+      "host": "7okfb86vrt6fq1fc2t9ftliactbmp7tc5vp4a03chhpj7rqpke2g.localhost"
+    },
+    {
+      "lease": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/18446744073709551615/4294967295/4294967295/akash1qqrsu9guyv4rzwplgex4gkmzd9c8wl593jfe4gdg47mtm3xt6tv7pelw7h7qxzs3rq0jvtf58dpyj5zhtejkcum6sxygl95a5j4m9wwqcl8dth8ratcl3lcxp52pkg3fxqmnu32v2ddxz6r0we7cfzujnxs20t44hnpu45wcmlnwma8mqgy3q9c7y5krxwjpfp84vhtydde8nqy8362eega2kxutl3kd6nd7960s7llq2rqnrgfas53d",
+      "service": "service",
+      "domain": "localhost",
+      "host": "o017i0qbskip8in42qj3l33863q6ftp2ukukuqsesqhqk28tl810.localhost"
+    },
+    {
+      "lease": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/18446744073709551615/4294967295/4294967295/akash1qqrsu9guyv4rzwplgex4gkmzd9c8wl593jfe4gdg47mtm3xt6tv7pelw7h7qxzs3rq0jvtf58dpyj5zhtejkcum6sxygl95a5j4m9wwqcl8dth8ratcl3lcxp52pkg3fxqmnu32v2ddxz6r0we7cfzujnxs20t44hnpu45wcmlnwma8mqgy3q9c7y5krxwjpfp84vhtydde8nqy8362eega2kxutl3kd6nd7960s7llq2rqnrgfas53d",
+      "service": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddd",
+      "host": "kc0vrnjpnnq3kmrln6mbfar4ba5h10ud5l4h1rca8eu992ftin4g.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddd"
+    },
+    {
+      "lease": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/18446744073709551615/4294967295/4294967295/akash1qqrsu9guyv4rzwplgex4gkmzd9c8wl593jfe4gdg47mtm3xt6tv7pelw7h7qxzs3rq0jvtf58dpyj5zhtejkcum6sxygl95a5j4m9wwqcl8dth8ratcl3lcxp52pkg3fxqmnu32v2ddxz6r0we7cfzujnxs20t44hnpu45wcmlnwma8mqgy3q9c7y5krxwjpfp84vhtydde8nqy8362eega2kxutl3kd6nd7960s7llq2rqnrgfas53d",
+      "service": "s",
+      "domain": "a-1.0b.c",
+      "host": "g1nf0r62c8auuptqjscsu7eoupo2kepa1p09btj30vq5pvdrhm80.a-1.0b.c"
+    }
+  ],
+  "refused_domains": [
+    {
+      "name": "an empty domain",
+      "domain": ""
+    },
+    {
+      "name": "a capital letter",
+      "domain": "Provider.example"
+    },
+    {
+      "name": "a trailing dot",
+      "domain": "provider.example."
+    },
+    {
+      "name": "a leading dot",
+      "domain": ".provider.example"
+    },
+    {
+      "name": "an empty label",
+      "domain": "provider..example"
+    },
+    {
+      "name": "a wildcard",
+      "domain": "*.provider.example"
+    },
+    {
+      "name": "a label that starts with a hyphen",
+      "domain": "-provider.example"
+    },
+    {
+      "name": "a label that ends with a hyphen",
+      "domain": "provider-.example"
+    },
+    {
+      "name": "an underscore",
+      "domain": "provider_1.example"
+    },
+    {
+      "name": "a letter outside ASCII",
+      "domain": "próba.example"
+    },
+    {
+      "name": "a port",
+      "domain": "provider.example:80"
+    },
+    {
+      "name": "a path",
+      "domain": "provider.example/x"
+    },
+    {
+      "name": "a space",
+      "domain": "provider.example "
+    },
+    {
+      "name": "a new line",
+      "domain": "provider.example\n"
+    },
+    {
+      "name": "an address of IPv4",
+      "domain": "192.0.2.7"
+    },
+    {
+      "name": "an address of IPv6",
+      "domain": "2001:db8::7"
+    },
+    {
+      "name": "a last label that is a number",
+      "domain": "provider.7"
+    },
+    {
+      "name": "a last label that is a hexadecimal number",
+      "domain": "provider.0x7f"
+    },
+    {
+      "name": "a label of 64 characters",
+      "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+    },
+    {
+      "name": "a domain too long for a host",
+      "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.ddddddddd"
+    }
+  ],
+  "ports": [
+    {
+      "text": "1",
+      "port": 1
+    },
+    {
+      "text": "80",
+      "port": 80
+    },
+    {
+      "text": "8443",
+      "port": 8443
+    },
+    {
+      "text": "65535",
+      "port": 65535
+    }
+  ],
+  "refused_ports": [
+    "",
+    "0",
+    "0443",
+    "+80",
+    "-1",
+    "65536",
+    "18446744073709551617",
+    " 80",
+    "80 ",
+    "80\n",
+    "8_0",
+    "0x50",
+    "٨٠",
+    "http"
+  ]
+}
