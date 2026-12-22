@@ -1,0 +1,84 @@
+{
+  "about": "The hash of the explicit configuration of the guard (FW-306). Written by testdata/gen/guard_config.py; Rust (cell::guard_config::GuardConfig) and Go (v1alpha1.GuardConfigHash) check it.",
+  "cases": [
+    {
+      "name": "nothing",
+      "variables": [],
+      "hash": "8a473938172c3e7495d7c9fc55e9e6f461a2fee85e63c567177e18c01eb0c5e6"
+    },
+    {
+      "name": "one variable",
+      "variables": [
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ]
+      ],
+      "hash": "6136bad6905c3907357395ad0ab08ed8e7a0bc78691ded6c4a7be225583bc74f"
+    },
+    {
+      "name": "variables of every prefix and one that is not the guard's",
+      "variables": [
+        [
+          "KOREA_SERVER_LISTEN",
+          "[::]:791"
+        ],
+        [
+          "AURA_GUARD_SERVICE",
+          "127.0.0.1:8091"
+        ],
+        [
+          "PATH",
+          "/bin"
+        ],
+        [
+          "KOREA_CALLER_GUARD_TOKEN_FILE",
+          "/run/aura-guard/guard/token"
+        ]
+      ],
+      "hash": "c09eaab835fa640c48dba479714d6106397afe36f79ad7cba11cceb2245dcd54"
+    },
+    {
+      "name": "a value of 300 bytes and one beyond ASCII",
+      "variables": [
+        [
+          "AURA_GUARD_INSTALLATION",
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        [
+          "AURA_GUARD_CHAIN_ID",
+          "zażółć"
+        ]
+      ],
+      "hash": "d986380849a2cd92025d4efd1ba173df288369645d23320bf30a102588133be7"
+    },
+    {
+      "name": "a name of 24 bytes sorts after a shorter one by its longer head",
+      "variables": [
+        [
+          "AURA_GUARD_ABCDEFGHIJKLM",
+          "a"
+        ],
+        [
+          "AURA_GUARD_Z",
+          "b"
+        ]
+      ],
+      "hash": "daa1e8b2a3ab712b7aa98716ff44cf5ffde83bfdad5dc34687523a8246a463ed"
+    },
+    {
+      "name": "a name given twice counts with its last value",
+      "variables": [
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "AURA_GUARD_EPOCH",
+          "2"
+        ]
+      ],
+      "hash": "73c6c9a4ed1015c6c034e6f6261fcedbd0c7c05870ea19f5d68cd0ed58417737"
+    }
+  ]
+}

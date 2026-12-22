@@ -444,7 +444,17 @@ Sekrety idą do komórki pakietem z `secrets` (cecha `secrets`): koperta FW-208 
 `secrets`, `open_in_cell` otwiera w komórce i nazywa każdą odmowę. Cecha jest osobna, bo hpke
 ciągnie `getrandom` 0.2, który nie buduje się do przeglądarki. Nadawcą na localnecie jest
 `aura-seal`: sekrety tylko na stdin (`nazwa=base64` w linii), klucz nadawcy z pliku, nigdy
-w argumentach ani zmiennych środowiska.
+w argumentach ani zmiennych środowiska. `aura-seal seal` pieczętuje, `aura-seal held` sprawdza dowód,
+że komórka trzyma klucz stanu (klucz stanu też na stdin); raport, którego nadawca nie przyjmuje,
+i dowód, który się nie zgadza, kończą się kodem 3, każdy inny błąd nadawcy kodem 1.
+
+Skrót jawnej konfiguracji strażnika, który wiąże pakiet, liczą Rust (`cell::guard_config`) i Go
+(`GuardConfigHash`, `ServiceGuard.ConfigHash` z kopertą, punktami łańcuchów, stałymi operatora
+i adresem nasłuchu aura-cell) na wektorach `testdata/cell/guard-config.json` z niezależnego
+generatora `testdata/gen/guard_config.py`. Dostawę klucza stanu przez bramę providera opisuje
+`aura/cell/v1alpha1/delivery.go` (nagłówki, zdarzenie komórki, zamknięty zbiór odmów z rodzajem dla
+nadawcy) i klient bramy (`SecretsQuote`, `DeliverSecrets`, `LeaseCells`); odmowy i największy pakiet
+trzyma też `testdata/cell/delivery.json`, który czyta aura-cell.
 Otwarty pakiet (`Delivered`) niesie sekrety, warunki (`Terms`: epoka i skrót konfiguracji są te
 z odbiorcy, czas i wysokość z pakietu) i odbiorcę (`OpenedFor`: najem, usługa, nadawca), dla
 którego komórka go otworzyła. Strażnik komórki dostaje z pakietu tylko klucz stanu z tymi
