@@ -14,6 +14,13 @@ use mirrorboards_chain_sdk::identity::{STORE_KEY as IDENTITY_STORE_KEY, identity
 use mirrorboards_chain_sdk::proto::mirrorboards::identity::v1::Identity;
 
 use crate::catalog::ServiceProof;
+use crate::market::Offer;
+use crate::proto::akash::deployment::v1beta4::{
+    DeploymentFilters, QueryClient as DeploymentClient, QueryDeploymentsRequest,
+};
+use crate::proto::akash::market::v1beta5::{
+    BidFilters, QueryBidsRequest, QueryClient as MarketClient,
+};
 use crate::proto::aura::catalog::v1::{Pin, QueryClient as CatalogClient, QueryPinRequest};
 use crate::proto::aura::mirrorlink::v1::{
     Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
@@ -43,9 +50,26 @@ pub const CONTENT_MESSAGE_LIMIT: usize = 160 * 1024;
 /// Największa odpowiedź, o którą pyta `x`.
 pub const CATALOG_MESSAGE_LIMIT: usize = 2 * crate::catalog::MAX_DESCRIPTOR_SET_BYTES + 16 * 1024;
 
+/// Najwięcej ofert na jedno zlecenie, o które pyta [`Chain::offers`]. Łańcuch z domyślnym
+/// parametrem `order_max_bids` przyjmuje ich 21.
+pub const MAX_OFFERS: u64 = 100;
+
+/// Najwięcej wdrożeń w odpowiedzi [`Chain::deployments`].
+pub const MAX_DEPLOYMENTS: u64 = 50;
+
+/// Pierwsza strona z najwyżej `limit` wpisami.
+fn first(limit: u64) -> PageRequest {
+    PageRequest {
+        limit,
+        ..Default::default()
+    }
+}
+
 /// Klient węzła aura chaina.
 pub struct Chain<T> {
     catalog: CatalogClient<T>,
+    deployment: DeploymentClient<T>,
+    market: MarketClient<T>,
     mirrorlink: MirrorlinkClient<T>,
     node: Node<T>,
     policy: PolicyClient<T>,
@@ -128,6 +152,8 @@ where
     pub fn new(transport: T, config: ClientConfig) -> Self {
         Self {
             catalog: CatalogClient::new(transport.clone(), config.clone()),
+            deployment: DeploymentClient::new(transport.clone(), config.clone()),
+            market: MarketClient::new(transport.clone(), config.clone()),
             mirrorlink: MirrorlinkClient::new(transport.clone(), config.clone()),
             node: Node::new(transport.clone(), config.clone()),
             policy: PolicyClient::new(transport.clone(), config.clone()),
@@ -282,6 +308,71 @@ where
             .ok_or(ChainError::Unreadable(
                 "a policy head answer without a head",
             ))
+    }
+
+    /// Otwarte oferty na zlecenie wdrożenia `dseq` konta `owner`, najwyżej [`MAX_OFFERS`], bez dowodu:
+    /// węzeł może ofertę ukryć. Oferta na inne zlecenie albo nieczytelna to błąd.
+    pub async fn offers(&self, owner: &str, dseq: u64) -> Result<Vec<Offer>, ChainError> {
+        let request = QueryBidsRequest {
+            filters: BidFilters {
+                owner: owner.to_owned(),
+                dseq,
+                state: "open".to_owned(),
+                ..Default::default()
+            }
+            .into(),
+            pagination: first(MAX_OFFERS).into(),
+            ..Default::default()
+        };
+        self.market
+            .bids(request)
+            .await?
+            .into_owned()
+            .bids
+            .iter()
+            .map(|answer| {
+                answer
+                    .bid
+                    .as_option()
+                    .and_then(|bid| Offer::of(bid, owner, dseq))
+                    .ok_or(ChainError::Unreadable("a bid on another order"))
+            })
+            .collect()
+    }
+
+    /// Numery otwartych wdrożeń konta `owner`, rosnąco, i czy węzeł ma ich więcej niż
+    /// [`MAX_DEPLOYMENTS`]. Bez dowodu: węzeł może wdrożenie ukryć.
+    pub async fn deployments(&self, owner: &str) -> Result<(Vec<u64>, bool), ChainError> {
+        const WRONG: ChainError = ChainError::Unreadable("a deployment of another account");
+        let request = QueryDeploymentsRequest {
+            filters: DeploymentFilters {
+                owner: owner.to_owned(),
+                state: "active".to_owned(),
+                ..Default::default()
+            }
+            .into(),
+            pagination: first(MAX_DEPLOYMENTS).into(),
+            ..Default::default()
+        };
+        let response = self.deployment.deployments(request).await?.into_owned();
+        let mut numbers = Vec::with_capacity(response.deployments.len());
+        for answer in &response.deployments {
+            let id = answer
+                .deployment
+                .as_option()
+                .and_then(|one| one.id.as_option());
+            let id = id
+                .filter(|id| id.owner == owner && id.dseq != 0)
+                .ok_or(WRONG)?;
+            numbers.push(id.dseq);
+        }
+        numbers.sort_unstable();
+        numbers.dedup();
+        let more = response
+            .pagination
+            .as_option()
+            .is_some_and(|page| !page.next_key.is_empty());
+        Ok((numbers, more))
     }
 
     /// Liczba wpisów, których adminem jest `admin`, najwyżej `most`: strony `Query/Policies`

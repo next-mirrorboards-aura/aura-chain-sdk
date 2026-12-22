@@ -32,7 +32,7 @@ use crate::proto::akash::escrow::v1::{
 use crate::proto::akash::market::v1::{self as marketv1, LeaseID, lease};
 use crate::proto::akash::provider::v1beta4::Provider;
 use crate::proto::cosmos::authz::v1beta1 as authzv1;
-use crate::proto::cosmos::base::v1beta1::Coin;
+use crate::proto::cosmos::base::v1beta1::{Coin, DecCoin};
 use crate::proto::cosmos::feegrant::v1beta1::{
     self as feegrantv1, AllowedMsgAllowance, PeriodicAllowance,
 };
@@ -98,6 +98,50 @@ pub struct Price {
     pub denom: String,
     /// Kwota razy [`DECIMAL`].
     pub amount: u128,
+}
+
+impl Price {
+    /// Cena z wpisu łańcucha.
+    fn of(price: &DecCoin) -> Result<Self, MarketError> {
+        Ok(Self {
+            denom: denom(&price.denom)?,
+            amount: decimal(&price.amount)?,
+        })
+    }
+}
+
+/// Oferta providera na zlecenie wdrożenia, bez dowodu: tylko provider i cena. Resztę numeru oferty
+/// zna ten, kto zakłada najem, a cenę łańcuch zapisuje w najmie, skąd czyta się ją z dowodem.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offer {
+    /// Konto providera.
+    pub provider: String,
+    /// Cena.
+    pub price: Price,
+}
+
+impl Offer {
+    /// Otwarta oferta `bid` na jedyne zlecenie wdrożenia `dseq` konta `owner`; `None`, gdy to inna.
+    #[cfg(feature = "rpc")]
+    pub(crate) fn of(
+        bid: &crate::proto::akash::market::v1beta5::Bid,
+        owner: &str,
+        dseq: u64,
+    ) -> Option<Self> {
+        use crate::proto::akash::market::v1beta5::bid::State;
+
+        let id = bid.id.as_option()?;
+        let ours =
+            (id.owner.as_str(), id.dseq, id.gseq, id.oseq, id.bseq) == (owner, dseq, 1, 1, 0);
+        if !ours || bid.state.as_known() != Some(State::open) || !account::is_address(&id.provider)
+        {
+            return None;
+        }
+        Some(Self {
+            provider: id.provider.clone(),
+            price: Price::of(bid.price.as_option()?).ok()?,
+        })
+    }
 }
 
 /// Stan najmu przy ostatniej transakcji, która go dotyczyła. Łańcuch rozlicza najem dopiero przy
@@ -399,10 +443,7 @@ pub fn proven_lease(
     let price = stored.price.as_option().ok_or(MarketError::Undecodable)?;
     Ok(Some(Leased {
         state,
-        price: Price {
-            denom: denom(&price.denom)?,
-            amount: decimal(&price.amount)?,
-        },
+        price: Price::of(price)?,
     }))
 }
 
@@ -448,10 +489,7 @@ pub fn proven_escrow(
                     Some(Source::balance) => false,
                     _ => return Err(MarketError::Undecodable),
                 },
-                left: Price {
-                    denom: denom(&left.denom)?,
-                    amount: decimal(&left.amount)?,
-                },
+                left: Price::of(left)?,
             })
         })
         .collect::<Result<_, _>>()?;
