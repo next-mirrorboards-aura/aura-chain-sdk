@@ -63,6 +63,7 @@ fn fixture() -> Fixture {
         "auxblob": "",
         "tls_bound": false,
         "hpke_key": STANDARD.encode(hpke.public()),
+        "expires_in": 300,
     });
     std::fs::write(dir.path().join("offer.json"), offer.to_string()).unwrap();
     write_key(
@@ -97,6 +98,7 @@ fn seal(fixture: &Fixture, extra: &[(&str, &str)], stdin: &[u8]) -> Output {
         args.iter_mut().find(|(n, _)| n == name).unwrap().1 = (*value).to_owned();
     }
     let mut child = Command::new(env!("CARGO_BIN_EXE_aura-seal"))
+        .arg("seal")
         .args(args.iter().flat_map(|(n, v)| [n.to_string(), v.clone()]))
         .env_clear()
         .stdin(Stdio::piped())
@@ -214,10 +216,21 @@ fn every_refusal_is_named_and_never_shows_the_secret() {
         (vec![], Vec::new(), "does not end with a new line"),
         (vec![], vec![b'a'; 64 * 1024 + 1], "longer than"),
     ];
+    // Raport, którego nadawca nie przyjmuje, ma swój kod wyjścia; reszta to błąd nadawcy.
+    let of_the_report = [
+        "the report is not for what was asked",
+        "only on the localnet chain",
+        "isolation",
+    ];
     for (extra, stdin, want) in cases {
         let output = seal(&fixture, &extra, &stdin);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(!output.status.success(), "{extra:?} passed");
+        let code = if of_the_report.contains(&want) { 3 } else { 1 };
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{extra:?} {want}: {stderr}"
+        );
         assert!(
             output.stdout.is_empty(),
             "{extra:?}: a package on a refusal"
@@ -252,11 +265,85 @@ fn every_refusal_is_named_and_never_shows_the_secret() {
 /// Sekret w argumentach nie jest drogą: nie ma takiego argumentu.
 #[test]
 fn there_is_no_argument_for_a_secret() {
-    let help = Command::new(env!("CARGO_BIN_EXE_aura-seal"))
-        .arg("--help")
-        .output()
+    for (command, named) in [("seal", "--sender-key"), ("held", "--proof")] {
+        let help = Command::new(env!("CARGO_BIN_EXE_aura-seal"))
+            .args([command, "--help"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&help.stdout);
+        assert!(text.contains(named), "{command}: {text}");
+        assert!(!text.to_lowercase().contains("--secret"), "{command}");
+        assert!(!text.to_lowercase().contains("--state-key"), "{command}");
+    }
+}
+
+fn held(hpke: &[u8; 32], proof: &[u8], stdin: &[u8]) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_aura-seal"))
+        .args([
+            "held",
+            "--hpke-key",
+            &hex::encode(hpke),
+            "--proof",
+            &STANDARD.encode(proof),
+        ])
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
-    let text = String::from_utf8_lossy(&help.stdout);
-    assert!(text.contains("--sender-key"));
-    assert!(!text.to_lowercase().contains("--secret"));
+    child.stdin.take().unwrap().write_all(stdin).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+/// Dowód trzymania klucza przechodzi tylko dla tego klucza stanu i tej oferty; zły dowód ma kod
+/// odmowy, a zły stdin to błąd nadawcy. Klucz stanu nie wychodzi w żadnym wyjściu.
+#[test]
+fn the_proof_holds_only_for_its_state_key_and_offer() {
+    let key = [0x5e; 32];
+    let offer = [0x11; 32];
+    let proof = secrets::held_proof(&key, &offer);
+    let stdin = line("state-key", &key);
+    let quiet = |output: &Output| {
+        let encoded = STANDARD.encode(key);
+        [&output.stdout, &output.stderr]
+            .iter()
+            .all(|out| !out.windows(encoded.len()).any(|w| w == encoded.as_bytes()))
+    };
+
+    let output = held(&offer, &proof, &stdin);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(quiet(&output));
+
+    for (hpke, proof, stdin, code) in [
+        (
+            offer,
+            secrets::held_proof(&[0x5f; 32], &offer).to_vec(),
+            stdin.clone(),
+            3,
+        ),
+        ([0x12; 32], proof.to_vec(), stdin.clone(), 3),
+        (offer, proof.to_vec(), line("state-key", &[0x5e; 31]), 1),
+        (
+            offer,
+            proof.to_vec(),
+            [stdin.clone(), line("token", b"x")].concat(),
+            1,
+        ),
+        (offer, proof[..31].to_vec(), stdin.clone(), 1),
+    ] {
+        let output = held(&hpke, &proof, &stdin);
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stdout.is_empty());
+        assert!(quiet(&output));
+    }
 }

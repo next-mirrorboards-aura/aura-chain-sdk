@@ -9,6 +9,11 @@
 //! - Klucz nadawcy (ziarno Ed25519, 64 znaki szesnastkowe) przychodzi ze zwykłego pliku, którego
 //!   nie czyta nikt poza właścicielem (bez praw grupy i innych).
 //! - Pakiet idzie na stdout; błąd na stderr nazywa przyczynę i nigdy nie powtarza wartości.
+//! - `aura-seal held` sprawdza dowód trzymania klucza z odpowiedzi komórki na pakiet: klucz stanu
+//!   na stdin w tej samej linii co przy pieczęci, klucz HPKE oferty i dowód w argumentach.
+//! - Kod wyjścia: 0 to pakiet albo dowód, który się zgadza; [`REFUSED`] to raport komórki, którego
+//!   nadawca nie przyjmuje, albo dowód, który się nie zgadza (odpowiedź komórki lub providera);
+//!   1 to każdy inny błąd, czyli błąd nadawcy.
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -17,7 +22,10 @@ use std::process::ExitCode;
 use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::cell::quote::{Isolation, Quote};
 use aura_chain_sdk::cell::report_data::{HPKE_KEY_BYTES, Service};
-use aura_chain_sdk::secrets::{self, Cell, Offer, Secrets, ServiceBinding, SystemRandom, Terms};
+use aura_chain_sdk::secrets::{
+    self, Cell, Offer, STATE_KEY_BYTES, STATE_KEY_SECRET, SealError, Secrets, ServiceBinding,
+    SystemRandom, Terms,
+};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use clap::{Parser, ValueEnum};
@@ -32,11 +40,31 @@ const MOST_INPUT_BYTES: usize = 64 * 1024;
 /// Najwięcej bajtów pliku z odpowiedzią komórki.
 const MOST_OFFER_BYTES: u64 = 64 * 1024;
 
+/// Kod wyjścia przy raporcie, którego nadawca nie przyjmuje, i przy dowodzie, który się nie
+/// zgadza.
+const REFUSED: u8 = 3;
+
 #[derive(Parser)]
-#[command(
-    about = "Seal the secrets on stdin for a cell whose report it checks; the package goes to stdout."
-)]
-struct Args {
+#[command(about = "Seal a state key for a cell and check the proof that the cell holds it.")]
+enum Command {
+    /// Seal the secrets on stdin for a cell whose report it checks; the package goes to stdout.
+    Seal(SealArgs),
+    /// Check the proof of the cell that it holds the state key on stdin.
+    Held(HeldArgs),
+}
+
+#[derive(Parser)]
+struct HeldArgs {
+    /// The HPKE key of the offer the package was sealed to, 32 bytes in hex.
+    #[arg(long)]
+    hpke_key: String,
+    /// The proof of the cell, `held` of its answer, 32 bytes in base64.
+    #[arg(long)]
+    proof: String,
+}
+
+#[derive(Parser)]
+struct SealArgs {
     /// The lease of the cell: owner/dseq/gseq/oseq/provider.
     #[arg(long)]
     lease: String,
@@ -91,26 +119,80 @@ struct OfferJson {
     tls_bound: bool,
     /// Klucz HPKE komórki w base64.
     hpke_key: String,
+    /// Sekundy życia klucza HPKE; czas nadawca liczy sam, przed wywołaniem.
+    #[allow(dead_code)]
+    expires_in: u64,
+}
+
+/// Błąd z rodzajem: odmowa (raport, dowód) albo błąd nadawcy.
+enum Failure {
+    Refused(String),
+    Sender(String),
+}
+
+impl From<String> for Failure {
+    fn from(why: String) -> Self {
+        Self::Sender(why)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(why: &str) -> Self {
+        Self::Sender(why.to_owned())
+    }
 }
 
 fn main() -> ExitCode {
-    let args = Args::parse();
-    match run(&args) {
-        Ok(package) => match std::io::stdout().lock().write_all(&package) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("aura-seal: stdout: {error}");
-                ExitCode::FAILURE
-            }
-        },
-        Err(why) => {
+    let done = match Command::parse() {
+        Command::Seal(args) => seal(&args).and_then(|package| {
+            std::io::stdout()
+                .lock()
+                .write_all(&package)
+                .map_err(|error| Failure::Sender(format!("stdout: {error}")))
+        }),
+        Command::Held(args) => held(&args),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure::Refused(why)) => {
+            eprintln!("aura-seal: {why}");
+            ExitCode::from(REFUSED)
+        }
+        Err(Failure::Sender(why)) => {
             eprintln!("aura-seal: {why}");
             ExitCode::FAILURE
         }
     }
 }
 
-fn run(args: &Args) -> Result<Vec<u8>, String> {
+fn held(args: &HeldArgs) -> Result<(), Failure> {
+    let hpke_key: [u8; HPKE_KEY_BYTES] = hex::decode(&args.hpke_key)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or("--hpke-key is not 32 bytes in hex")?;
+    let proof: [u8; 32] = STANDARD
+        .decode(&args.proof)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or("--proof is not 32 bytes in base64")?;
+    let secrets = secrets_from_stdin()?;
+    let key: &[u8; STATE_KEY_BYTES] = secrets
+        .get(STATE_KEY_SECRET)
+        .filter(|_| secrets.len() == 1)
+        .and_then(|key| key.try_into().ok())
+        .ok_or_else(|| {
+            format!("stdin is not exactly the secret {STATE_KEY_SECRET} of {STATE_KEY_BYTES} bytes")
+        })?;
+    if secrets::verify_held(key, &hpke_key, &proof) {
+        Ok(())
+    } else {
+        Err(Failure::Refused(
+            "the proof does not hold for this state key and offer".to_owned(),
+        ))
+    }
+}
+
+fn seal(args: &SealArgs) -> Result<Vec<u8>, Failure> {
     let lease = Lease::parse(&args.lease).map_err(|error| error.to_string())?;
     let service = Service::parse(&args.service).map_err(|error| error.to_string())?;
     let nonce: [u8; 64] = hex::decode(&args.nonce)
@@ -150,7 +232,10 @@ fn run(args: &Args) -> Result<Vec<u8>, String> {
         &sender,
         &mut SystemRandom,
     )
-    .map_err(|error| error.to_string())
+    .map_err(|error| match error {
+        SealError::Quote(_) | SealError::Binding => Failure::Refused(error.to_string()),
+        SealError::Empty | SealError::Hpke(_) => Failure::Sender(error.to_string()),
+    })
 }
 
 fn offer(path: &PathBuf) -> Result<Offer, String> {
