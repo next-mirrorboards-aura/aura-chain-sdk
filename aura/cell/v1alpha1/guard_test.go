@@ -218,11 +218,11 @@ func TestAGuardEnvelopeTakesOnlyItsVariables(t *testing.T) {
 		"dollars":          {with(fullGuard(), "AURA_GUARD_CHAIN_ID", "a$$b"), v1alpha1.ErrGuardValue},
 		"long":             {with(fullGuard(), "AURA_GUARD_CHAIN_ID", strings.Repeat("a", v1alpha1.GuardValueLength+1)), v1alpha1.ErrGuardValue},
 		"upstream by name": {with(fullGuard(), "AURA_GUARD_UPSTREAM", "localhost:8091"), v1alpha1.ErrGuardAddress},
-		"digest short":     {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5e", 31)), v1alpha1.ErrGuardWorkload},
-		"digest long":      {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5e", 32)+"0"), v1alpha1.ErrGuardWorkload},
-		"digest upper":     {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5E", 32)), v1alpha1.ErrGuardWorkload},
-		"digest not hex":   {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5g", 32)), v1alpha1.ErrGuardWorkload},
-		"digest prefixed":  {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", "sha256:"+strings.Repeat("5e", 32)), v1alpha1.ErrGuardWorkload},
+		"digest short":     {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5e", 31)), v1alpha1.ErrGuardForm},
+		"digest long":      {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5e", 32)+"0"), v1alpha1.ErrGuardForm},
+		"digest upper":     {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5E", 32)), v1alpha1.ErrGuardForm},
+		"digest not hex":   {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5g", 32)), v1alpha1.ErrGuardForm},
+		"digest prefixed":  {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", "sha256:"+strings.Repeat("5e", 32)), v1alpha1.ErrGuardForm},
 		"old image name":   {with(fullGuard(), "AURA_GUARD_IMAGE", "localhost:5000/xboards-echo@sha256:"+strings.Repeat("0a", 32)), v1alpha1.ErrGuardName},
 		"old service name": {with(fullGuard(), "AURA_GUARD_SERVICE", "127.0.0.1:8091"), v1alpha1.ErrGuardName},
 		"aura not canonic": {with(fullGuard(), "AURA_GUARD_AURA", "10.0.2.2:09090"), v1alpha1.ErrGuardAddress},
@@ -261,7 +261,7 @@ func TestTheEnvelopeOfATenantHasNoEndpoint(t *testing.T) {
 	tenant := slices.DeleteFunc(fullGuard(), func(variable v1alpha1.GuardVar) bool {
 		return slices.ContainsFunc(v1alpha1.GuardEndpoints, func(endpoint v1alpha1.GuardEndpoint) bool { return endpoint.Name == variable.Name })
 	})
-	if err := v1alpha1.CheckTenantGuard(tenant); err != nil {
+	if err := v1alpha1.CheckTenantGuard(tenant, 8091); err != nil {
 		t.Fatalf("the envelope of a tenant: %v", err)
 	}
 	if err := v1alpha1.CheckGuard(tenant); !errors.Is(err, v1alpha1.ErrGuardMissing) {
@@ -272,14 +272,15 @@ func TestTheEnvelopeOfATenantHasNoEndpoint(t *testing.T) {
 		envelope []v1alpha1.GuardVar
 		want     error
 	}{
-		"an endpoint":         {with(tenant, "AURA_GUARD_AURA", "10.0.2.2:9090"), v1alpha1.ErrGuardEndpoint},
-		"no sender":           {slices.DeleteFunc(slices.Clone(tenant), func(v v1alpha1.GuardVar) bool { return v.Name == "AURA_GUARD_SENDER" }), v1alpha1.ErrGuardMissing},
-		"an empty value":      {with(tenant, "AURA_GUARD_EPOCH", ""), v1alpha1.ErrGuardValue},
-		"a foreign name":      {with(tenant, "AURA_GUARD_OTHER", "1"), v1alpha1.ErrGuardName},
-		"an upstream address": {with(tenant, "AURA_GUARD_UPSTREAM", "127.0.0.01:8091"), v1alpha1.ErrGuardAddress},
-		"a workload by name":  {with(tenant, "AURA_GUARD_WORKLOAD_DIGEST", "echo"), v1alpha1.ErrGuardWorkload},
+		"an endpoint":           {with(tenant, "AURA_GUARD_AURA", "10.0.2.2:9090"), v1alpha1.ErrGuardEndpoint},
+		"no sender":             {slices.DeleteFunc(slices.Clone(tenant), func(v v1alpha1.GuardVar) bool { return v.Name == "AURA_GUARD_SENDER" }), v1alpha1.ErrGuardMissing},
+		"an empty value":        {with(tenant, "AURA_GUARD_EPOCH", ""), v1alpha1.ErrGuardValue},
+		"a foreign name":        {with(tenant, "AURA_GUARD_OTHER", "1"), v1alpha1.ErrGuardName},
+		"an upstream address":   {with(tenant, "AURA_GUARD_UPSTREAM", "127.0.0.01:8091"), v1alpha1.ErrGuardAddress},
+		"a workload by name":    {with(tenant, "AURA_GUARD_WORKLOAD_DIGEST", "echo"), v1alpha1.ErrGuardForm},
+		"another upstream port": {with(tenant, "AURA_GUARD_UPSTREAM", "127.0.0.1:8090"), v1alpha1.ErrGuardUpstream},
 	} {
-		if err := v1alpha1.CheckTenantGuard(c.envelope); !errors.Is(err, c.want) {
+		if err := v1alpha1.CheckTenantGuard(c.envelope, 8091); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
@@ -290,7 +291,7 @@ func TestTheEnvOfAServiceSplitsIntoItsGuardAndItsTenant(t *testing.T) {
 		"KOREA_SERVER_MAX_STREAMS=64",
 		"AURA_GUARD_UPSTREAM=127.0.0.1:8091",
 		"aura_guard_epoch=1",
-		"AURA_GUARD_EPOCH=1=2",
+		"AURA_GUARD_EPOCH=12",
 		"PLAIN",
 		"AURA_GUARD_EPOCH=3",
 		"AURA_GUARDIAN=x",
@@ -304,7 +305,7 @@ func TestTheEnvOfAServiceSplitsIntoItsGuardAndItsTenant(t *testing.T) {
 	}
 
 	want := []v1alpha1.GuardVar{
-		{Name: "AURA_GUARD_EPOCH", Value: "1=2"},
+		{Name: "AURA_GUARD_EPOCH", Value: "12"},
 		{Name: "AURA_GUARD_EPOCH", Value: "3"},
 		{Name: "AURA_GUARD_UPSTREAM", Value: "127.0.0.1:8091"},
 	}
@@ -351,5 +352,70 @@ func TestTheGuardEnvironmentIsTheEnvelopeAndTheConstants(t *testing.T) {
 	if !slices.Equal(envelope, given) || !slices.Equal(envelope[:cap(envelope)][:len(given)], given) ||
 		envelope[:cap(envelope)][len(given)] != (v1alpha1.GuardVar{}) {
 		t.Errorf("the envelope changed: %v", envelope)
+	}
+}
+
+// guardValues to wektory jedynego zapisu wartości koperty (testdata/cell/guard-values.json).
+type guardValues struct {
+	MostCalls               uint64            `json:"most_calls"`
+	DefaultMaxCalls         uint64            `json:"default_max_calls"`
+	DefaultCallsPerIdentity uint64            `json:"default_calls_per_identity"`
+	Envelope                [][2]string       `json:"envelope"`
+	Cases                   []guardValuesCase `json:"cases"`
+}
+
+type guardValuesCase struct {
+	Name    string             `json:"name"`
+	Set     map[string]*string `json:"set"`
+	Refused *string            `json:"refused"`
+}
+
+// The provider and the operator take exactly the envelopes whose values are in their one form,
+// the same Rust takes in x and in the guard.
+func TestTheValuesOfTheEnvelopeHaveOneForm(t *testing.T) {
+	data, err := os.ReadFile("../../../testdata/cell/guard-values.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors guardValues
+	if err := json.Unmarshal(data, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	if vectors.MostCalls != v1alpha1.GuardMostCalls || vectors.DefaultMaxCalls != v1alpha1.GuardDefaultMaxCalls ||
+		vectors.DefaultCallsPerIdentity != v1alpha1.GuardDefaultCallsPerIdentity {
+		t.Errorf("the limits of calls %+v", vectors)
+	}
+	if len(vectors.Cases) < 200 {
+		t.Fatalf("%d cases", len(vectors.Cases))
+	}
+
+	for _, c := range vectors.Cases {
+		var envelope []v1alpha1.GuardVar
+		for _, pair := range vectors.Envelope {
+			if value, set := c.Set[pair[0]]; set {
+				if value != nil {
+					envelope = append(envelope, v1alpha1.GuardVar{Name: pair[0], Value: *value})
+				}
+
+				continue
+			}
+			envelope = append(envelope, v1alpha1.GuardVar{Name: pair[0], Value: pair[1]})
+		}
+		for name, value := range c.Set {
+			if value != nil && !slices.ContainsFunc(vectors.Envelope, func(pair [2]string) bool { return pair[0] == name }) {
+				envelope = append(envelope, v1alpha1.GuardVar{Name: name, Value: *value})
+			}
+		}
+		slices.SortFunc(envelope, func(a, b v1alpha1.GuardVar) int { return strings.Compare(a.Name, b.Name) })
+
+		err := v1alpha1.CheckServiceGuard(envelope, 8091)
+		switch {
+		case c.Refused == nil && err != nil:
+			t.Errorf("%s: refused: %v", c.Name, err)
+		case c.Refused != nil && err == nil:
+			t.Errorf("%s: taken", c.Name)
+		case c.Refused != nil && !strings.Contains(err.Error(), *c.Refused):
+			t.Errorf("%s: refused for another variable: %v", c.Name, err)
+		}
 	}
 }

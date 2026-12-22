@@ -3,9 +3,13 @@ package v1alpha1
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Strażnik komórki (K17, FW-306, FW-307): dziecko aura-cell, które przyjmuje wywołania usługi
@@ -173,15 +177,24 @@ var (
 	ErrGuardAddress = errors.New("not an address IP:port in its canonical form")
 	// ErrGuardEndpoint to punkt łańcucha w env usługi: wpisuje go provider, nie najemca.
 	ErrGuardEndpoint = errors.New("a chain endpoint of the guard is the provider's")
-	// ErrGuardWorkload to skrót programu, który nie jest 32 bajtami małymi literami hex.
-	ErrGuardWorkload = errors.New("not a workload digest of 64 lowercase hex digits")
+	// ErrGuardForm to wartość koperty, która nie ma swojego jedynego zapisu (GuardForm): jedna
+	// wartość ma w kopercie jeden zapis, więc jeden skrót konfiguracji.
+	ErrGuardForm = errors.New("a value of the guard envelope not in its one form")
+	// ErrGuardUpstream to adres programu za strażnikiem inny niż pętla zwrotna poda na porcie,
+	// który wystawia usługa (GuardUpstreamOf).
+	ErrGuardUpstream = errors.New("the guard calls the service at 127.0.0.1 on the port the cell exposes")
+	// ErrGuardCalls to przydział wywołań jednej tożsamości większy niż limit strażnika.
+	ErrGuardCalls = errors.New("AURA_GUARD_CALLS_PER_IDENTITY is greater than AURA_GUARD_MAX_CALLS")
 	// ErrGuardEntry to wpis env usługi z przedrostkiem koperty, ale bez `=`.
 	ErrGuardEntry = errors.New("an entry of the guard envelope without a value")
 )
 
 // CheckGuard sprawdza kopertę strażnika: tylko zmienne z GuardEnvelopeNames, każda raz, wartości
-// niepuste, bez NUL i `$`, nie dłuższe niż GuardValueLength, adresy kanoniczne (GuardAddress),
-// skrót programu z 64 małych cyfr hex i każda zmienna z GuardRequired.
+// niepuste, bez NUL i `$`, nie dłuższe niż GuardValueLength, każda w swoim jedynym zapisie
+// (GuardForm), przydział tożsamości nie większy niż limit strażnika i każda zmienna
+// z GuardRequired. Te same reguły ma `guard_envelope::check_values` SDK Rust, którym `x`
+// sprawdza kopertę przed transakcją, a strażnik przy starcie; oba sprawdzają wektory
+// testdata/cell/guard-values.json.
 func CheckGuard(envelope []GuardVar) error {
 	seen := make(map[string]bool, len(envelope))
 	for _, variable := range envelope {
@@ -203,11 +216,24 @@ func CheckGuard(envelope []GuardVar) error {
 			if _, err := GuardAddress(variable.Value); err != nil {
 				return fmt.Errorf("%s: %w", variable.Name, err)
 			}
+		} else if form := GuardForm(variable.Name); !form.takes(variable.Value) {
+			return fmt.Errorf("%w: %s is %q, not %s", ErrGuardForm, variable.Name, variable.Value, form.what)
+		}
+	}
+
+	calls := func(name string, otherwise uint64) uint64 {
+		for _, variable := range envelope {
+			if variable.Name == name {
+				number, _ := strconv.ParseUint(variable.Value, 10, 64)
+
+				return number
+			}
 		}
 
-		if variable.Name == GuardWorkloadDigest && !isDigest(variable.Value) {
-			return fmt.Errorf("%w: %q", ErrGuardWorkload, variable.Value)
-		}
+		return otherwise
+	}
+	if calls(guardCallsPerIdentity, GuardDefaultCallsPerIdentity) > calls(guardMaxCalls, GuardDefaultMaxCalls) {
+		return ErrGuardCalls
 	}
 
 	for _, name := range GuardRequired {
@@ -219,11 +245,34 @@ func CheckGuard(envelope []GuardVar) error {
 	return nil
 }
 
-// CheckTenantGuard sprawdza kopertę strażnika z SDL najemcy, zanim provider dopisze do niej punkty
-// łańcuchów (GuardEndpoints): te same reguły co CheckGuard, bez żadnego punktu łańcucha
-// (ErrGuardEndpoint) i z każdą inną zmienną z GuardRequired. Tak sprawdza zgodę nadawca, zanim
-// zna atrybuty providera; pełną konfigurację sprawdza potem CheckGuard.
-func CheckTenantGuard(envelope []GuardVar) error {
+// GuardUpstreamOf to adres programu za strażnikiem w komórce usługi, która wystawia port port:
+// pętla zwrotna poda, na której strażnik woła usługę.
+func GuardUpstreamOf(port uint32) string {
+	return netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), uint16(port)).String()
+}
+
+// CheckServiceGuard sprawdza pełną kopertę strażnika usługi, która wystawia port port: CheckGuard
+// i AURA_GUARD_UPSTREAM równe GuardUpstreamOf(port) (ErrGuardUpstream).
+func CheckServiceGuard(envelope []GuardVar, port uint32) error {
+	if err := CheckGuard(envelope); err != nil {
+		return err
+	}
+
+	for _, variable := range envelope {
+		if variable.Name == GuardUpstream && variable.Value != GuardUpstreamOf(port) {
+			return fmt.Errorf("%w: %s, not %s", ErrGuardUpstream, variable.Value, GuardUpstreamOf(port))
+		}
+	}
+
+	return nil
+}
+
+// CheckTenantGuard sprawdza kopertę strażnika z SDL najemcy usługi, która wystawia port port,
+// zanim provider dopisze do niej punkty łańcuchów (GuardEndpoints): te same reguły co
+// CheckServiceGuard, bez żadnego punktu łańcucha (ErrGuardEndpoint) i z każdą inną zmienną
+// z GuardRequired. Tak sprawdza zgodę nadawca, zanim zna atrybuty providera; pełną konfigurację
+// sprawdza potem CheckServiceGuard.
+func CheckTenantGuard(envelope []GuardVar, port uint32) error {
 	complete := slices.Clone(envelope)
 	for _, endpoint := range GuardEndpoints {
 		if slices.ContainsFunc(envelope, func(variable GuardVar) bool { return variable.Name == endpoint.Name }) {
@@ -234,7 +283,7 @@ func CheckTenantGuard(envelope []GuardVar) error {
 		complete = append(complete, GuardVar{Name: endpoint.Name, Value: "127.0.0.1:1"})
 	}
 
-	return CheckGuard(complete)
+	return CheckServiceGuard(complete, port)
 }
 
 // GuardAddress to adres `IP:port` w postaci kanonicznej: tej, którą daje netip i którą strażnik
@@ -291,6 +340,124 @@ func GuardEnvironment(envelope []GuardVar) []GuardVar {
 }
 
 // isDigest mówi, czy value to 32 bajty zapisane 64 małymi cyframi hex.
+// Limity wywołań strażnika: domyślne wartości koperty, gdy zmiennej nie ma, i najwyższy limit
+// wywołań w locie, przy którym okna HTTP/2 wszystkich wywołań mieszczą się w jednym połączeniu
+// z usługą (8191 × 256 KiB ≤ 2³¹ − 1, `service_connection_window` strażnika).
+const (
+	GuardDefaultMaxCalls         uint64 = 128
+	GuardDefaultCallsPerIdentity uint64 = 32
+	GuardMostCalls               uint64 = 8191
+)
+
+// GuardServiceName to usługa samego strażnika (`aura.guard.v1.Guard`): usługa za strażnikiem
+// nie może nią być, bo jej metody strażnik obsługuje sam.
+const GuardServiceName = "aura.guard.v1.Guard"
+
+const (
+	guardMaxCalls         = "AURA_GUARD_MAX_CALLS"
+	guardCallsPerIdentity = "AURA_GUARD_CALLS_PER_IDENTITY"
+)
+
+// Form to jedyny zapis wartości jednej zmiennej koperty: opis dla odmowy i sprawdzenie.
+// +kubebuilder:object:generate=false
+type Form struct {
+	what  string
+	takes func(string) bool
+}
+
+// What to opis zapisu, który podaje odmowa.
+func (f Form) What() string { return f.what }
+
+// GuardForm to jedyny zapis wartości zmiennej koperty name (oprócz adresów, GuardAddress):
+//   - skróty (`CHECKPOINT_HASH`, `SENDER`, `WORKLOAD_DIGEST`): 64 małe cyfry hex;
+//   - liczby: zapis dziesiętny bez znaku i zer wiodących (`0` sam), w zakresie zmiennej;
+//   - czasy (`*_TIMEOUT`, `ROOT_REFRESH`): liczba od 1 bez zer wiodących i jednostka `ms`, `s`
+//     albo `m`, której sekundy mieszczą się w 64 bitach;
+//   - tekst: UTF-8 bez białych znaków Unicode na brzegach; typ usługi inny niż GuardServiceName.
+//
+// Wartość przycięta albo przepisana przez czytającego miałaby drugi zapis i drugi skrót.
+func GuardForm(name string) Form {
+	switch name {
+	case "AURA_GUARD_CHECKPOINT_HASH", "AURA_GUARD_SENDER", GuardWorkloadDigest:
+		return Form{"64 lowercase hex digits", isDigest}
+	case "AURA_GUARD_CATALOG_VERSION":
+		return integer(1, math.MaxUint64)
+	case "AURA_GUARD_EPOCH":
+		return integer(0, math.MaxUint64)
+	case "AURA_GUARD_CHECKPOINT_HEIGHT":
+		return integer(3, math.MaxInt64)
+	case guardMaxCalls:
+		return integer(1, GuardMostCalls)
+	case guardCallsPerIdentity:
+		return integer(1, GuardMostCalls)
+	case "AURA_GUARD_BODY_TIMEOUT", "AURA_GUARD_CHAIN_TIMEOUT", "AURA_GUARD_LIGHT_TIMEOUT",
+		"AURA_GUARD_ROOT_REFRESH", "AURA_GUARD_STREAM_TIMEOUT", "AURA_GUARD_UNARY_TIMEOUT":
+		return Form{"a number from 1 without a leading zero and the unit ms, s or m", isDuration}
+	case "AURA_GUARD_SERVICE_TYPE":
+		return Form{"text without white space at its ends, other than " + GuardServiceName, func(value string) bool {
+			return isText(value) && value != GuardServiceName
+		}}
+	default:
+		return Form{"text without white space at its ends", isText}
+	}
+}
+
+// integer to zapis dziesiętny liczby od least do most.
+func integer(least, most uint64) Form {
+	return Form{fmt.Sprintf("a decimal number from %d to %d without a sign or a leading zero", least, most), func(value string) bool {
+		number, ok := decimal(value)
+
+		return ok && number >= least && number <= most
+	}}
+}
+
+// decimal czyta liczbę w zapisie `0` albo od cyfry 1, bez znaku, mieszczącą się w 64 bitach.
+func decimal(value string) (uint64, bool) {
+	if value == "" || (value[0] == '0' && len(value) > 1) {
+		return 0, false
+	}
+
+	for i := range len(value) {
+		if value[i] < '0' || value[i] > '9' {
+			return 0, false
+		}
+	}
+
+	number, err := strconv.ParseUint(value, 10, 64)
+
+	return number, err == nil
+}
+
+// isDuration mówi, czy value to czas w jedynym zapisie strażnika.
+func isDuration(value string) bool {
+	digits := strings.TrimRightFunc(value, func(r rune) bool { return r < '0' || r > '9' })
+	number, ok := decimal(digits)
+	if !ok || number == 0 {
+		return false
+	}
+
+	switch value[len(digits):] {
+	case "ms", "s":
+		return true
+	case "m":
+		return number <= math.MaxUint64/60
+	default:
+		return false
+	}
+}
+
+// isText mówi, czy value to tekst UTF-8 bez białych znaków Unicode na brzegach.
+func isText(value string) bool {
+	if !utf8.ValidString(value) {
+		return false
+	}
+
+	first, _ := utf8.DecodeRuneInString(value)
+	last, _ := utf8.DecodeLastRuneInString(value)
+
+	return value != "" && !unicode.IsSpace(first) && !unicode.IsSpace(last)
+}
+
 func isDigest(value string) bool {
 	if len(value) != 64 {
 		return false

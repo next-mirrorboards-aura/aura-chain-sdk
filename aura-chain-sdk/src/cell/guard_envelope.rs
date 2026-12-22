@@ -78,16 +78,172 @@ pub const TENANT_REQUIRED: [&str; 11] = [
 /// Najdłuższa wartość zmiennej koperty (`GuardValueLength`).
 pub const MOST_VALUE_BYTES: usize = 512;
 
-/// Zmienne koperty strażnika w `environment` usługi spełniają reguły, którymi provider sprawdza
-/// kopertę najemcy (`CheckTenantGuard`): każda z [`TENANT_REQUIRED`], wartości niepuste i nie
-/// dłuższe niż [`MOST_VALUE_BYTES`], [`UPSTREAM`] w jedynym zapisie `IP:port`, [`WORKLOAD_DIGEST`]
-/// z 64 małych cyfr hex. Usługa bez żadnej zmiennej koperty nie ma strażnika i przechodzi.
-/// Nazwy sprawdza [`is_tenant_name`], a powtórzenia, znaki wartości i `$` manifest.
+/// Najwyższy limit wywołań w locie strażnika (`AURA_GUARD_MAX_CALLS`, `GuardMostCalls`): okna
+/// HTTP/2 wszystkich wywołań mieszczą się w jednym połączeniu z usługą (8191 × 256 KiB ≤ 2³¹ − 1,
+/// `service_connection_window` strażnika).
+pub const MOST_CALLS: u64 = 8191;
+
+/// Limit wywołań strażnika, gdy koperta go nie podaje.
+pub const DEFAULT_MAX_CALLS: u64 = 128;
+
+/// Przydział wywołań jednej tożsamości, gdy koperta go nie podaje.
+pub const DEFAULT_CALLS_PER_IDENTITY: u64 = 32;
+
+/// Usługa samego strażnika: usługa za strażnikiem nie może nią być, bo jej metody strażnik
+/// obsługuje sam.
+pub const GUARD_SERVICE: &str = "aura.guard.v1.Guard";
+
+const MAX_CALLS: &str = "AURA_GUARD_MAX_CALLS";
+const CALLS_PER_IDENTITY: &str = "AURA_GUARD_CALLS_PER_IDENTITY";
+
+/// Wartość koperty strażnika spoza jej jedynego zapisu.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{name} is {value:?}, not {form}")]
+pub struct NotItsForm {
+    /// Zmienna, której wartość nie ma swojego zapisu.
+    pub name: String,
+    /// Wartość, jak przyszła.
+    pub value: String,
+    /// Zapis, który zmienna przyjmuje.
+    pub form: String,
+}
+
+/// Jedyny zapis wartości zmiennej koperty `name` (`GuardForm` w Go): opis i sprawdzenie.
+fn form(name: &str) -> (String, fn(&str) -> bool) {
+    fn integer(least: u64, most: u64) -> String {
+        format!("a decimal number from {least} to {most} without a sign or a leading zero")
+    }
+    match name {
+        "AURA_GUARD_AURA" | "AURA_GUARD_AURA_RPC" | "AURA_GUARD_CHAIN" | UPSTREAM => (
+            "an address IP:port in its canonical form".to_owned(),
+            |value| address(value).is_some(),
+        ),
+        "AURA_GUARD_CHECKPOINT_HASH" | "AURA_GUARD_SENDER" | WORKLOAD_DIGEST => {
+            ("64 lowercase hex digits".to_owned(), is_digest)
+        }
+        CATALOG_VERSION => (integer(1, u64::MAX), |value| {
+            decimal(value).is_some_and(|number| number >= 1)
+        }),
+        "AURA_GUARD_EPOCH" => (integer(0, u64::MAX), |value| decimal(value).is_some()),
+        "AURA_GUARD_CHECKPOINT_HEIGHT" => (integer(3, i64::MAX as u64), |value| {
+            decimal(value).is_some_and(|number| (3..=i64::MAX as u64).contains(&number))
+        }),
+        MAX_CALLS | CALLS_PER_IDENTITY => (integer(1, MOST_CALLS), |value| {
+            decimal(value).is_some_and(|number| (1..=MOST_CALLS).contains(&number))
+        }),
+        "AURA_GUARD_BODY_TIMEOUT"
+        | "AURA_GUARD_CHAIN_TIMEOUT"
+        | "AURA_GUARD_LIGHT_TIMEOUT"
+        | "AURA_GUARD_ROOT_REFRESH"
+        | "AURA_GUARD_STREAM_TIMEOUT"
+        | "AURA_GUARD_UNARY_TIMEOUT" => (
+            "a number from 1 without a leading zero and the unit ms, s or m".to_owned(),
+            is_duration,
+        ),
+        "AURA_GUARD_SERVICE_TYPE" => (
+            format!("text without white space at its ends, other than {GUARD_SERVICE}"),
+            |value| is_text(value) && value != GUARD_SERVICE,
+        ),
+        _ => ("text without white space at its ends".to_owned(), is_text),
+    }
+}
+
+/// Liczba w zapisie `0` albo od cyfry 1, bez znaku, mieszcząca się w 64 bitach.
+fn decimal(value: &str) -> Option<u64> {
+    let canonical = value == "0"
+        || (value.starts_with(|first: char| ('1'..='9').contains(&first))
+            && value.bytes().all(|byte| byte.is_ascii_digit()));
+    canonical.then(|| value.parse().ok()).flatten()
+}
+
+/// Czas w jedynym zapisie strażnika: liczba od 1 bez zera wiodącego i jednostka `ms`, `s` albo
+/// `m`, której sekundy mieszczą się w 64 bitach.
+fn is_duration(value: &str) -> bool {
+    let digits = value.trim_end_matches(|character: char| !character.is_ascii_digit());
+    let Some(number) = decimal(digits).filter(|number| *number > 0) else {
+        return false;
+    };
+    match &value[digits.len()..] {
+        "ms" | "s" => true,
+        "m" => number <= u64::MAX / 60,
+        _ => false,
+    }
+}
+
+/// Tekst bez białych znaków Unicode na brzegach.
+fn is_text(value: &str) -> bool {
+    !value.starts_with(char::is_whitespace) && !value.ends_with(char::is_whitespace)
+}
+
+/// 32 bajty zapisane 64 małymi cyframi hex.
+fn is_digest(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Wartości koperty strażnika `pairs` (nazwa, wartość surowa, bez przycinania) mają swój jedyny
+/// zapis, a przydział wywołań tożsamości nie przekracza limitu strażnika: te same reguły co
+/// `CheckGuard` w Go (provider, operator), wspólne wektory testdata/cell/guard-values.json. Każda
+/// wartość niepusta, nie dłuższa niż [`MOST_VALUE_BYTES`], bez NUL i `$`. Zmiennych spoza
+/// przedrostka [`PREFIX`] nie czyta; nazwy, powtórzenia i komplet sprawdza wołający.
+///
+/// Woła ją `x` przed transakcją (przez [`check_tenant`]) i strażnik przy starcie, zanim odczyta
+/// kopertę: jedna wartość ma jeden zapis, więc jeden skrót konfiguracji.
+///
+/// # Errors
+///
+/// [`NotItsForm`] pierwszej zmiennej, której wartość nie ma swojego zapisu.
+pub fn check_values<'a>(
+    pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Result<(), NotItsForm> {
+    let mut max_calls = DEFAULT_MAX_CALLS;
+    let mut calls_per_identity = DEFAULT_CALLS_PER_IDENTITY;
+    for (name, value) in pairs {
+        if !name.starts_with(PREFIX) {
+            continue;
+        }
+        let (what, takes) = form(name);
+        let fits =
+            !value.is_empty() && value.len() <= MOST_VALUE_BYTES && !value.contains(['\0', '$']);
+        if !fits || !takes(value) {
+            let form = if fits {
+                what
+            } else {
+                format!("a value of 1 to {MOST_VALUE_BYTES} bytes without NUL or $, {what}")
+            };
+            return Err(NotItsForm {
+                name: name.to_owned(),
+                value: value.to_owned(),
+                form,
+            });
+        }
+        match name {
+            MAX_CALLS => max_calls = decimal(value).unwrap_or_default(),
+            CALLS_PER_IDENTITY => calls_per_identity = decimal(value).unwrap_or_default(),
+            _ => {}
+        }
+    }
+    if calls_per_identity > max_calls {
+        return Err(NotItsForm {
+            name: CALLS_PER_IDENTITY.to_owned(),
+            value: calls_per_identity.to_string(),
+            form: format!("at most AURA_GUARD_MAX_CALLS ({max_calls})"),
+        });
+    }
+    Ok(())
+}
+
+/// Koperta strażnika w `environment` usługi, która wystawia port `port`, przejdzie u providera
+/// (`CheckTenantGuard` w Go): wartości w swoim zapisie ([`check_values`]), każda zmienna
+/// z [`TENANT_REQUIRED`] i [`UPSTREAM`] równe `127.0.0.1:port`. Usługa bez żadnej zmiennej koperty
+/// nie ma strażnika i przechodzi. Nazwy sprawdza [`is_tenant_name`], a powtórzenia manifest.
 ///
 /// # Errors
 ///
 /// Nazwa pierwszej zmiennej koperty z wartością, której provider nie przyjmie, albo brakującej.
-pub fn check_tenant(environment: &[(String, String)]) -> Result<(), String> {
+pub fn check_tenant(environment: &[(String, String)], port: u16) -> Result<(), String> {
     let envelope: Vec<_> = environment
         .iter()
         .filter(|(name, _)| name.starts_with(PREFIX))
@@ -95,21 +251,18 @@ pub fn check_tenant(environment: &[(String, String)]) -> Result<(), String> {
     if envelope.is_empty() {
         return Ok(());
     }
-    for (name, value) in &envelope {
-        let fits = !value.is_empty() && value.len() <= MOST_VALUE_BYTES && !value.contains('\0');
-        let form = match name.as_str() {
-            UPSTREAM => address(value).is_some(),
-            WORKLOAD_DIGEST => {
-                value.len() == 64
-                    && value
-                        .bytes()
-                        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-            }
-            _ => true,
-        };
-        if !fits || !form {
-            return Err(name.clone());
-        }
+    check_values(
+        envelope
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str())),
+    )
+    .map_err(|refusal| refusal.name)?;
+    let upstream = format!("127.0.0.1:{port}");
+    if let Some((name, _)) = envelope
+        .iter()
+        .find(|(name, value)| name == UPSTREAM && *value != upstream)
+    {
+        return Err(name.clone());
     }
     match TENANT_REQUIRED
         .iter()
@@ -466,6 +619,96 @@ mod tests {
                 ))
             );
         }
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Values {
+        most_calls: u64,
+        default_max_calls: u64,
+        default_calls_per_identity: u64,
+        envelope: Vec<(String, String)>,
+        cases: Vec<ValuesCase>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct ValuesCase {
+        name: String,
+        set: BTreeMap<String, Option<String>>,
+        refused: Option<String>,
+    }
+
+    /// x and the guard take exactly the envelopes whose values are in their one form, the same
+    /// the provider and the operator take in Go.
+    #[test]
+    fn the_values_of_the_envelope_have_one_form() {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../testdata/cell/guard-values.json"
+        );
+        let vectors: Values =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        assert_eq!(
+            (
+                vectors.most_calls,
+                vectors.default_max_calls,
+                vectors.default_calls_per_identity
+            ),
+            (MOST_CALLS, DEFAULT_MAX_CALLS, DEFAULT_CALLS_PER_IDENTITY)
+        );
+        assert!(vectors.cases.len() >= 200);
+        for case in &vectors.cases {
+            let mut envelope: Vec<(String, String)> = vectors
+                .envelope
+                .iter()
+                .filter(|(name, _)| !case.set.contains_key(name))
+                .cloned()
+                .collect();
+            envelope.extend(
+                case.set
+                    .iter()
+                    .filter_map(|(name, value)| Some((name.clone(), value.clone()?))),
+            );
+            let got = check_values(
+                envelope
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.as_str())),
+            );
+            assert_eq!(
+                got.as_ref().err().map(|refusal| refusal.name.as_str()),
+                case.refused.as_deref(),
+                "{}: {got:?}",
+                case.name
+            );
+        }
+    }
+
+    /// The envelope x writes has every value in its one form, and the service of the guard is the
+    /// one of its proto.
+    #[test]
+    fn the_envelope_of_x_is_in_its_one_form() {
+        let mut envelope = envelope().environment();
+        let addresses = attributes();
+        envelope.extend(
+            ENDPOINTS.map(|(name, attribute)| (name.to_owned(), addresses[attribute].clone())),
+        );
+        envelope.extend(CONSTANTS.map(|(name, value)| (name.to_owned(), value.to_owned())));
+        assert_eq!(
+            check_values(
+                envelope
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.as_str()))
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            GUARD_SERVICE,
+            crate::proto::aura::guard::v1::GUARD_SERVICE_NAME
+        );
+        let refusal = check_values([("AURA_GUARD_MAX_CALLS", "+5")]).unwrap_err();
+        assert_eq!(
+            refusal.to_string(),
+            "AURA_GUARD_MAX_CALLS is \"+5\", not a decimal number from 1 to 8191 without a sign or a leading zero"
+        );
     }
 
     /// The names the guard, the operator and the provider agree on: x writes every one the guard

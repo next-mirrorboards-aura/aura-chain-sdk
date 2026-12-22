@@ -105,9 +105,9 @@ var limits = manifestLimits{
 	RefusedAttributes: []string{"", "a", "9a", "-a", "a b", "a:b", "aż", "a*", "a" + strings.Repeat("b", 127)},
 	Envelopes: []envelopeChange{
 		to("AURA_GUARD_MAX_CALLS", "64"), to("AURA_GUARD_BODY_TIMEOUT", "30s"),
-		to("AURA_GUARD_MAX_CALLS", strings.Repeat("9", 512)), to("AURA_GUARD_UPSTREAM", "[::1]:8080"),
-		to("AURA_GUARD_UPSTREAM", "10.0.2.2:65535"), to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("0f", 32)),
-		to("AURA_GUARD_SERVICE_TYPE", " "),
+		to("AURA_GUARD_CHAIN_ID", strings.Repeat("x", 512)), to("AURA_GUARD_SERVICE_TYPE", "a b"),
+		to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("0f", 32)), to("AURA_GUARD_MAX_CALLS", "8191"),
+		to("AURA_GUARD_EPOCH", "0"),
 	},
 	RefusedEnvelopes: []envelopeChange{
 		{Name: "AURA_GUARD_CATALOG_VERSION"},
@@ -121,7 +121,11 @@ var limits = manifestLimits{
 		{Name: "AURA_GUARD_SERVICE_TYPE"},
 		{Name: "AURA_GUARD_UPSTREAM"},
 		{Name: "AURA_GUARD_WORKLOAD_DIGEST"},
-		to("AURA_GUARD_MAX_CALLS", ""), to("AURA_GUARD_MAX_CALLS", strings.Repeat("9", 513)),
+		to("AURA_GUARD_MAX_CALLS", ""), to("AURA_GUARD_CHAIN_ID", strings.Repeat("x", 513)),
+		to("AURA_GUARD_MAX_CALLS", "abc"), to("AURA_GUARD_MAX_CALLS", "8192"),
+		to("AURA_GUARD_SERVICE_TYPE", " "), to("AURA_GUARD_SERVICE_TYPE", "aura.guard.v1.Guard"),
+		to("AURA_GUARD_UPSTREAM", "[::1]:8091"), to("AURA_GUARD_UPSTREAM", "127.0.0.1:8090"),
+		to("AURA_GUARD_UPSTREAM", "10.0.2.2:8091"),
 		to("AURA_GUARD_CHAIN_ID", ""), to("AURA_GUARD_UPSTREAM", "127.0.0.1:08080"),
 		to("AURA_GUARD_UPSTREAM", "localhost:8080"), to("AURA_GUARD_UPSTREAM", "127.0.0.1"),
 		to("AURA_GUARD_UPSTREAM", "[2001:DB8::1]:9090"), to("AURA_GUARD_UPSTREAM", "127.0.0.1:0"),
@@ -191,10 +195,11 @@ func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
 	for _, variable := range (cell.ServiceGuard{
 		ServiceIdentity: "mania/echo", ServiceType: "xboards.echo.v1.Echo", CatalogVersion: 1, Port: 8091,
 		Installation: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", Epoch: 1,
+		CheckpointHeight: 7,
 	}).Envelope() {
 		envelope = append(envelope, variable.Name+"="+variable.Value)
 	}
-	if _, tenant, err := cell.SplitGuard(envelope); err != nil || cell.CheckTenantGuard(tenant) != nil {
+	if _, tenant, err := cell.SplitGuard(envelope); err != nil || cell.CheckTenantGuard(tenant, 8091) != nil {
 		t.Fatalf("the envelope of a tenant is refused: %v", err)
 	}
 	for _, name := range limits.NotTheTenants {
@@ -206,14 +211,14 @@ func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
 			continue
 		}
 		_, tenant, err := cell.SplitGuard(append(slices.Clone(envelope), name+"=192.0.2.7:9090"))
-		if err == nil && cell.CheckTenantGuard(tenant) == nil {
+		if err == nil && cell.CheckTenantGuard(tenant, 8091) == nil {
 			t.Errorf("the provider takes the variable %s in the envelope of a tenant", name)
 		}
 	}
 	for _, change := range limits.Envelopes {
 		_, tenant, err := cell.SplitGuard(change.of(envelope))
 		if err == nil {
-			err = cell.CheckTenantGuard(tenant)
+			err = cell.CheckTenantGuard(tenant, 8091)
 		}
 		if err != nil {
 			t.Errorf("the provider refuses the envelope with %s: %v", change.Name, err)
@@ -221,7 +226,7 @@ func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
 	}
 	for _, change := range limits.RefusedEnvelopes {
 		_, tenant, err := cell.SplitGuard(change.of(envelope))
-		if err == nil && cell.CheckTenantGuard(tenant) == nil {
+		if err == nil && cell.CheckTenantGuard(tenant, 8091) == nil {
 			t.Errorf("the provider takes the envelope with %s %v", change.Name, change.Value)
 		}
 	}

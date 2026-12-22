@@ -49,24 +49,24 @@
         "value": "30s"
       },
       {
-        "name": "AURA_GUARD_MAX_CALLS",
-        "value": "99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+        "name": "AURA_GUARD_CHAIN_ID",
+        "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
       },
       {
-        "name": "AURA_GUARD_UPSTREAM",
-        "value": "[::1]:8080"
-      },
-      {
-        "name": "AURA_GUARD_UPSTREAM",
-        "value": "10.0.2.2:65535"
+        "name": "AURA_GUARD_SERVICE_TYPE",
+        "value": "a b"
       },
       {
         "name": "AURA_GUARD_WORKLOAD_DIGEST",
         "value": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
       },
       {
-        "name": "AURA_GUARD_SERVICE_TYPE",
-        "value": " "
+        "name": "AURA_GUARD_MAX_CALLS",
+        "value": "8191"
+      },
+      {
+        "name": "AURA_GUARD_EPOCH",
+        "value": "0"
       }
     ],
     "refused_envelopes": [
@@ -119,8 +119,36 @@
         "value": ""
       },
       {
+        "name": "AURA_GUARD_CHAIN_ID",
+        "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      {
         "name": "AURA_GUARD_MAX_CALLS",
-        "value": "999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+        "value": "abc"
+      },
+      {
+        "name": "AURA_GUARD_MAX_CALLS",
+        "value": "8192"
+      },
+      {
+        "name": "AURA_GUARD_SERVICE_TYPE",
+        "value": " "
+      },
+      {
+        "name": "AURA_GUARD_SERVICE_TYPE",
+        "value": "aura.guard.v1.Guard"
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": "[::1]:8091"
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": "127.0.0.1:8090"
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": "10.0.2.2:8091"
       },
       {
         "name": "AURA_GUARD_CHAIN_ID",

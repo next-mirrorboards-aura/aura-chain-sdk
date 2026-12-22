@@ -205,7 +205,7 @@ impl Service<'_> {
             }
         }
 
-        crate::cell::guard_envelope::check_tenant(self.environment)
+        crate::cell::guard_envelope::check_tenant(self.environment, self.port)
             .map_err(ManifestError::Envelope)?;
 
         let json = escaped(&self.document().to_string());

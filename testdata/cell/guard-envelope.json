@@ -1,5 +1,5 @@
 {
-  "description": "The envelope of the guard a tenant puts in the env of a confidential service: guard is what the guard knows of the service and the installation (numbers in decimal, the checkpoint hash and the sender key in lowercase hex), envelope its variables, in ascending order of name. Go (ServiceGuard.Envelope) and Rust (guard_envelope::Envelope), which x uses, both give it.",
+  "description": "The envelope of the guard a tenant puts in the env of a confidential service: guard is what the guard knows of the service and the installation (numbers in decimal, the largest the guard takes, the checkpoint hash and the sender key in lowercase hex), envelope its variables, in ascending order of name. Go (ServiceGuard.Envelope) and Rust (guard_envelope::Envelope), which x uses, both give it.",
   "cases": [
     {
       "name": "echo on a localnet",
@@ -72,7 +72,7 @@
         "port": 65535,
         "installation": "aura-1",
         "mirrorboards_chain_id": "mirrorboards-1",
-        "checkpoint_height": 18446744073709551615,
+        "checkpoint_height": 9223372036854775807,
         "checkpoint_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "sender": "fefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefe",
         "epoch": 18446744073709551615,
@@ -93,7 +93,7 @@
         ],
         [
           "AURA_GUARD_CHECKPOINT_HEIGHT",
-          "18446744073709551615"
+          "9223372036854775807"
         ],
         [
           "AURA_GUARD_EPOCH",

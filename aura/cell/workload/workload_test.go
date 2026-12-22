@@ -132,7 +132,7 @@ func seen(t *testing.T, env []string) (workloadDigest, configHash [32]byte, refu
 
 	_, envelope, err := cell.SplitGuard(env)
 	if err == nil {
-		err = cell.CheckTenantGuard(envelope)
+		err = cell.CheckTenantGuard(envelope, 8091)
 	}
 	if err != nil {
 		return workloadDigest, [32]byte{}, err
@@ -155,6 +155,7 @@ func TestNoChangeOfTheEnvSlipsBetweenTheTwoDigests(t *testing.T) {
 	for _, variable := range (cell.ServiceGuard{
 		ServiceIdentity: "mania/echo", ServiceType: "xboards.echo.v1.Echo", CatalogVersion: 1, Port: 8091,
 		Installation: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", Epoch: 1,
+		CheckpointHeight: 7,
 	}).Envelope() {
 		envelope = append(envelope, variable.Name+"="+variable.Value)
 	}

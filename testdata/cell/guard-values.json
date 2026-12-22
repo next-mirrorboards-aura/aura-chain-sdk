@@ -1,0 +1,2161 @@
+{
+  "description": "One value has one form in the envelope, so one hash of the configuration of the guard: a value trimmed, signed, padded or in capitals is refused, never set right. Go (CheckGuard of aura/cell/v1alpha1, at the provider and the operator) and Rust (cell::guard_envelope::check_values, in x before a transaction and in the guard at its start) take exactly the cases with no refusal. Run from the repository root: envelope is a whole envelope of a guard, endpoints included, in the one form of every value. A case sets each variable of set to its value, or drops it for null, and names in refused the variable the refusal names, or null when the envelope is taken.",
+  "most_calls": 8191,
+  "default_max_calls": 128,
+  "default_calls_per_identity": 32,
+  "envelope": [
+    [
+      "AURA_GUARD_AURA",
+      "192.0.2.7:9090"
+    ],
+    [
+      "AURA_GUARD_AURA_RPC",
+      "192.0.2.7:26657"
+    ],
+    [
+      "AURA_GUARD_CATALOG_VERSION",
+      "1"
+    ],
+    [
+      "AURA_GUARD_CHAIN",
+      "192.0.2.8:9090"
+    ],
+    [
+      "AURA_GUARD_CHAIN_ID",
+      "mirrorboards-localnet"
+    ],
+    [
+      "AURA_GUARD_CHECKPOINT_HASH",
+      "abababababababababababababababababababababababababababababababab"
+    ],
+    [
+      "AURA_GUARD_CHECKPOINT_HEIGHT",
+      "7"
+    ],
+    [
+      "AURA_GUARD_EPOCH",
+      "1"
+    ],
+    [
+      "AURA_GUARD_INSTALLATION",
+      "aura-localnet"
+    ],
+    [
+      "AURA_GUARD_SENDER",
+      "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+    ],
+    [
+      "AURA_GUARD_SERVICE_IDENTITY",
+      "mania/echo"
+    ],
+    [
+      "AURA_GUARD_SERVICE_TYPE",
+      "xboards.echo.v1.Echo"
+    ],
+    [
+      "AURA_GUARD_UPSTREAM",
+      "127.0.0.1:8091"
+    ],
+    [
+      "AURA_GUARD_WORKLOAD_DIGEST",
+      "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+    ]
+  ],
+  "cases": [
+    {
+      "name": "the envelope as it is",
+      "set": {},
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID with a space within",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "a b"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID of 512 bytes",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID of a letter beyond ASCII",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u017c"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID empty",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": ""
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID of 513 bytes",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID with $",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "a$b"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID with NUL",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "a\u0000b"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with a space within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "a b"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION of 512 bytes",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION of a letter beyond ASCII",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "\u017c"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION empty",
+      "set": {
+        "AURA_GUARD_INSTALLATION": ""
+      },
+      "refused": "AURA_GUARD_INSTALLATION"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION of 513 bytes",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "refused": "AURA_GUARD_INSTALLATION"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with $",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "a$b"
+      },
+      "refused": "AURA_GUARD_INSTALLATION"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with NUL",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "a\u0000b"
+      },
+      "refused": "AURA_GUARD_INSTALLATION"
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_IDENTITY with a space within",
+      "set": {
+        "AURA_GUARD_SERVICE_IDENTITY": "a b"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_IDENTITY of 512 bytes",
+      "set": {
+        "AURA_GUARD_SERVICE_IDENTITY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_IDENTITY of a letter beyond ASCII",
+      "set": {
+        "AURA_GUARD_SERVICE_IDENTITY": "\u017c"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_IDENTITY empty",
+      "set": {
+        "AURA_GUARD_SERVICE_IDENTITY": ""
+      },
+      "refused": "AURA_GUARD_SERVICE_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_IDENTITY of 513 bytes",
+      "set": {
+        "AURA_GUARD_SERVICE_IDENTITY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "refused": "AURA_GUARD_SERVICE_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_IDENTITY with $",
+      "set": {
+        "AURA_GUARD_SERVICE_IDENTITY": "a$b"
+      },
+      "refused": "AURA_GUARD_SERVICE_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_IDENTITY with NUL",
+      "set": {
+        "AURA_GUARD_SERVICE_IDENTITY": "a\u0000b"
+      },
+      "refused": "AURA_GUARD_SERVICE_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE with a space within",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": "a b"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE of 512 bytes",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE of a letter beyond ASCII",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": "\u017c"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE empty",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": ""
+      },
+      "refused": "AURA_GUARD_SERVICE_TYPE"
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE of 513 bytes",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "refused": "AURA_GUARD_SERVICE_TYPE"
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE with $",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": "a$b"
+      },
+      "refused": "AURA_GUARD_SERVICE_TYPE"
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE with NUL",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": "a\u0000b"
+      },
+      "refused": "AURA_GUARD_SERVICE_TYPE"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+0020",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": " mirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+0020",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards "
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+0020 within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura localnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+0009",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\tmirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+0009",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\t"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+0009 within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\tlocalnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+000A",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\nmirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+000A",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\n"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+000A within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\nlocalnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+000D",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\rmirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+000D",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\r"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+000D within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\rlocalnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+000B",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u000bmirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+000B",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u000b"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+000B within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u000blocalnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+000C",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\fmirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+000C",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\f"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+000C within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\flocalnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+0085",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u0085mirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+0085",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u0085"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+0085 within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u0085localnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+00A0",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u00a0mirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+00A0",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u00a0"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+00A0 within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u00a0localnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+1680",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u1680mirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+1680",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u1680"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+1680 within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u1680localnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+2000",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u2000mirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+2000",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u2000"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+2000 within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u2000localnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+200A",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u200amirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+200A",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u200a"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+200A within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u200alocalnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+2028",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u2028mirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+2028",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u2028"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+2028 within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u2028localnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+2029",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u2029mirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+2029",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u2029"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+2029 within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u2029localnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+202F",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u202fmirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+202F",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u202f"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+202F within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u202flocalnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+205F",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u205fmirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+205F",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u205f"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+205F within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u205flocalnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID after U+3000",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u3000mirrorboards"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID before U+3000",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "mirrorboards\u3000"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION with U+3000 within",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "aura\u3000localnet"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE the service of the guard itself",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": "aura.guard.v1.Guard"
+      },
+      "refused": "AURA_GUARD_SERVICE_TYPE"
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE beside the service of the guard",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": "aura.guard.v1.Guard2"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HASH in lowercase hex",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HASH": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HASH in capitals",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HASH": "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HASH"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HASH of 31 bytes",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HASH": "ababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HASH"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HASH of 33 bytes",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HASH": "ababababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HASH"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HASH with 0x",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HASH": "0xababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HASH"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HASH after a space",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HASH": " abababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HASH"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HASH not hex",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HASH": "agagagagagagagagagagagagagagagagagagagagagagagagagagagagagagagag"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HASH"
+    },
+    {
+      "name": "AURA_GUARD_SENDER in lowercase hex",
+      "set": {
+        "AURA_GUARD_SENDER": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SENDER in capitals",
+      "set": {
+        "AURA_GUARD_SENDER": "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER of 31 bytes",
+      "set": {
+        "AURA_GUARD_SENDER": "ababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER of 33 bytes",
+      "set": {
+        "AURA_GUARD_SENDER": "ababababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER with 0x",
+      "set": {
+        "AURA_GUARD_SENDER": "0xababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER after a space",
+      "set": {
+        "AURA_GUARD_SENDER": " abababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER not hex",
+      "set": {
+        "AURA_GUARD_SENDER": "agagagagagagagagagagagagagagagagagagagagagagagagagagagagagagagag"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_WORKLOAD_DIGEST in lowercase hex",
+      "set": {
+        "AURA_GUARD_WORKLOAD_DIGEST": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_WORKLOAD_DIGEST in capitals",
+      "set": {
+        "AURA_GUARD_WORKLOAD_DIGEST": "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+      },
+      "refused": "AURA_GUARD_WORKLOAD_DIGEST"
+    },
+    {
+      "name": "AURA_GUARD_WORKLOAD_DIGEST of 31 bytes",
+      "set": {
+        "AURA_GUARD_WORKLOAD_DIGEST": "ababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_WORKLOAD_DIGEST"
+    },
+    {
+      "name": "AURA_GUARD_WORKLOAD_DIGEST of 33 bytes",
+      "set": {
+        "AURA_GUARD_WORKLOAD_DIGEST": "ababababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_WORKLOAD_DIGEST"
+    },
+    {
+      "name": "AURA_GUARD_WORKLOAD_DIGEST with 0x",
+      "set": {
+        "AURA_GUARD_WORKLOAD_DIGEST": "0xababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_WORKLOAD_DIGEST"
+    },
+    {
+      "name": "AURA_GUARD_WORKLOAD_DIGEST after a space",
+      "set": {
+        "AURA_GUARD_WORKLOAD_DIGEST": " abababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_WORKLOAD_DIGEST"
+    },
+    {
+      "name": "AURA_GUARD_WORKLOAD_DIGEST not hex",
+      "set": {
+        "AURA_GUARD_WORKLOAD_DIGEST": "agagagagagagagagagagagagagagagagagagagagagagagagagagagagagagagag"
+      },
+      "refused": "AURA_GUARD_WORKLOAD_DIGEST"
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION at its least",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": "1"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION at its most",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": "18446744073709551615"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION below its least",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": "0"
+      },
+      "refused": "AURA_GUARD_CATALOG_VERSION"
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION above its most",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": "18446744073709551616"
+      },
+      "refused": "AURA_GUARD_CATALOG_VERSION"
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION with a sign",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": "+5"
+      },
+      "refused": "AURA_GUARD_CATALOG_VERSION"
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION with a leading zero",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": "05"
+      },
+      "refused": "AURA_GUARD_CATALOG_VERSION"
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION of two zeros",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": "00"
+      },
+      "refused": "AURA_GUARD_CATALOG_VERSION"
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION negative",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": "-1"
+      },
+      "refused": "AURA_GUARD_CATALOG_VERSION"
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION after a space",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": " 5"
+      },
+      "refused": "AURA_GUARD_CATALOG_VERSION"
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION before U+00A0",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": "5\u00a0"
+      },
+      "refused": "AURA_GUARD_CATALOG_VERSION"
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION in exponent form",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": "1e3"
+      },
+      "refused": "AURA_GUARD_CATALOG_VERSION"
+    },
+    {
+      "name": "AURA_GUARD_CATALOG_VERSION empty",
+      "set": {
+        "AURA_GUARD_CATALOG_VERSION": ""
+      },
+      "refused": "AURA_GUARD_CATALOG_VERSION"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH at its least",
+      "set": {
+        "AURA_GUARD_EPOCH": "0"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_EPOCH at its most",
+      "set": {
+        "AURA_GUARD_EPOCH": "18446744073709551615"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_EPOCH above its most",
+      "set": {
+        "AURA_GUARD_EPOCH": "18446744073709551616"
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH with a sign",
+      "set": {
+        "AURA_GUARD_EPOCH": "+5"
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH with a leading zero",
+      "set": {
+        "AURA_GUARD_EPOCH": "05"
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH of two zeros",
+      "set": {
+        "AURA_GUARD_EPOCH": "00"
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH negative",
+      "set": {
+        "AURA_GUARD_EPOCH": "-1"
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH after a space",
+      "set": {
+        "AURA_GUARD_EPOCH": " 5"
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH before U+00A0",
+      "set": {
+        "AURA_GUARD_EPOCH": "5\u00a0"
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH in exponent form",
+      "set": {
+        "AURA_GUARD_EPOCH": "1e3"
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH empty",
+      "set": {
+        "AURA_GUARD_EPOCH": ""
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT at its least",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": "3"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT at its most",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": "9223372036854775807"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT below its least",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": "2"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HEIGHT"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT above its most",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": "9223372036854775808"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HEIGHT"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT with a sign",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": "+5"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HEIGHT"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT with a leading zero",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": "05"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HEIGHT"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT of two zeros",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": "00"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HEIGHT"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT negative",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": "-1"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HEIGHT"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT after a space",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": " 5"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HEIGHT"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT before U+00A0",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": "5\u00a0"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HEIGHT"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT in exponent form",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": "1e3"
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HEIGHT"
+    },
+    {
+      "name": "AURA_GUARD_CHECKPOINT_HEIGHT empty",
+      "set": {
+        "AURA_GUARD_CHECKPOINT_HEIGHT": ""
+      },
+      "refused": "AURA_GUARD_CHECKPOINT_HEIGHT"
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS at its least",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "1",
+        "AURA_GUARD_CALLS_PER_IDENTITY": "1"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS at its most",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "8191"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS below its least",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "0"
+      },
+      "refused": "AURA_GUARD_MAX_CALLS"
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS above its most",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "8192"
+      },
+      "refused": "AURA_GUARD_MAX_CALLS"
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS with a sign",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "+5"
+      },
+      "refused": "AURA_GUARD_MAX_CALLS"
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS with a leading zero",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "05"
+      },
+      "refused": "AURA_GUARD_MAX_CALLS"
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS of two zeros",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "00"
+      },
+      "refused": "AURA_GUARD_MAX_CALLS"
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS negative",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "-1"
+      },
+      "refused": "AURA_GUARD_MAX_CALLS"
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS after a space",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": " 5"
+      },
+      "refused": "AURA_GUARD_MAX_CALLS"
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS before U+00A0",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "5\u00a0"
+      },
+      "refused": "AURA_GUARD_MAX_CALLS"
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS in exponent form",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "1e3"
+      },
+      "refused": "AURA_GUARD_MAX_CALLS"
+    },
+    {
+      "name": "AURA_GUARD_MAX_CALLS empty",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": ""
+      },
+      "refused": "AURA_GUARD_MAX_CALLS"
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY at its least",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "1"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY at its most",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "8191",
+        "AURA_GUARD_MAX_CALLS": "8191"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY below its least",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "0"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY above its most",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "8192"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY with a sign",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "+5"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY with a leading zero",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "05"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY of two zeros",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "00"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY negative",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "-1"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY after a space",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": " 5"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY before U+00A0",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "5\u00a0"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY in exponent form",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "1e3"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_CALLS_PER_IDENTITY empty",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": ""
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH of 0",
+      "set": {
+        "AURA_GUARD_EPOCH": "0"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_EPOCH of 05",
+      "set": {
+        "AURA_GUARD_EPOCH": "05"
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_EPOCH of +5",
+      "set": {
+        "AURA_GUARD_EPOCH": "+5"
+      },
+      "refused": "AURA_GUARD_EPOCH"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT in seconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "10s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT in milliseconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "500ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT in minutes",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "5m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of the most seconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "18446744073709551615s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of the most milliseconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "18446744073709551615ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of the most minutes",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "307445734561825860m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of minutes beyond 64 bits of seconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "307445734561825861m"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of seconds beyond 64 bits",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "18446744073709551616s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of zero",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "0s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of zero milliseconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "0ms"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT with a leading zero",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "010s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT with a sign",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "+10s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT without a unit",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "10"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT without a number",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT in hours",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "10h"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT with a capital unit",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "10S"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT with a space before the unit",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "10 s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT after a space",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": " 10s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT before a space",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "10s "
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT with a fraction",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "1.5s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of two units",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "10sm"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT in seconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "10s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT in milliseconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "500ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT in minutes",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "5m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of the most seconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "18446744073709551615s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of the most milliseconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "18446744073709551615ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of the most minutes",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "307445734561825860m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of minutes beyond 64 bits of seconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "307445734561825861m"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of seconds beyond 64 bits",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "18446744073709551616s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of zero",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "0s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of zero milliseconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "0ms"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT with a leading zero",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "010s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT with a sign",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "+10s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT without a unit",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "10"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT without a number",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT in hours",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "10h"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT with a capital unit",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "10S"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT with a space before the unit",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "10 s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT after a space",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": " 10s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT before a space",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "10s "
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT with a fraction",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "1.5s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of two units",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "10sm"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT in seconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "10s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT in milliseconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "500ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT in minutes",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "5m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of the most seconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "18446744073709551615s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of the most milliseconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "18446744073709551615ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of the most minutes",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "307445734561825860m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of minutes beyond 64 bits of seconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "307445734561825861m"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of seconds beyond 64 bits",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "18446744073709551616s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of zero",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "0s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of zero milliseconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "0ms"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT with a leading zero",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "010s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT with a sign",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "+10s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT without a unit",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "10"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT without a number",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT in hours",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "10h"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT with a capital unit",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "10S"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT with a space before the unit",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "10 s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT after a space",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": " 10s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT before a space",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "10s "
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT with a fraction",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "1.5s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of two units",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "10sm"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH in seconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "10s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH in milliseconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "500ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH in minutes",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "5m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of the most seconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "18446744073709551615s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of the most milliseconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "18446744073709551615ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of the most minutes",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "307445734561825860m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of minutes beyond 64 bits of seconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "307445734561825861m"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of seconds beyond 64 bits",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "18446744073709551616s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of zero",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "0s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of zero milliseconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "0ms"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH with a leading zero",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "010s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH with a sign",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "+10s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH without a unit",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "10"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH without a number",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH in hours",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "10h"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH with a capital unit",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "10S"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH with a space before the unit",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "10 s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH after a space",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": " 10s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH before a space",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "10s "
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH with a fraction",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "1.5s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of two units",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "10sm"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT in seconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "10s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT in milliseconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "500ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT in minutes",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "5m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of the most seconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "18446744073709551615s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of the most milliseconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "18446744073709551615ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of the most minutes",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "307445734561825860m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of minutes beyond 64 bits of seconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "307445734561825861m"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of seconds beyond 64 bits",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "18446744073709551616s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of zero",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "0s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of zero milliseconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "0ms"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT with a leading zero",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "010s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT with a sign",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "+10s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT without a unit",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "10"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT without a number",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT in hours",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "10h"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT with a capital unit",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "10S"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT with a space before the unit",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "10 s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT after a space",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": " 10s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT before a space",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "10s "
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT with a fraction",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "1.5s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of two units",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "10sm"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT in seconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "10s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT in milliseconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "500ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT in minutes",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "5m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of the most seconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "18446744073709551615s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of the most milliseconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "18446744073709551615ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of the most minutes",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "307445734561825860m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of minutes beyond 64 bits of seconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "307445734561825861m"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of seconds beyond 64 bits",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "18446744073709551616s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of zero",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "0s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of zero milliseconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "0ms"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT with a leading zero",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "010s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT with a sign",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "+10s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT without a unit",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "10"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT without a number",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT in hours",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "10h"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT with a capital unit",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "10S"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT with a space before the unit",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "10 s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT after a space",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": " 10s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT before a space",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "10s "
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT with a fraction",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "1.5s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of two units",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "10sm"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_AURA after a space",
+      "set": {
+        "AURA_GUARD_AURA": " 127.0.0.1:8091"
+      },
+      "refused": "AURA_GUARD_AURA"
+    },
+    {
+      "name": "AURA_GUARD_AURA with a port with a leading zero",
+      "set": {
+        "AURA_GUARD_AURA": "127.0.0.1:08091"
+      },
+      "refused": "AURA_GUARD_AURA"
+    },
+    {
+      "name": "AURA_GUARD_UPSTREAM after a space",
+      "set": {
+        "AURA_GUARD_UPSTREAM": " 127.0.0.1:8091"
+      },
+      "refused": "AURA_GUARD_UPSTREAM"
+    },
+    {
+      "name": "AURA_GUARD_UPSTREAM with a port with a leading zero",
+      "set": {
+        "AURA_GUARD_UPSTREAM": "127.0.0.1:08091"
+      },
+      "refused": "AURA_GUARD_UPSTREAM"
+    },
+    {
+      "name": "the most calls and calls of an identity",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "8191",
+        "AURA_GUARD_CALLS_PER_IDENTITY": "8191"
+      },
+      "refused": null
+    },
+    {
+      "name": "calls of an identity above the calls",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "16",
+        "AURA_GUARD_CALLS_PER_IDENTITY": "17"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "calls below the default calls of an identity",
+      "set": {
+        "AURA_GUARD_MAX_CALLS": "16"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "calls of an identity above the default calls",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "129"
+      },
+      "refused": "AURA_GUARD_CALLS_PER_IDENTITY"
+    },
+    {
+      "name": "calls of an identity at the default calls",
+      "set": {
+        "AURA_GUARD_CALLS_PER_IDENTITY": "128"
+      },
+      "refused": null
+    },
+    {
+      "name": "no optional variable",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": null,
+        "AURA_GUARD_CHAIN_TIMEOUT": null,
+        "AURA_GUARD_LIGHT_TIMEOUT": null,
+        "AURA_GUARD_ROOT_REFRESH": null,
+        "AURA_GUARD_STREAM_TIMEOUT": null,
+        "AURA_GUARD_UNARY_TIMEOUT": null,
+        "AURA_GUARD_MAX_CALLS": null,
+        "AURA_GUARD_CALLS_PER_IDENTITY": null
+      },
+      "refused": null
+    }
+  ]
+}
