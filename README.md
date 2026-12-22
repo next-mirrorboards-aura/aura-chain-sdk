@@ -128,7 +128,10 @@ co przy przypięciu (`signed.go`), z własną domeną `aura/catalog/binding/v1` 
 
 Katalog nie zna rynku: nie sprawdza, czy najem istnieje i jest aktywny. Robi to każdy, kto czyta
 wiązanie. Łańcuch zapisuje `Binding` pod `0x05 ‖ usługa` (BE), emituje `EventLeaseBound`,
-a zapytanie `Binding` zwraca wpis (pusty, gdy go nie ma).
+a zapytanie `Binding` zwraca wpis (pusty, gdy go nie ma). `Bindings` daje wszystkie wiązania
+rosnąco po numerze usługi, z odwołanymi (pusty najem), najwyżej 100 na stronę
+(`MaxBindingsPerPage`), bez liczenia wszystkich: `count_total` jest odrzucane. Czyta je nadawca
+sekretów (FW-316).
 
 W Rust wiąże i czyta moduł `binding`. `binding::proven` sprawdza dowód wpisu albo jego braku,
 a `Binding::serving(chain, key)` daje najem dopiero wtedy, gdy łańcuch Mirrorboards i klucz są
