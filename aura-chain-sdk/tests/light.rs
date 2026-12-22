@@ -6,9 +6,9 @@ mod common;
 use std::time::Duration;
 
 use aura_chain_sdk::light::{
-    self, Anchor, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, BLOCK_MAX_TXS, CONSENSUS_HASH, Checkpoint,
-    LightError, Linked, MAX_BACK, MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP, TrustPeriod,
-    Trusted, Update,
+    self, Anchor, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, BLOCK_MAX_TXS, BlockBytes, CONSENSUS_HASH,
+    Checkpoint, LightError, Linked, MAX_BACK, MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP,
+    TrustPeriod, Trusted, Update,
 };
 use aura_chain_testing::blocks::{corrupt, corrupt_at};
 use common::*;
@@ -100,6 +100,60 @@ fn the_trust_period_is_the_shorter_of_14_days_and_two_thirds_of_unbonding() {
         TrustPeriod::of_unbonding(Duration::MAX).duration(),
         TRUST_PERIOD_CAP
     );
+}
+
+/// Blok przechodzi przez bajty protobuf bez zmian, a bajty, które nie są postacią kanoniczną
+/// (dodatkowe pole, którego dekoder nie zna, albo śmieci), to odmowa z nazwą części.
+#[test]
+fn a_block_reads_back_only_from_its_canonical_bytes() {
+    let a = validators(&["a1", "a2", "a3"]);
+    let b = validators(&["b1"]);
+    let block = block(10, &a, &b);
+    let bytes = BlockBytes::of(&block);
+    let unknown_field = |mut part: Vec<u8>| {
+        part.extend([0xf8, 0x07, 0x01]);
+        part
+    };
+    // Dostawca (`provider`) nie należy do bloku: bajty go nie niosą.
+    let back = bytes.block().unwrap();
+    assert_eq!(back.signed_header, block.signed_header);
+    assert_eq!(back.validators, block.validators);
+    assert_eq!(back.next_validators, block.next_validators);
+    assert_eq!(BlockBytes::of(&back), bytes);
+    let header = light::header_bytes(&block.signed_header.header);
+    assert_eq!(
+        light::header_of_bytes(&header).unwrap(),
+        block.signed_header.header
+    );
+    assert_eq!(
+        light::header_of_bytes(&unknown_field(header)),
+        Err(LightError::Bytes { what: "header" })
+    );
+    for (bytes, what) in [
+        (
+            BlockBytes {
+                signed_header: unknown_field(bytes.signed_header.clone()),
+                ..bytes.clone()
+            },
+            "signed header",
+        ),
+        (
+            BlockBytes {
+                validators: unknown_field(bytes.validators.clone()),
+                ..bytes.clone()
+            },
+            "validators",
+        ),
+        (
+            BlockBytes {
+                next_validators: vec![0xff],
+                ..bytes.clone()
+            },
+            "next validators",
+        ),
+    ] {
+        assert_eq!(bytes.block(), Err(LightError::Bytes { what }));
+    }
 }
 
 #[test]

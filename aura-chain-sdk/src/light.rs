@@ -32,6 +32,7 @@ use buffa::Message as _;
 use mirrorboards_chain_sdk::proof::{self, InvalidProof, Proven};
 use mirrorboards_chain_sdk::proto::cosmos::staking::v1beta1::Params;
 use tendermint::account;
+use tendermint::block::signed_header::SignedHeader;
 use tendermint::block::{CommitSig, Header};
 use tendermint::validator::{Info, Set};
 use tendermint::{Hash, Time};
@@ -39,6 +40,10 @@ use tendermint_light_client_verifier::errors::VerificationErrorDetail;
 use tendermint_light_client_verifier::options::Options;
 use tendermint_light_client_verifier::types::{LightBlock, TrustThreshold};
 use tendermint_light_client_verifier::{ProdVerifier, Verdict, Verifier};
+use tendermint_proto::Protobuf;
+use tendermint_proto::v0_38::types::{
+    Header as RawHeader, SignedHeader as RawSignedHeader, ValidatorSet as RawValidatorSet,
+};
 
 /// Największy blok aury w bajtach: stała protokołu, wspólna dla każdej aury (FW-300).
 pub const BLOCK_MAX_BYTES: u64 = 2_097_152;
@@ -533,6 +538,13 @@ pub enum LightError {
     /// [`Update::trusted`].
     #[error("the update needed more than {MAX_BLOCKS} blocks")]
     TooManyBlocks,
+    /// Bajty nie są postacią kanoniczną protobuf `SignedHeader`, `ValidatorSet` albo `Header`
+    /// ([`BlockBytes::block`], [`header_of_bytes`]).
+    #[error("the {what} of the block is not in its canonical protobuf form")]
+    Bytes {
+        /// Która część: `signed header`, `validators`, `next validators` albo `header`.
+        what: &'static str,
+    },
     /// Nagłówek nie jest związany z zaufanym łańcuchem skrótów ([`Trusted::back`]).
     #[error("the header of height {height} is not linked to the trusted header: {reason}")]
     Unlinked {
@@ -644,6 +656,72 @@ pub fn restore_linked(chain_id: &str, block: LightBlock) -> Result<Linked, Light
     Ok(Linked {
         header: block.signed_header.header,
     })
+}
+
+/// Lekki blok w bajtach protobuf: `tendermint.types.SignedHeader` i oba
+/// `tendermint.types.ValidatorSet`. Tak blok przechodzi przez ramkę demona skarbca i tak leży w
+/// rekordzie zaufania skarbca; jedna postać ma jedne bajty, więc czytelnik odrzuca każdą inną.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockBytes {
+    /// `SignedHeader`.
+    pub signed_header: Vec<u8>,
+    /// `ValidatorSet` nagłówka.
+    pub validators: Vec<u8>,
+    /// `ValidatorSet` następny.
+    pub next_validators: Vec<u8>,
+}
+
+impl BlockBytes {
+    /// Bajty bloku `block`.
+    pub fn of(block: &LightBlock) -> Self {
+        Self {
+            signed_header: Protobuf::<RawSignedHeader>::encode_vec(block.signed_header.clone()),
+            validators: Protobuf::<RawValidatorSet>::encode_vec(block.validators.clone()),
+            next_validators: Protobuf::<RawValidatorSet>::encode_vec(block.next_validators.clone()),
+        }
+    }
+
+    /// Blok z bajtów, gdy każda część jest postacią kanoniczną: dekodowana i zakodowana z powrotem
+    /// daje te same bajty. Niczego nie sprawdza poza kodowaniem: blok wchodzi do zaufania dopiero
+    /// przez [`enter`], [`restore`], [`restore_linked`] albo [`Update::feed`].
+    pub fn block(&self) -> Result<LightBlock, LightError> {
+        let signed_header = Protobuf::<RawSignedHeader>::decode_vec(&self.signed_header)
+            .ok()
+            .filter(|value: &SignedHeader| {
+                Protobuf::<RawSignedHeader>::encode_vec(value.clone()) == self.signed_header
+            })
+            .ok_or(LightError::Bytes {
+                what: "signed header",
+            })?;
+        let set = |bytes: &[u8], what| {
+            Protobuf::<RawValidatorSet>::decode_vec(bytes)
+                .ok()
+                .filter(|value: &Set| {
+                    Protobuf::<RawValidatorSet>::encode_vec(value.clone()) == bytes
+                })
+                .ok_or(LightError::Bytes { what })
+        };
+        Ok(LightBlock::new(
+            signed_header,
+            set(&self.validators, "validators")?,
+            set(&self.next_validators, "next validators")?,
+            tendermint::node::Id::new([0; 20]),
+        ))
+    }
+}
+
+/// Bajty protobuf `tendermint.types.Header` nagłówka `header`.
+pub fn header_bytes(header: &Header) -> Vec<u8> {
+    Protobuf::<RawHeader>::encode_vec(header.clone())
+}
+
+/// Nagłówek z bajtów protobuf, gdy są jego postacią kanoniczną. Niczego nie sprawdza poza
+/// kodowaniem: nagłówek staje się [`Linked`] dopiero w łańcuchu skrótów.
+pub fn header_of_bytes(bytes: &[u8]) -> Result<Header, LightError> {
+    Protobuf::<RawHeader>::decode_vec(bytes)
+        .ok()
+        .filter(|header: &Header| header_bytes(header) == bytes)
+        .ok_or(LightError::Bytes { what: "header" })
 }
 
 /// Krok odświeżenia: blok do pobrania albo nowy zaufany nagłówek.
