@@ -33,6 +33,7 @@ import (
 	marketv1 "pkg.akt.dev/go/node/market/v1"
 	providerv1 "pkg.akt.dev/go/node/provider/v1beta4"
 	attributesv1 "pkg.akt.dev/go/node/types/attributes/v1"
+	depositv1 "pkg.akt.dev/go/node/types/deposit/v1"
 )
 
 var update = flag.Bool("update", false, "zapisz testdata/market/vectors.json od nowa")
@@ -266,21 +267,36 @@ func marketVectors(t *testing.T) MarketVectors {
 	balance := func(denom, amount string) escrowv1.Balance {
 		return escrowv1.Balance{Denom: denom, Amount: sdkmath.LegacyMustNewDecFromStr(amount)}
 	}
+	coin := func(denom, amount string) sdk.DecCoin {
+		return sdk.DecCoin{Denom: denom, Amount: sdkmath.LegacyMustNewDecFromStr(amount)}
+	}
 	escrow("an open account", 7, map[string]any{
 		"settled_at": 40, "funds": map[string]string{"uact": "1000000500000000000000000", "uakt": "0"},
+		"deposits": []map[string]any{
+			{"owner": provider.String(), "granted": true, "denom": "uact", "amount": "1000000500000000000000000"},
+			{"owner": owner.String(), "granted": false, "denom": "uakt", "amount": "0"},
+		},
 	}, "", &escrowv1.AccountState{
 		State: escrowv1.StateOpen, SettledAt: 40,
 		Funds: []escrowv1.Balance{balance("uact", "1000000.5"), balance("uakt", "0")},
+		Deposits: []escrowv1.Depositor{
+			{Owner: provider.String(), Height: 7, Source: depositv1.SourceGrant, Balance: coin("uact", "1000000.5")},
+			{Owner: owner.String(), Height: 8, Source: depositv1.SourceBalance, Balance: coin("uakt", "0")},
+		},
+	})
+	escrow("a deposit without a source", 15, nil, "undecodable", &escrowv1.AccountState{
+		State: escrowv1.StateOpen, SettledAt: 40, Funds: []escrowv1.Balance{balance("uact", "1")},
+		Deposits: []escrowv1.Depositor{{Owner: owner.String(), Balance: coin("uact", "1")}},
 	})
 	escrow("no open account", 9, nil, "", nil)
 	// Najem opłaciło uakt, a dług w uact został (settleFromAktFallback w x/escrow).
 	escrow("an open account in debt", 10, map[string]any{
-		"settled_at": 40, "funds": map[string]string{"uact": "0", "uakt": "7000000000000000000"},
+		"settled_at": 40, "funds": map[string]string{"uact": "0", "uakt": "7000000000000000000"}, "deposits": []any{},
 	}, "", &escrowv1.AccountState{
 		State: escrowv1.StateOpen, SettledAt: 40, Funds: []escrowv1.Balance{balance("uact", "-200"), balance("uakt", "7")},
 	})
 	escrow("an open account with nothing left", 14, map[string]any{
-		"settled_at": 40, "funds": map[string]string{"uact": "0"},
+		"settled_at": 40, "funds": map[string]string{"uact": "0"}, "deposits": []any{},
 	}, "", &escrowv1.AccountState{
 		State: escrowv1.StateOpen, SettledAt: 40, Funds: []escrowv1.Balance{balance("uact", "0")},
 	})

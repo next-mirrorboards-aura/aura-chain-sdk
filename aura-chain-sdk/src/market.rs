@@ -21,6 +21,7 @@ use mirrorboards_chain_sdk::{address, tx};
 use crate::account;
 use crate::cell::lease::Lease;
 use crate::proto::akash::audit::v1::AuditedAttributesStore;
+use crate::proto::akash::base::deposit::v1::Source;
 use crate::proto::akash::cert::v1::{Certificate, State as CertificateState};
 use crate::proto::akash::deployment::v1::{self as deploymentv1, DeploymentID, deployment};
 use crate::proto::akash::escrow::types::v1 as escrowv1;
@@ -146,6 +147,19 @@ pub struct Escrow {
     /// Środki po ostatnim rozliczeniu według monet, razy [`DECIMAL`]; dług to 0, tak jak liczy go
     /// łańcuch przy następnej wpłacie.
     pub funds: BTreeMap<String, u128>,
+    /// Wpłaty, z których zostały środki, w kolejności łańcucha: zwrot trafia do tych kont.
+    pub deposits: Vec<Deposited>,
+}
+
+/// Wpłata na konto z depozytem.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deposited {
+    /// Kto wpłacił: najemca albo ten, kto dał mu przydział.
+    pub owner: String,
+    /// Czy środki wzięto z przydziału.
+    pub granted: bool,
+    /// Ile z wpłaty zostało po ostatnim rozliczeniu, razy [`DECIMAL`].
+    pub left: Price,
 }
 
 impl Escrow {
@@ -334,9 +348,32 @@ pub fn proven_escrow(
             return Err(MarketError::Undecodable);
         }
     }
+    let deposits = stored
+        .deposits
+        .iter()
+        .map(|deposit| {
+            let left = deposit
+                .balance
+                .as_option()
+                .ok_or(MarketError::Undecodable)?;
+            Ok(Deposited {
+                owner: deposit.owner.clone(),
+                granted: match deposit.source.as_known() {
+                    Some(Source::grant) => true,
+                    Some(Source::balance) => false,
+                    _ => return Err(MarketError::Undecodable),
+                },
+                left: Price {
+                    denom: denom(&left.denom)?,
+                    amount: decimal(&left.amount)?,
+                },
+            })
+        })
+        .collect::<Result<_, _>>()?;
     Ok(Some(Escrow {
         settled_at: u64::try_from(stored.settled_at).map_err(|_| MarketError::Undecodable)?,
         funds,
+        deposits,
     }))
 }
 

@@ -17,6 +17,7 @@ pub mod cell;
 pub mod chain;
 pub mod class;
 pub mod comet;
+pub mod deployment;
 pub mod fee;
 pub mod grant;
 pub mod light;

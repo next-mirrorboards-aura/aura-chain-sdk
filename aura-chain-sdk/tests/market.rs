@@ -153,7 +153,23 @@ impl Entry {
                         .iter()
                         .map(|(denom, amount)| (denom, amount.to_string()))
                         .collect();
-                    json!({ "settled_at": escrow.settled_at, "funds": funds })
+                    let deposits: Vec<_> = escrow
+                        .deposits
+                        .iter()
+                        .map(|deposit| {
+                            json!({
+                                "owner": deposit.owner,
+                                "granted": deposit.granted,
+                                "denom": deposit.left.denom,
+                                "amount": deposit.left.amount.to_string(),
+                            })
+                        })
+                        .collect();
+                    json!({
+                        "settled_at": escrow.settled_at,
+                        "funds": funds,
+                        "deposits": deposits,
+                    })
                 })
             }
             "host" => market::proven_host(root, &self.provider, proven)?.map(Value::from),
@@ -279,6 +295,7 @@ fn an_account_pays_for_whole_blocks_from_its_settlement() {
     let account = |denom: &str, amount| Escrow {
         settled_at: 40,
         funds: BTreeMap::from([(denom.to_owned(), amount)]),
+        deposits: Vec::new(),
     };
     assert_eq!(account("uact", 25).paid_until(&price(10)), 42);
     assert_eq!(account("uact", 9).paid_until(&price(10)), 40);

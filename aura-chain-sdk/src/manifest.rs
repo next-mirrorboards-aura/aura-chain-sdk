@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use crate::account;
-use crate::class::Class;
+use crate::class::{self, Class};
 use crate::proto::akash::base::attributes::v1::{Attribute, PlacementRequirements, SignedBy};
 use crate::proto::akash::base::resources::v1beta4::{
     CPU, Endpoint, GPU, Memory, ResourceValue, Resources, Storage, endpoint,
@@ -80,13 +80,15 @@ pub struct Service<'a> {
     pub environment: &'a [(String, String)],
 }
 
-/// Kogo zlecenie dopuszcza do licytacji i za ile.
-#[derive(Debug, Clone, Copy)]
-pub struct Placement<'a> {
+/// Zlecenie najmu jednej komórki: jaka, kto może ją licytować i za ile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Order {
+    /// Klasa najmu, bez kart GPU.
+    pub class: &'static Class,
     /// Audytor instalacji, który poświadczył atrybuty providera (FW-319).
-    pub auditor: &'a str,
+    pub auditor: String,
     /// Atrybuty, których zlecenie wymaga, poza rodzajem TEE.
-    pub attributes: &'a BTreeMap<String, String>,
+    pub attributes: BTreeMap<String, String>,
     /// Najwyższa cena za blok w [`DENOM`], do [`MOST_PER_BLOCK`].
     pub most_per_block: u64,
 }
@@ -238,62 +240,91 @@ impl Service<'_> {
     }
 }
 
-/// Grupa zlecenia na jedną komórkę poufną klasy `class`; atrybuty stoją według kluczy.
-///
-/// # Errors
-///
-/// [`ManifestError`], gdy klasa ma karty albo zlecenie nie mówi, kto i za ile może je wziąć.
-pub fn group(class: &Class, placement: &Placement<'_>) -> Result<GroupSpec, ManifestError> {
-    cards(class)?;
-    if !account::is_address(placement.auditor) {
-        return Err(ManifestError::Auditor);
-    }
-    if !(1..=MOST_PER_BLOCK).contains(&placement.most_per_block) {
-        return Err(ManifestError::Price);
-    }
-    if let Some(name) = placement.attributes.keys().find(|name| !is_attribute(name)) {
-        return Err(ManifestError::Attribute(name.clone()));
-    }
-    let mut attributes = placement.attributes.clone();
-    if attributes
-        .insert(TEE_ATTRIBUTE.to_owned(), TEE.to_owned())
-        .is_some()
-    {
-        return Err(ManifestError::Tee);
+impl Order {
+    /// Grupa zlecenia na łańcuchu; atrybuty stoją według kluczy.
+    ///
+    /// # Errors
+    ///
+    /// [`ManifestError`], gdy klasa ma karty albo zlecenie nie mówi, kto i za ile może je wziąć.
+    pub fn group(&self) -> Result<GroupSpec, ManifestError> {
+        cards(self.class)?;
+        if !account::is_address(&self.auditor) {
+            return Err(ManifestError::Auditor);
+        }
+        if !(1..=MOST_PER_BLOCK).contains(&self.most_per_block) {
+            return Err(ManifestError::Price);
+        }
+        if let Some(name) = self.attributes.keys().find(|name| !is_attribute(name)) {
+            return Err(ManifestError::Attribute(name.clone()));
+        }
+        let mut attributes = self.attributes.clone();
+        if attributes
+            .insert(TEE_ATTRIBUTE.to_owned(), TEE.to_owned())
+            .is_some()
+        {
+            return Err(ManifestError::Tee);
+        }
+
+        Ok(GroupSpec {
+            name: GROUP.to_owned(),
+            requirements: PlacementRequirements {
+                signed_by: SignedBy {
+                    all_of: vec![self.auditor.clone()],
+                    ..Default::default()
+                }
+                .into(),
+                attributes: attributes
+                    .into_iter()
+                    .map(|(key, value)| Attribute {
+                        key,
+                        value,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }
+            .into(),
+            resources: vec![ResourceUnit {
+                resource: resources(self.class).into(),
+                count: 1,
+                price: DecCoin {
+                    denom: DENOM.to_owned(),
+                    amount: format!("{}{DECIMALS}", self.most_per_block),
+                    ..Default::default()
+                }
+                .into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
     }
 
-    Ok(GroupSpec {
-        name: GROUP.to_owned(),
-        requirements: PlacementRequirements {
-            signed_by: SignedBy {
-                all_of: vec![placement.auditor.to_owned()],
-                ..Default::default()
-            }
-            .into(),
-            attributes: attributes
-                .into_iter()
-                .map(|(key, value)| Attribute {
-                    key,
-                    value,
-                    ..Default::default()
-                })
+    /// Zlecenie, z którego [`Order::group`] robi dokładnie `group`; `None` dla każdej innej grupy,
+    /// także z polem spoza schematu na dowolnym poziomie.
+    pub fn of(group: &GroupSpec) -> Option<Self> {
+        let requirements = group.requirements.as_option()?;
+        let unit = group.resources.first()?;
+        let order = Self {
+            class: class::all()
+                .iter()
+                .find(|class| unit.resource.as_option() == Some(&resources(class)))?,
+            auditor: requirements.signed_by.as_option()?.all_of.first()?.clone(),
+            attributes: requirements
+                .attributes
+                .iter()
+                .filter(|attribute| attribute.key != TEE_ATTRIBUTE)
+                .map(|attribute| (attribute.key.clone(), attribute.value.clone()))
                 .collect(),
-            ..Default::default()
-        }
-        .into(),
-        resources: vec![ResourceUnit {
-            resource: resources(class).into(),
-            count: 1,
-            price: DecCoin {
-                denom: DENOM.to_owned(),
-                amount: format!("{}{DECIMALS}", placement.most_per_block),
-                ..Default::default()
-            }
-            .into(),
-            ..Default::default()
-        }],
-        ..Default::default()
-    })
+            most_per_block: unit
+                .price
+                .as_option()?
+                .amount
+                .strip_suffix(DECIMALS)?
+                .parse()
+                .ok()?,
+        };
+        (order.group().as_ref() == Ok(group)).then_some(order)
+    }
 }
 
 fn resources(class: &Class) -> Resources {
@@ -458,14 +489,14 @@ mod tests {
     #[derive(Deserialize)]
     struct Case {
         name: String,
-        order: Order,
+        order: Asked,
         manifest: String,
         hash: String,
         group: String,
     }
 
     #[derive(Deserialize)]
-    struct Order {
+    struct Asked {
         image: String,
         class: String,
         port: u16,
@@ -501,16 +532,15 @@ mod tests {
             assert_eq!(got.json, manifest, "{name}");
             assert_eq!(hex::encode(got.hash), hash, "{name}");
 
-            let got = group(
+            let order = Order {
                 class,
-                &Placement {
-                    auditor: &order.auditor,
-                    attributes: &order.attributes,
-                    most_per_block: order.most_per_block,
-                },
-            )
-            .unwrap();
+                auditor: order.auditor,
+                attributes: order.attributes,
+                most_per_block: order.most_per_block,
+            };
+            let got = order.group().unwrap();
             assert_eq!(hex::encode(got.encode_to_vec()), encoded, "{name}");
+            assert_eq!(Order::of(&got), Some(order), "{name}");
         }
     }
 
@@ -671,61 +701,140 @@ mod tests {
         }
     }
 
+    fn order() -> Order {
+        Order {
+            class: class::parse("c-2vcpu-4gb").unwrap(),
+            auditor: AUDITOR.into(),
+            attributes: BTreeMap::from([("region".into(), "eu".into())]),
+            most_per_block: 1,
+        }
+    }
+
     /// An order never leaves without the auditor of the installation and a price, and the type of
     /// TEE is never the choice of a program.
     #[test]
     fn an_order_without_its_limits_is_refused() {
-        let none = BTreeMap::new();
-        let class = class::parse("c-2vcpu-4gb").unwrap();
-        let placement = Placement {
-            auditor: AUDITOR,
-            attributes: &none,
-            most_per_block: 1,
-        };
-        assert!(group(class, &placement).is_ok());
+        assert!(order().group().is_ok());
 
-        let refused = |placement: Placement<'_>| group(class, &placement).unwrap_err();
-        let attribute = |name: &str| BTreeMap::from([(name.to_owned(), "none".to_owned())]);
-        let tee = attribute(TEE_ATTRIBUTE);
+        let refused = |change: &dyn Fn(&mut Order)| {
+            let mut order = order();
+            change(&mut order);
+            order.group().unwrap_err()
+        };
         for auditor in [
             "",
             "akash1auditor",
             "cosmos1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
         ] {
             assert_eq!(
-                refused(Placement {
-                    auditor,
-                    ..placement
-                }),
+                refused(&|order| order.auditor = auditor.into()),
                 ManifestError::Auditor
             );
         }
         for most_per_block in [0, MOST_PER_BLOCK + 1, u64::MAX] {
             assert_eq!(
-                refused(Placement {
-                    most_per_block,
-                    ..placement
-                }),
+                refused(&|order| order.most_per_block = most_per_block),
                 ManifestError::Price
             );
         }
+        let attribute = |order: &mut Order, name: &str| {
+            order.attributes.insert(name.to_owned(), "none".to_owned());
+        };
         assert_eq!(
-            refused(Placement {
-                attributes: &attribute("two words"),
-                ..placement
-            }),
+            refused(&|order| attribute(order, "two words")),
             ManifestError::Attribute("two words".into())
         );
         assert_eq!(
-            refused(Placement {
-                attributes: &tee,
-                ..placement
-            }),
+            refused(&|order| attribute(order, TEE_ATTRIBUTE)),
             ManifestError::Tee
         );
         assert_eq!(
-            group(class::parse("gpu-l4x1-24gb").unwrap(), &placement),
-            Err(ManifestError::Cards("gpu-l4x1-24gb".into()))
+            refused(&|order| order.class = class::parse("gpu-l4x1-24gb").unwrap()),
+            ManifestError::Cards("gpu-l4x1-24gb".into())
         );
+    }
+
+    /// A group that says anything else than an order, on any of its levels, is not an order.
+    #[test]
+    fn a_group_with_anything_more_is_not_an_order() {
+        use buffa::{UnknownField, UnknownFieldData};
+
+        type Change = fn(&mut GroupSpec);
+        let unknown = || UnknownField {
+            number: 99,
+            data: UnknownFieldData::Varint(1),
+        };
+        let changes: [(&str, Change); 12] = [
+            ("another name", |group| group.name = "other".into()),
+            ("two units", |group| {
+                group.resources.push(group.resources[0].clone());
+            }),
+            ("no unit", |group| group.resources.clear()),
+            ("two cells", |group| group.resources[0].count = 2),
+            ("another coin", |group| {
+                group.resources[0].price.get_or_insert_default().denom = "uakt".into();
+            }),
+            ("a part of a coin", |group| {
+                group.resources[0].price.get_or_insert_default().amount = "1".into();
+            }),
+            ("a price with a zero in front", |group| {
+                group.resources[0]
+                    .price
+                    .get_or_insert_default()
+                    .amount
+                    .insert(0, '0');
+            }),
+            ("another auditor beside", |group| {
+                let requirements = group.requirements.get_or_insert_default();
+                let signed_by = requirements.signed_by.get_or_insert_default();
+                signed_by.all_of.push(AUDITOR.into());
+            }),
+            ("any of", |group| {
+                let requirements = group.requirements.get_or_insert_default();
+                let signed_by = requirements.signed_by.get_or_insert_default();
+                signed_by.any_of.push(AUDITOR.into());
+            }),
+            ("another order of the attributes", |group| {
+                group
+                    .requirements
+                    .get_or_insert_default()
+                    .attributes
+                    .reverse();
+            }),
+            ("another type of TEE", |group| {
+                let requirements = group.requirements.get_or_insert_default();
+                requirements.attributes.last_mut().unwrap().value = "none".into();
+            }),
+            ("resources of no class", |group| {
+                let resource = group.resources[0].resource.get_or_insert_default();
+                resource.memory.get_or_insert_default().quantity = ResourceValue {
+                    val: b"1".to_vec(),
+                    ..Default::default()
+                }
+                .into();
+            }),
+        ];
+        let good = order().group().unwrap();
+        assert_eq!(Order::of(&good), Some(order()));
+        for (name, change) in changes {
+            let mut group = good.clone();
+            change(&mut group);
+            assert_ne!(group, good, "{name}");
+            assert_eq!(Order::of(&group), None, "{name}");
+        }
+
+        let mut deep = good.clone();
+        let resource = deep.resources[0].resource.get_or_insert_default();
+        resource
+            .cpu
+            .get_or_insert_default()
+            .units
+            .get_or_insert_default()
+            .__buffa_unknown_fields
+            .push(unknown());
+        assert_eq!(Order::of(&deep), None);
+        let mut top = good;
+        top.__buffa_unknown_fields.push(unknown());
+        assert_eq!(Order::of(&top), None);
     }
 }
