@@ -434,8 +434,8 @@ poda; stan to warunki `Admitted` i `PodReady`, nazwa i adres poda. Typy zależą
 `k8s.io/api` i `k8s.io/apimachinery`. CRD i rolę z nich generuje operator.
 
 Raport komórki (`report_data`, FW-279, FW-304) ma trzy domeny: `nonce`, `tls` i `secrets`. Liczą je
-Go (`aura/attestation`), Rust (`cell::report_data`) i aura-cell, każde na tych samych wektorach
-`aura/attestation/testdata/report-data.json` z niezależnego generatora
+Go (`aura/attestation`) i Rust (`cell::report_data`, którym liczy je też aura-cell), oba na tych
+samych wektorach `aura/attestation/testdata/report-data.json` z niezależnego generatora
 `testdata/gen/report_data.py`. `cell::quote` w Rust sprawdza raport: `dev` tylko dla najmu z TEE
 na łańcuchu localnetu, `none` tylko dla najmu bez TEE, SNP i TDX odmawia.
 

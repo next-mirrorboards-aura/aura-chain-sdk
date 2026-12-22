@@ -1,12 +1,11 @@
-//! Najem komórki, który `report_data` wiąże (FW-279), wzięty z aura-cell (183cc1e,
-//! `src/lease.rs`): te same reguły, ten sam tekst i te same bajty.
+//! Najem komórki, który `report_data` wiąże (FW-279); aura-cell czyta go tym typem.
 //!
 //! Operator podaje go komórce w `AURA_CELL_LEASE` w formie `owner/dseq/gseq/oseq/provider`
 //! (`LeaseID.String()` łańcucha), a komórka i SDK przyjmują tylko tę jedną formę: pięć pól, liczby
 //! dziesiętne bez znaku i bez zer wiodących, i najem, jaki przyjmuje łańcuch (`LeaseID.Validate`).
 //! `owner` i `provider` to różne kanoniczne adresy bech32 z prefiksem [`ADDRESS_PREFIX`],
 //! a `dseq`, `gseq` i `oseq` nie są zerem. Te same reguły ma `attestation.ParseLease` SDK Go;
-//! wszystkie trzy sprawdzają odrzucone wektory `aura/attestation/testdata/report-data.json`.
+//! oba sprawdzają odrzucone wektory `aura/attestation/testdata/report-data.json`.
 //!
 //! Najem w raporcie broni przed przekaźnikiem najemcy: raport komórki innego najmu nie przejdzie
 //! za raport najmu, o który pyta klient. Przed providerem, który ustawia tę zmienną, nie broni:

@@ -151,24 +151,6 @@ func TestTheRejectedLeasesOfTheVectorsAreRefused(t *testing.T) {
 	}
 }
 
-// The vectors of the SDK are those of aura-cell, byte for byte: both sides of FW-279 check the same
-// ones. The workspace is the one build root, so aura-cell is always next to the SDK.
-func TestTheVectorsAreThoseOfAuraCell(t *testing.T) {
-	ours, err := os.ReadFile("testdata/report-data.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	theirs, err := os.ReadFile("../../../aura-cell/tests/report-data.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if !bytes.Equal(ours, theirs) {
-		t.Error("testdata/report-data.json is not tests/report-data.json of aura-cell")
-	}
-}
-
 // testLease is the lease of the first vector.
 func testLease(t *testing.T) mtypes.LeaseID {
 	t.Helper()
