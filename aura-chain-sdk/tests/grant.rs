@@ -1,7 +1,12 @@
 //! Grant opłat aury na wektorach `testdata/grant/vectors.json` z niezależnego generatora.
 
 use aura_chain_sdk::grant::{self, Allowance, GrantError};
-use aura_chain_sdk::proto::aura::catalog::v1::MsgPinPolicyRequest;
+use aura_chain_sdk::proto::akash::deployment::v1beta4::{
+    MsgCloseDeployment, MsgCreateDeployment, MsgUpdateDeployment,
+};
+use aura_chain_sdk::proto::akash::escrow::v1::MsgAccountDeposit;
+use aura_chain_sdk::proto::akash::market::v1beta5::MsgCreateLease;
+use aura_chain_sdk::proto::aura::catalog::v1::{MsgBindLeaseRequest, MsgPinPolicyRequest};
 use aura_chain_sdk::proto::aura::policy::v1::{
     MsgAcceptPolicyAdminRequest, MsgCreatePolicyRequest, MsgOfferPolicyAdminRequest,
     MsgWritePolicyRequest,
@@ -153,10 +158,17 @@ fn the_messages_are_the_messages_compiled_in_the_sdk() {
         MsgWritePolicyRequest::FULL_NAME,
         MsgOfferPolicyAdminRequest::FULL_NAME,
         MsgAcceptPolicyAdminRequest::FULL_NAME,
+        MsgBindLeaseRequest::FULL_NAME,
+        MsgCreateDeployment::FULL_NAME,
+        MsgUpdateDeployment::FULL_NAME,
+        MsgCloseDeployment::FULL_NAME,
+        MsgAccountDeposit::FULL_NAME,
+        MsgCreateLease::FULL_NAME,
     ];
-    for (message, name) in grant::MESSAGES.iter().zip(compiled) {
-        assert_eq!(*message, format!("/{name}"));
-    }
+    assert_eq!(
+        grant::MESSAGES.to_vec(),
+        compiled.map(|name| format!("/{name}"))
+    );
 }
 
 #[test]

@@ -22,14 +22,20 @@ use crate::proto::cosmos::feegrant::v1beta1::{
     AllowedMsgAllowance, BasicAllowance, MsgGrantAllowance, MsgRevokeAllowance, PeriodicAllowance,
 };
 
-/// Adresy typów wiadomości, za które płaci grant, w tej kolejności: przypięcie polityki usługi
-/// i wiadomości modułu polityk. Grant z inną listą (także w innej kolejności) to nie ten kształt.
-pub const MESSAGES: [&str; 5] = [
+/// Adresy typów wiadomości, za które płaci grant, w tej kolejności: przypięcie polityki usługi,
+/// wiadomości modułu polityk, wiązanie usługi z najmem i wdrożenia najemcy. Grant z inną listą (także w innej kolejności) to nie ten kształt.
+pub const MESSAGES: [&str; 11] = [
     "/aura.catalog.v1.MsgPinPolicyRequest",
     "/aura.policy.v1.MsgCreatePolicyRequest",
     "/aura.policy.v1.MsgWritePolicyRequest",
     "/aura.policy.v1.MsgOfferPolicyAdminRequest",
     "/aura.policy.v1.MsgAcceptPolicyAdminRequest",
+    "/aura.catalog.v1.MsgBindLeaseRequest",
+    "/akash.deployment.v1beta4.MsgCreateDeployment",
+    "/akash.deployment.v1beta4.MsgUpdateDeployment",
+    "/akash.deployment.v1beta4.MsgCloseDeployment",
+    "/akash.escrow.v1.MsgAccountDeposit",
+    "/akash.market.v1beta5.MsgCreateLease",
 ];
 
 /// Najkrótszy okres grantu: godzina.

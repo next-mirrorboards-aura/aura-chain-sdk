@@ -28,6 +28,12 @@ MESSAGES = [
     "/aura.policy.v1.MsgWritePolicyRequest",
     "/aura.policy.v1.MsgOfferPolicyAdminRequest",
     "/aura.policy.v1.MsgAcceptPolicyAdminRequest",
+    "/aura.catalog.v1.MsgBindLeaseRequest",
+    "/akash.deployment.v1beta4.MsgCreateDeployment",
+    "/akash.deployment.v1beta4.MsgUpdateDeployment",
+    "/akash.deployment.v1beta4.MsgCloseDeployment",
+    "/akash.escrow.v1.MsgAccountDeposit",
+    "/akash.market.v1beta5.MsgCreateLease",
 ]
 LEAST_PERIOD_SECONDS = 3600
 MOST_PERIOD_SECONDS = 30 * 24 * 3600
