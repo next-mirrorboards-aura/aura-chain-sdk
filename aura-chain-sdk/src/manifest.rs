@@ -131,7 +131,7 @@ pub enum ManifestError {
     /// Manifest jest dłuższy niż [`MOST_BYTES`].
     #[error("the manifest has {0} bytes, more than {MOST_BYTES}")]
     Long(usize),
-    /// Nazwa atrybutu nie jest z tych, które przyjmuje Akash, więc nie ma jej żaden provider.
+    /// Nazwy atrybutu Akash nie przyjmuje od providera.
     #[error("{0:?} is not a name of an attribute")]
     Attribute(String),
     /// Zlecenie podaje rodzaj TEE wśród atrybutów.

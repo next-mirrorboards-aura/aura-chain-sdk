@@ -46,7 +46,7 @@ pub enum MarketError {
     /// Dowód nie dowodzi wpisu (ani jego braku) względem AppHash.
     #[error(transparent)]
     Proof(#[from] InvalidProof),
-    /// Udowodnione bajty nie są wpisem, jaki zapisuje łańcuch.
+    /// Udowodnione bajty nie są wpisem, który da się rozumieć na jeden sposób.
     #[error("a proven entry of the market that does not decode")]
     Undecodable,
     /// Udowodniony wpis mówi o czym innym niż klucz, pod którym leży.
@@ -72,18 +72,28 @@ pub struct Price {
     pub amount: u128,
 }
 
-/// Stan najmu.
+/// Stan najmu przy ostatniej transakcji, która go dotyczyła. Łańcuch rozlicza najem dopiero przy
+/// takiej transakcji, więc trwający może już nie mieć środków: mówi o tym [`Escrow::pays_at`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeaseState {
-    /// Trwa.
+    /// Nikt go nie zamknął ani nie wypowiedział.
     Active,
-    /// Provider zapowiedział koniec; do końca okresu wypowiedzenia najem jeszcze trwa.
-    Reclaiming,
-    /// Skończył się depozyt.
+    /// Provider wypowiedział najem i może go zamknąć od czasu bloku `deadline`.
+    Reclaiming {
+        /// Koniec okresu wypowiedzenia w sekundach Unixa.
+        deadline: u64,
+    },
+    /// Rozliczenie nie znalazło środków.
     InsufficientFunds,
     /// Zamknięty.
-    Closed,
+    Closed {
+        /// Czy zamknął go provider, a nie najemca albo łańcuch.
+        by_provider: bool,
+    },
 }
+
+/// Powody zamknięcia najmu, które podaje provider (`LeaseClosedReason` Akasha).
+const PROVIDER_REASONS: std::ops::Range<i32> = 10_000..20_000;
 
 /// Najem na rynku.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,13 +109,15 @@ pub struct Leased {
 pub struct Escrow {
     /// Wysokość ostatniego rozliczenia: od niej `funds` maleje o cenę co blok.
     pub settled_at: u64,
-    /// Środki po ostatnim rozliczeniu według monet, razy [`DECIMAL`].
+    /// Środki po ostatnim rozliczeniu według monet, razy [`DECIMAL`]; dług to 0, tak jak liczy go
+    /// łańcuch przy następnej wpłacie.
     pub funds: BTreeMap<String, u128>,
 }
 
 impl Escrow {
-    /// Ostatnia wysokość, do której środki starczają na najem w cenie `price`, gdy nikt konta nie
-    /// doładuje.
+    /// Wysokość, do której środki starczają co najmniej na jedyny najem wdrożenia w cenie `price`,
+    /// gdy nikt konta nie doładuje. Łańcuch obcina należność do całych monet, więc przy cenie
+    /// ułamkowej najem może potrwać kilka bloków dłużej.
     pub fn paid_until(&self, price: &Price) -> u64 {
         let funds = self.funds.get(&price.denom).copied().unwrap_or(0);
         // Cena zerowa nie zużywa środków.
@@ -113,14 +125,20 @@ impl Escrow {
         self.settled_at
             .saturating_add(u64::try_from(blocks).unwrap_or(u64::MAX))
     }
+
+    /// Czy jedyny najem wdrożenia w cenie `price` ma środki na wysokości `height`. Konto otwarte
+    /// i najem trwający tego nie mówią: bez transakcji łańcuch nie zauważa, że środki się skończyły.
+    pub fn pays_at(&self, price: &Price, height: u64) -> bool {
+        self.paid_until(price) >= height
+    }
 }
 
 /// Klucz wdrożenia `dseq` najemcy `owner` w [`DEPLOYMENT_STORE`].
-pub fn deployment_key(owner: &str, dseq: u64) -> Vec<u8> {
+pub fn deployment_key(owner: &str, dseq: u64) -> Result<Vec<u8>, MarketError> {
     let mut key = vec![0x11, 0x01];
-    text(&mut key, owner);
+    text(&mut key, tenant(owner)?);
     key.extend(dseq.to_be_bytes());
-    key
+    Ok(key)
 }
 
 /// Klucz najmu `lease` w [`MARKET_STORE`].
@@ -137,11 +155,11 @@ pub fn lease_key(lease: &Lease) -> Vec<u8> {
 }
 
 /// Klucz otwartego konta z depozytem wdrożenia `dseq` najemcy `owner` w [`ESCROW_STORE`]. Konto
-/// zamknięte albo bez środków leży pod innym kluczem.
-pub fn escrow_key(owner: &str, dseq: u64) -> Vec<u8> {
+/// zamknięte albo rozliczone bez środków leży pod innym kluczem.
+pub fn escrow_key(owner: &str, dseq: u64) -> Result<Vec<u8>, MarketError> {
     let mut key = vec![0x11, 0x00, 0x01];
-    key.extend_from_slice(format!("/deployment/{owner}/{dseq}").as_bytes());
-    key
+    key.extend_from_slice(format!("/deployment/{}/{dseq}", tenant(owner)?).as_bytes());
+    Ok(key)
 }
 
 /// Klucz providera `provider` w [`PROVIDER_STORE`].
@@ -165,7 +183,7 @@ pub fn proven_deployment(
     dseq: u64,
     proven: &Proven,
 ) -> Result<Option<Deployment>, MarketError> {
-    let key = deployment_key(owner, dseq);
+    let key = deployment_key(owner, dseq)?;
     let Some(stored) = entry::<deploymentv1::Deployment>(app_hash, DEPLOYMENT_STORE, &key, proven)?
     else {
         return Ok(None);
@@ -216,9 +234,18 @@ pub fn proven_lease(
     }
     let state = match stored.state.as_known() {
         Some(lease::State::active) => LeaseState::Active,
-        Some(lease::State::reclaiming) => LeaseState::Reclaiming,
+        Some(lease::State::reclaiming) => LeaseState::Reclaiming {
+            deadline: stored
+                .reclamation
+                .as_option()
+                .and_then(|reclamation| u64::try_from(reclamation.deadline).ok())
+                .filter(|deadline| *deadline != 0)
+                .ok_or(MarketError::Undecodable)?,
+        },
         Some(lease::State::insufficient_funds) => LeaseState::InsufficientFunds,
-        Some(lease::State::closed) => LeaseState::Closed,
+        Some(lease::State::closed) => LeaseState::Closed {
+            by_provider: PROVIDER_REASONS.contains(&stored.reason.to_i32()),
+        },
         _ => return Err(MarketError::Undecodable),
     };
     let price = stored.price.as_option().ok_or(MarketError::Undecodable)?;
@@ -231,15 +258,15 @@ pub fn proven_lease(
     }))
 }
 
-/// Otwarte konto z klucza [`escrow_key`]; `None` także wtedy, gdy konto jest zamknięte albo bez
-/// środków.
+/// Otwarte konto z klucza [`escrow_key`]; `None`, gdy konta nie było, jest zamknięte albo łańcuch
+/// rozliczył je bez środków. Czy otwarte konto jeszcze płaci, mówi [`Escrow::pays_at`].
 pub fn proven_escrow(
     app_hash: &[u8],
     owner: &str,
     dseq: u64,
     proven: &Proven,
 ) -> Result<Option<Escrow>, MarketError> {
-    let key = escrow_key(owner, dseq);
+    let key = escrow_key(owner, dseq)?;
     let Some(stored) = entry::<escrowv1::AccountState>(app_hash, ESCROW_STORE, &key, proven)?
     else {
         return Ok(None);
@@ -249,7 +276,11 @@ pub fn proven_escrow(
     }
     let mut funds = BTreeMap::new();
     for balance in &stored.funds {
-        let amount = decimal(&balance.amount)?;
+        // Dług zostaje na otwartym koncie, gdy najem opłaciła jeszcze inna moneta.
+        let amount = match balance.amount.strip_prefix('-') {
+            Some(debt) => decimal(debt).map(|_| 0)?,
+            None => decimal(&balance.amount)?,
+        };
         if funds.insert(denom(&balance.denom)?, amount).is_some() {
             return Err(MarketError::Undecodable);
         }
@@ -278,6 +309,11 @@ pub fn proven_host(
 
 /// Atrybuty providera `provider`, które poświadczył `auditor`, z klucza [`attributes_key`]. To
 /// wpis audytora, nie to, co provider mówi o sobie.
+///
+/// Węzeł zapisuje poświadczenia bez sprawdzania, także puste i z powtórzonym kluczem. Takie
+/// poświadczenie jest tu błędem, a puste obok pytanego klucza psuje dowód braku, więc
+/// [`MarketError::Proof`] nie znaczy tu, że węzeł kłamie. Provider bez poświadczenia nigdy nie
+/// wychodzi na poświadczonego.
 pub fn proven_attributes(
     app_hash: &[u8],
     provider: &str,
@@ -321,6 +357,15 @@ fn text(key: &mut Vec<u8>, part: &str) {
     key.push(0);
 }
 
+/// Adres najemcy w kluczu, w którym leży tekst: literówka dałaby udowodniony brak wpisu.
+fn tenant(owner: &str) -> Result<&str, MarketError> {
+    if account::is_address(owner) {
+        Ok(owner)
+    } else {
+        Err(MarketError::NotAnAddress)
+    }
+}
+
 /// Bajty konta w kluczu, po bajcie długości (`address.LengthPrefix`).
 fn account_bytes(key: &mut Vec<u8>, text: &str) -> Result<(), MarketError> {
     let bytes =
@@ -338,8 +383,7 @@ fn denom(text: &str) -> Result<String, MarketError> {
     }
 }
 
-/// Kwota `LegacyDec` w proto: liczba całkowita razy [`DECIMAL`], bez przecinka. Ujemnej otwarte
-/// konto i cena nie mają.
+/// Nieujemna kwota `LegacyDec` w proto: liczba całkowita razy [`DECIMAL`], bez przecinka.
 fn decimal(text: &str) -> Result<u128, MarketError> {
     if text == "0" {
         return Ok(0);

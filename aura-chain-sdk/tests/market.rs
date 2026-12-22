@@ -75,7 +75,7 @@ impl Entry {
         match self.kind.as_str() {
             "deployment" => (
                 market::DEPLOYMENT_STORE,
-                market::deployment_key(&self.owner, self.dseq),
+                market::deployment_key(&self.owner, self.dseq).unwrap(),
             ),
             "lease" => (
                 market::MARKET_STORE,
@@ -83,7 +83,7 @@ impl Entry {
             ),
             "escrow" => (
                 market::ESCROW_STORE,
-                market::escrow_key(&self.owner, self.dseq),
+                market::escrow_key(&self.owner, self.dseq).unwrap(),
             ),
             "host" => (
                 market::PROVIDER_STORE,
@@ -111,16 +111,24 @@ impl Entry {
             "lease" => {
                 let lease = Lease::parse(&self.lease).unwrap();
                 market::proven_lease(root, &lease, proven)?.map(|leased| {
-                    json!({
-                        "state": match leased.state {
-                            LeaseState::Active => "active",
-                            LeaseState::Reclaiming => "reclaiming",
-                            LeaseState::InsufficientFunds => "insufficient_funds",
-                            LeaseState::Closed => "closed",
-                        },
+                    let mut read = json!({
                         "denom": leased.price.denom,
                         "amount": leased.price.amount.to_string(),
-                    })
+                    });
+                    read["state"] = match leased.state {
+                        LeaseState::Active => "active",
+                        LeaseState::Reclaiming { deadline } => {
+                            read["deadline"] = deadline.into();
+                            "reclaiming"
+                        }
+                        LeaseState::InsufficientFunds => "insufficient_funds",
+                        LeaseState::Closed { by_provider } => {
+                            read["by_provider"] = by_provider.into();
+                            "closed"
+                        }
+                    }
+                    .into();
+                    read
                 })
             }
             "escrow" => {
@@ -142,8 +150,8 @@ impl Entry {
     }
 }
 
-/// Every entry the chain writes is read under the root of the block, and an entry it does not
-/// write is refused by its reason.
+/// Every entry is read under the root of the block as the keepers of the node read it, and an entry
+/// that says nothing certain is refused by its reason.
 #[test]
 fn the_market_is_read_with_its_proof() {
     let vectors = vectors();
@@ -214,6 +222,11 @@ fn a_key_needs_an_address_of_aura() {
     ] {
         assert_eq!(market::provider_key(bad), Err(MarketError::NotAnAddress));
         assert_eq!(
+            market::deployment_key(bad, 7),
+            Err(MarketError::NotAnAddress)
+        );
+        assert_eq!(market::escrow_key(bad, 7), Err(MarketError::NotAnAddress));
+        assert_eq!(
             market::attributes_key(good, bad),
             Err(MarketError::NotAnAddress)
         );
@@ -234,5 +247,8 @@ fn an_account_pays_for_whole_blocks_from_its_settlement() {
     assert_eq!(account("uact", 9).paid_until(&price(10)), 40);
     assert_eq!(account("uakt", 25).paid_until(&price(10)), 40);
     assert_eq!(account("uact", 25).paid_until(&price(0)), u64::MAX);
+    let paying = |height| account("uact", 25).pays_at(&price(10), height);
+    assert!(paying(42));
+    assert!(!paying(43));
     assert_eq!(account("uact", u128::MAX).paid_until(&price(1)), u64::MAX);
 }

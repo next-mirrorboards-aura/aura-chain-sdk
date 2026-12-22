@@ -38,7 +38,7 @@ type manifestVectors struct {
 }
 
 // manifestLimits to najwyższa cena za blok, nazwy zmiennych, które komórka może i nie może mieć,
-// i nazwy atrybutów, które Akash przyjmuje i odrzuca.
+// i nazwy atrybutów, które Akash przyjmuje i odrzuca u providera.
 type manifestLimits struct {
 	MostPrice         int64    `json:"most_per_block"`
 	Variables         []string `json:"variables"`
@@ -52,7 +52,7 @@ var limits = manifestLimits{
 	Variables:         []string{"PORT", "nvidia_visible_devices", "MY_NVIDIA_VISIBLE_DEVICES"},
 	RefusedVariables:  []string{"NVIDIA_VISIBLE_DEVICES", "NVIDIA_"},
 	Attributes:        []string{"ab", "region", "aura-guard/aura", "a.b_c-d/9", "a" + strings.Repeat("b", 126)},
-	RefusedAttributes: []string{"", "a", "9a", "-a", "a b", "a:b", "aż", "a" + strings.Repeat("b", 128)},
+	RefusedAttributes: []string{"", "a", "9a", "-a", "a b", "a:b", "aż", "a*", "a" + strings.Repeat("b", 127)},
 }
 
 // The limits are the ones of the chain, of Akash and of the provider of aura.
@@ -65,7 +65,7 @@ func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
 		}
 	}
 
-	attribute := regexp.MustCompile(attrv1.AttributeNameRegexpStringWildcard)
+	attribute := regexp.MustCompile(attrv1.AttributeNameRegexpString)
 	for _, name := range limits.Attributes {
 		if !attribute.MatchString(name) {
 			t.Errorf("Akash refuses the attribute %q", name)
