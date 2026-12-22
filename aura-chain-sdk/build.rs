@@ -10,6 +10,7 @@ const FILES: &[&str] = &[
     "akash/base/resources/v1beta4/resources.proto",
     "akash/base/resources/v1beta4/resourcevalue.proto",
     "akash/base/resources/v1beta4/storage.proto",
+    "akash/cert/v1/cert.proto",
     "akash/deployment/v1/deployment.proto",
     "akash/deployment/v1beta4/deploymentmsg.proto",
     "akash/deployment/v1beta4/groupspec.proto",

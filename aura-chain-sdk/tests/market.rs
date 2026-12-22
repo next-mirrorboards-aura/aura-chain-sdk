@@ -29,6 +29,8 @@ struct Entry {
     provider: String,
     #[serde(default)]
     auditor: String,
+    #[serde(default)]
+    serial: String,
     proof: Proof,
     want: Value,
     #[serde(default)]
@@ -93,8 +95,16 @@ impl Entry {
                 market::AUDIT_STORE,
                 market::attributes_key(&self.provider, &self.auditor).unwrap(),
             ),
+            "certificate" => (
+                market::CERTIFICATE_STORE,
+                market::certificate_key(&self.provider, &self.serial()).unwrap(),
+            ),
             kind => panic!("{kind}"),
         }
+    }
+
+    fn serial(&self) -> Vec<u8> {
+        hex::decode(&self.serial).unwrap()
     }
 
     /// Wpis przeczytany z dowodem względem `root`, w zapisie wektorów.
@@ -144,6 +154,10 @@ impl Entry {
             "host" => market::proven_host(root, &self.provider, proven)?.map(Value::from),
             "attributes" => market::proven_attributes(root, &self.provider, &self.auditor, proven)?
                 .map(|attributes| json!(attributes)),
+            "certificate" => {
+                market::proven_certificate(root, &self.provider, &self.serial(), proven)?
+                    .map(|der| hex::encode(der).into())
+            }
             kind => panic!("{kind}"),
         };
         Ok(read.unwrap_or(Value::Null))
@@ -231,6 +245,24 @@ fn a_key_needs_an_address_of_aura() {
             Err(MarketError::NotAnAddress)
         );
     }
+}
+
+#[test]
+fn a_serial_number_has_one_form() {
+    let owner = "akash1s3x2yhc4qf59gf53hwsnhkh7gqa3eryxutp665";
+    let key = market::certificate_key(owner, &[1, 0]).unwrap();
+    assert!(key.ends_with(&[2, 1, 0]));
+    assert!(market::certificate_key(owner, &[1; 40]).is_ok());
+    for bad in [&[][..], &[0], &[0, 1], &[1; 41], &[1; 300]] {
+        assert_eq!(
+            market::certificate_key(owner, bad),
+            Err(MarketError::NotASerial)
+        );
+    }
+    assert_eq!(
+        market::certificate_key("akash1", &[1]),
+        Err(MarketError::NotAnAddress)
+    );
 }
 
 #[test]

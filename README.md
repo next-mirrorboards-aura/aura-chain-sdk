@@ -271,12 +271,14 @@ Akasha (`go test ./aura/provider/client -update`) i sprawdza na nich uprawnienia
 ## Rynek najmów
 
 `market` (tylko Rust) czyta z dowodem względem zaufanego nagłówka (FW-296) to, na czym stoi
-wdrożenie: wdrożenie ze skrótem manifestu, najem z ceną, otwarte konto z depozytem, adres providera i atrybuty, które poświadczył audytor instalacji (FW-319). Obok
-każdej funkcji `proven_*` jest klucz wpisu w magazynie modułu Akasha. Wpis pod kluczem innego albo
+wdrożenie: wdrożenie ze skrótem manifestu, najem z ceną, otwarte konto z depozytem, adres i
+certyfikat providera oraz atrybuty, które poświadczył audytor instalacji (FW-319). Obok każdej
+funkcji `proven_*` jest klucz wpisu w magazynie modułu Akasha. Wpis pod kluczem innego albo
 niejednoznaczny to odmowa. Łańcuch rozlicza najem dopiero przy transakcji, która go dotyczy, więc
-trwający najem i otwarte konto nie znaczą, że usługa jest opłacona: mówi to `Escrow::pays_at`. Wektory `testdata/market/vectors.json` zapisuje test
-Go (`go test ./aura/market -update`), a test węzła aury (`app/market_vectors_test.go`) czyta te same
-wpisy prawdziwymi keeperami, więc zmiana modułów Akasha, która przenosi wpis, zatrzymuje się tam.
+trwający najem i otwarte konto nie znaczą, że usługa jest opłacona: mówi to `Escrow::pays_at`.
+Wektory `testdata/market/vectors.json` zapisuje test Go (`go test ./aura/market -update`), a test
+węzła aury (`app/market_vectors_test.go`) czyta te same wpisy prawdziwymi keeperami, więc zmiana
+modułów Akasha, która przenosi wpis, zatrzymuje się tam.
 
 ## Polityka akcji
 

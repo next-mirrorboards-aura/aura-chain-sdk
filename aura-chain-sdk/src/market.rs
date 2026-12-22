@@ -1,5 +1,6 @@
 //! Stan rynku najmów aury z dowodem względem zaufanego nagłówka (FW-296): wdrożenie, najem, konto
-//! z depozytem, adres providera i atrybuty, które poświadczył audytor instalacji (FW-319).
+//! z depozytem, adres i certyfikat providera oraz atrybuty, które poświadczył audytor instalacji
+//! (FW-319).
 //!
 //! Klucze i wpisy są z modułów węzła Akasha w wersjach, z którymi stoi aura. Wektory
 //! `testdata/market/vectors.json` zapisuje test Go, a test węzła aury czyta te same wpisy
@@ -11,6 +12,8 @@
 
 use std::collections::BTreeMap;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use buffa::Message;
 use mirrorboards_chain_sdk::proof::{self, InvalidProof, Proven};
 use mirrorboards_chain_sdk::{address, tx};
@@ -18,6 +21,7 @@ use mirrorboards_chain_sdk::{address, tx};
 use crate::account;
 use crate::cell::lease::Lease;
 use crate::proto::akash::audit::v1::AuditedAttributesStore;
+use crate::proto::akash::cert::v1::{Certificate, State as CertificateState};
 use crate::proto::akash::deployment::v1::{self as deploymentv1, DeploymentID, deployment};
 use crate::proto::akash::escrow::types::v1 as escrowv1;
 use crate::proto::akash::market::v1::{self as marketv1, LeaseID, lease};
@@ -33,6 +37,11 @@ pub const ESCROW_STORE: &str = "escrow";
 pub const AUDIT_STORE: &str = "audit";
 /// Magazyn providerów.
 pub const PROVIDER_STORE: &str = "provider";
+/// Magazyn certyfikatów kont.
+pub const CERTIFICATE_STORE: &str = "cert";
+
+/// Najdłuższy numer certyfikatu, który przyjmuje łańcuch.
+const MOST_SERIAL_BYTES: usize = 40;
 
 /// Części całej monety w kwocie dziesiętnej Cosmos SDK (`LegacyDec`): 10^18.
 pub const DECIMAL: u128 = 1_000_000_000_000_000_000;
@@ -43,6 +52,9 @@ pub enum MarketError {
     /// Adres nie jest adresem konta aury.
     #[error("the text is not an aura account address")]
     NotAnAddress,
+    /// Numer certyfikatu nie jest liczbą od 1 w najkrótszym zapisie.
+    #[error("the text is not a serial number of a certificate")]
+    NotASerial,
     /// Dowód nie dowodzi wpisu (ani jego braku) względem AppHash.
     #[error(transparent)]
     Proof(#[from] InvalidProof),
@@ -173,6 +185,21 @@ pub fn provider_key(provider: &str) -> Result<Vec<u8>, MarketError> {
 pub fn attributes_key(provider: &str, auditor: &str) -> Result<Vec<u8>, MarketError> {
     let mut key = provider_key(provider)?;
     account_bytes(&mut key, auditor)?;
+    Ok(key)
+}
+
+/// Klucz ważnego certyfikatu `serial` konta `owner` w [`CERTIFICATE_STORE`]; `serial` to bajty
+/// liczby od najstarszego, bez zer na początku. Odwołany leży pod innym kluczem.
+pub fn certificate_key(owner: &str, serial: &[u8]) -> Result<Vec<u8>, MarketError> {
+    let length = u8::try_from(serial.len())
+        .ok()
+        .filter(|length| usize::from(*length) <= MOST_SERIAL_BYTES)
+        .filter(|_| serial.first().is_some_and(|first| *first != 0))
+        .ok_or(MarketError::NotASerial)?;
+    let mut key = vec![0x11, 0x01];
+    account_bytes(&mut key, owner)?;
+    key.push(length);
+    key.extend_from_slice(serial);
     Ok(key)
 }
 
@@ -307,6 +334,24 @@ pub fn proven_host(
     Ok(Some(stored.host_uri))
 }
 
+/// Certyfikat (DER) z klucza [`certificate_key`], którego konto nie odwołało. Terminu ważności
+/// i nazw w nim łańcuch nie pilnuje.
+pub fn proven_certificate(
+    app_hash: &[u8],
+    owner: &str,
+    serial: &[u8],
+    proven: &Proven,
+) -> Result<Option<Vec<u8>>, MarketError> {
+    let key = certificate_key(owner, serial)?;
+    let Some(stored) = entry::<Certificate>(app_hash, CERTIFICATE_STORE, &key, proven)? else {
+        return Ok(None);
+    };
+    if stored.state.as_known() != Some(CertificateState::valid) {
+        return Err(MarketError::AnotherEntry);
+    }
+    pem(&stored.cert).map(Some).ok_or(MarketError::Undecodable)
+}
+
 /// Atrybuty providera `provider`, które poświadczył `auditor`, z klucza [`attributes_key`]. To
 /// wpis audytora, nie to, co provider mówi o sobie.
 ///
@@ -381,6 +426,17 @@ fn denom(text: &str) -> Result<String, MarketError> {
     } else {
         Err(MarketError::Undecodable)
     }
+}
+
+/// Bajty jedynego certyfikatu z tekstu PEM bez nagłówków.
+fn pem(text: &[u8]) -> Option<Vec<u8>> {
+    let body = std::str::from_utf8(text)
+        .ok()?
+        .trim_ascii()
+        .strip_prefix("-----BEGIN CERTIFICATE-----")?
+        .strip_suffix("-----END CERTIFICATE-----")?
+        .replace(['\r', '\n'], "");
+    STANDARD.decode(body).ok().filter(|der| !der.is_empty())
 }
 
 /// Nieujemna kwota `LegacyDec` w proto: liczba całkowita razy [`DECIMAL`], bez przecinka.
