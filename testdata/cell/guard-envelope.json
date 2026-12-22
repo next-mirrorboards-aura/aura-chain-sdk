@@ -1,0 +1,119 @@
+{
+  "description": "The envelope of the guard a tenant puts in the env of a confidential service: guard is what the guard knows of the service and the installation (numbers in decimal, the checkpoint hash and the sender key in lowercase hex), envelope its variables, in ascending order of name. Go (ServiceGuard.Envelope) gives it; the Rust envelope of x is to read the same file.",
+  "cases": [
+    {
+      "name": "echo on a localnet",
+      "guard": {
+        "service_identity": "mania/echo",
+        "service_type": "mania/echo",
+        "catalog_version": 1,
+        "port": 8091,
+        "installation": "aura-localnet",
+        "mirrorboards_chain_id": "mirrorboards-localnet",
+        "checkpoint_height": 12,
+        "checkpoint_hash": "00000000000000000000000000000000000000000000000000000000000000ff",
+        "sender": "abababababababababababababababababababababababababababababababab",
+        "epoch": 1
+      },
+      "envelope": [
+        [
+          "AURA_GUARD_CATALOG_VERSION",
+          "1"
+        ],
+        [
+          "AURA_GUARD_CHAIN_ID",
+          "mirrorboards-localnet"
+        ],
+        [
+          "AURA_GUARD_CHECKPOINT_HASH",
+          "00000000000000000000000000000000000000000000000000000000000000ff"
+        ],
+        [
+          "AURA_GUARD_CHECKPOINT_HEIGHT",
+          "12"
+        ],
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "AURA_GUARD_INSTALLATION",
+          "aura-localnet"
+        ],
+        [
+          "AURA_GUARD_SENDER",
+          "abababababababababababababababababababababababababababababababab"
+        ],
+        [
+          "AURA_GUARD_SERVICE",
+          "127.0.0.1:8091"
+        ],
+        [
+          "AURA_GUARD_SERVICE_IDENTITY",
+          "mania/echo"
+        ],
+        [
+          "AURA_GUARD_SERVICE_TYPE",
+          "mania/echo"
+        ]
+      ]
+    },
+    {
+      "name": "the largest numbers",
+      "guard": {
+        "service_identity": "a.b/c-d",
+        "service_type": "x/y",
+        "catalog_version": 18446744073709551615,
+        "port": 65535,
+        "installation": "aura-1",
+        "mirrorboards_chain_id": "mirrorboards-1",
+        "checkpoint_height": 18446744073709551615,
+        "checkpoint_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "sender": "fefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefe",
+        "epoch": 18446744073709551615
+      },
+      "envelope": [
+        [
+          "AURA_GUARD_CATALOG_VERSION",
+          "18446744073709551615"
+        ],
+        [
+          "AURA_GUARD_CHAIN_ID",
+          "mirrorboards-1"
+        ],
+        [
+          "AURA_GUARD_CHECKPOINT_HASH",
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        ],
+        [
+          "AURA_GUARD_CHECKPOINT_HEIGHT",
+          "18446744073709551615"
+        ],
+        [
+          "AURA_GUARD_EPOCH",
+          "18446744073709551615"
+        ],
+        [
+          "AURA_GUARD_INSTALLATION",
+          "aura-1"
+        ],
+        [
+          "AURA_GUARD_SENDER",
+          "fefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefe"
+        ],
+        [
+          "AURA_GUARD_SERVICE",
+          "127.0.0.1:65535"
+        ],
+        [
+          "AURA_GUARD_SERVICE_IDENTITY",
+          "a.b/c-d"
+        ],
+        [
+          "AURA_GUARD_SERVICE_TYPE",
+          "x/y"
+        ]
+      ]
+    }
+  ]
+}
