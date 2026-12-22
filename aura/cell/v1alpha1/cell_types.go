@@ -36,15 +36,16 @@ type CellSpec struct {
 	// sprzęt TEE) ustawia operator z klasy i poufności.
 	Template corev1.PodTemplateSpec `json:"template"`
 
-	// Guard to jawna koperta strażnika komórki z SDL (FW-306): zmienne z GuardEnvelopeNames, które
-	// operator daje aura-cell, a nie kontenerowi najemcy. Ma ją dokładnie komórka, której klasa ma
+	// Guard to jawna koperta strażnika komórki (FW-306): zmienne z GuardEnvelopeNames (najemcy
+	// z env usługi w manifeście, punkty łańcuchów od providera), które operator daje aura-cell,
+	// a nie kontenerowi najemcy. Ma ją dokładnie komórka, której klasa ma
 	// aura-cell, czyli do K17 S5.7 komórka poufna: bez aura-cell usługa działałaby bez strażnika
 	// (FW-307), a aura-cell bez koperty miałby strażnika, który nie wstaje.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=25
+	// +kubebuilder:validation:MaxItems=20
 	Guard []GuardVar `json:"guard,omitempty"`
 }
 

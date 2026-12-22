@@ -15,28 +15,77 @@ import (
 // guardEnvironment to plik zmiennych strażnika, który przypina je też dla strażnika i aura-cell.
 const guardEnvironment = "../../../testdata/cell/guard-environment.json"
 
-// The variables of the guard in Go are the variables the file pins for the guard and aura-cell.
-func TestTheGuardVariablesAreTheFileOfTheSDK(t *testing.T) {
+// guardFile to plik zmiennych strażnika.
+type guardFile struct {
+	Envelope  []string `json:"envelope"`
+	Required  []string `json:"required"`
+	Addresses []string `json:"addresses"`
+	Endpoints []struct {
+		Name      string `json:"name"`
+		Attribute string `json:"attribute"`
+	} `json:"endpoints"`
+	Operator       map[string]string `json:"operator"`
+	Cell           map[string]string `json:"cell"`
+	AddressVectors struct {
+		Accept []string `json:"accept"`
+		Refuse []string `json:"refuse"`
+	} `json:"address_vectors"`
+}
+
+func readGuardFile(t *testing.T) guardFile {
+	t.Helper()
+
 	raw, err := os.ReadFile(guardEnvironment)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	var file struct {
-		Envelope []string          `json:"envelope"`
-		Operator map[string]string `json:"operator"`
-		Cell     map[string]string `json:"cell"`
-	}
+	var file guardFile
 	if err := json.Unmarshal(raw, &file); err != nil {
 		t.Fatal(err)
 	}
 
-	if !slices.Equal(v1alpha1.GuardEnvelopeNames, file.Envelope) {
-		t.Errorf("envelope: Go %v, file %v", v1alpha1.GuardEnvelopeNames, file.Envelope)
+	return file
+}
+
+// The variables of the guard in Go are the variables the file pins for the guard and aura-cell.
+func TestTheGuardVariablesAreTheFileOfTheSDK(t *testing.T) {
+	file := readGuardFile(t)
+
+	for name, lists := range map[string][2][]string{
+		"envelope":  {v1alpha1.GuardEnvelopeNames, file.Envelope},
+		"required":  {v1alpha1.GuardRequired, file.Required},
+		"addresses": {v1alpha1.GuardAddresses, file.Addresses},
+	} {
+		if !slices.Equal(lists[0], lists[1]) {
+			t.Errorf("%s: Go %v, file %v", name, lists[0], lists[1])
+		}
+
+		if !slices.IsSorted(lists[0]) {
+			t.Errorf("%s: not sorted", name)
+		}
+
+		for _, variable := range lists[0] {
+			if !strings.HasPrefix(variable, v1alpha1.GuardEnvelopePrefix) ||
+				!slices.Contains(v1alpha1.GuardEnvelopeNames, variable) {
+				t.Errorf("%s: %s is not of the envelope", name, variable)
+			}
+		}
 	}
 
-	if !slices.IsSorted(v1alpha1.GuardEnvelopeNames) {
-		t.Error("the names of the envelope are not sorted")
+	if len(file.Endpoints) != len(v1alpha1.GuardEndpoints) {
+		t.Fatalf("endpoints: Go %v, file %v", v1alpha1.GuardEndpoints, file.Endpoints)
+	}
+
+	for i, endpoint := range v1alpha1.GuardEndpoints {
+		if endpoint.Name != file.Endpoints[i].Name || endpoint.Attribute != file.Endpoints[i].Attribute ||
+			!slices.Contains(v1alpha1.GuardRequired, endpoint.Name) || !slices.Contains(v1alpha1.GuardAddresses, endpoint.Name) {
+			t.Errorf("endpoint %d: Go %v, file %v", i, endpoint, file.Endpoints[i])
+		}
+
+		if i > 0 && v1alpha1.GuardEndpoints[i-1].Name >= endpoint.Name {
+			t.Error("the endpoints are not sorted")
+		}
 	}
 
 	operator := map[string]string{}
@@ -65,6 +114,63 @@ func TestTheGuardVariablesAreTheFileOfTheSDK(t *testing.T) {
 	}
 }
 
+// An address of the envelope is IP:port in exactly the form netip and the guard write it.
+func TestAnAddressOfTheGuardIsCanonical(t *testing.T) {
+	vectors := readGuardFile(t).AddressVectors
+	if len(vectors.Accept) == 0 || len(vectors.Refuse) == 0 {
+		t.Fatal("no vectors")
+	}
+
+	for _, value := range vectors.Accept {
+		if address, err := v1alpha1.GuardAddress(value); err != nil || address.String() != value {
+			t.Errorf("%q: %v", value, err)
+		}
+	}
+
+	for _, value := range vectors.Refuse {
+		if _, err := v1alpha1.GuardAddress(value); !errors.Is(err, v1alpha1.ErrGuardAddress) {
+			t.Errorf("%q: %v", value, err)
+		}
+	}
+}
+
+// fullGuard to koperta ze wszystkimi zmiennymi wymaganymi.
+func fullGuard() []v1alpha1.GuardVar {
+	return []v1alpha1.GuardVar{
+		{Name: "AURA_GUARD_AURA", Value: "10.0.2.2:9090"},
+		{Name: "AURA_GUARD_AURA_RPC", Value: "10.0.2.2:26657"},
+		{Name: "AURA_GUARD_CHAIN", Value: "10.0.2.2:9190"},
+		{Name: "AURA_GUARD_CHAIN_ID", Value: "mirrorboards-localnet"},
+		{Name: "AURA_GUARD_CHECKPOINT_HASH", Value: strings.Repeat("ab", 32)},
+		{Name: "AURA_GUARD_CHECKPOINT_HEIGHT", Value: "7"},
+		{Name: "AURA_GUARD_EPOCH", Value: "1"},
+		{Name: "AURA_GUARD_INSTALLATION", Value: "aura-localnet"},
+		{Name: "AURA_GUARD_SENDER", Value: strings.Repeat("cd", 32)},
+		{Name: "AURA_GUARD_SERVICE", Value: "127.0.0.1:8091"},
+		{Name: "AURA_GUARD_SERVICE_IDENTITY", Value: "1.2.3"},
+		{Name: "AURA_GUARD_SERVICE_TYPE", Value: "mania/echo"},
+	}
+}
+
+// with zamienia albo dopisuje zmienną koperty.
+func with(envelope []v1alpha1.GuardVar, name, value string) []v1alpha1.GuardVar {
+	envelope = slices.Clone(envelope)
+	for i := range envelope {
+		if envelope[i].Name == name {
+			envelope[i].Value = value
+
+			return envelope
+		}
+	}
+
+	return append(envelope, v1alpha1.GuardVar{Name: name, Value: value})
+}
+
+// without usuwa zmienną koperty.
+func without(envelope []v1alpha1.GuardVar, name string) []v1alpha1.GuardVar {
+	return slices.DeleteFunc(slices.Clone(envelope), func(variable v1alpha1.GuardVar) bool { return variable.Name == name })
+}
+
 // The token file of the guard lies in its own directory on the token volume, and the state on
 // its own volume.
 func TestTheGuardFilesLieOnTheirVolumes(t *testing.T) {
@@ -77,46 +183,106 @@ func TestTheGuardFilesLieOnTheirVolumes(t *testing.T) {
 	}
 }
 
-// An envelope takes only its own variables, each once, with values an environment carries.
+// An envelope takes only its own variables, each once, with values an environment carries, every
+// variable the guard needs and addresses in their canonical form.
 func TestAGuardEnvelopeTakesOnlyItsVariables(t *testing.T) {
-	good := []v1alpha1.GuardVar{
-		{Name: "AURA_GUARD_SERVICE", Value: "127.0.0.1:8091"},
-		{Name: "KOREA_SERVER_LOG", Value: "info"},
-		{Name: "AURA_GUARD_CHECKPOINT_HASH", Value: strings.Repeat("ab", 32)},
-	}
-	if err := v1alpha1.CheckGuard(good); err != nil {
+	if err := v1alpha1.CheckGuard(fullGuard()); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := v1alpha1.CheckGuard(nil); err != nil {
+	if err := v1alpha1.CheckGuard(with(fullGuard(), "AURA_GUARD_MAX_CALLS", "64")); err != nil {
 		t.Fatal(err)
 	}
 
-	for name, envelope := range map[string]struct {
+	cases := map[string]struct {
 		vars []v1alpha1.GuardVar
 		want error
 	}{
-		"state":      {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_STATE", Value: "/tmp"}}, v1alpha1.ErrGuardName},
-		"state key":  {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_STATE_KEY", Value: "ab"}}, v1alpha1.ErrGuardName},
-		"listen":     {[]v1alpha1.GuardVar{{Name: "KOREA_SERVER_LISTEN", Value: "[::]:1"}}, v1alpha1.ErrGuardName},
-		"token file": {[]v1alpha1.GuardVar{{Name: "KOREA_CALLER_GUARD_TOKEN_FILE", Value: "/tmp/t"}}, v1alpha1.ErrGuardName},
-		"cell":       {[]v1alpha1.GuardVar{{Name: "AURA_CELL_PORT", Value: "1"}}, v1alpha1.ErrGuardName},
-		"other":      {[]v1alpha1.GuardVar{{Name: "PATH", Value: "/bin"}}, v1alpha1.ErrGuardName},
-		"lower case": {[]v1alpha1.GuardVar{{Name: "aura_guard_service", Value: "x"}}, v1alpha1.ErrGuardName},
-		"twice":      {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_EPOCH", Value: "1"}, {Name: "AURA_GUARD_EPOCH", Value: "2"}}, v1alpha1.ErrGuardTwice},
-		"nul":        {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_CHAIN_ID", Value: "a\x00b"}}, v1alpha1.ErrGuardValue},
-		"reference":  {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_SERVICE_IDENTITY", Value: "$(AURA_CELL_LEASE)"}}, v1alpha1.ErrGuardValue},
-		"dollars":    {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_CHAIN_ID", Value: "a$$b"}}, v1alpha1.ErrGuardValue},
-		"long":       {[]v1alpha1.GuardVar{{Name: "AURA_GUARD_CHAIN_ID", Value: strings.Repeat("a", v1alpha1.GuardValueLength+1)}}, v1alpha1.ErrGuardValue},
-	} {
+		"state":            {with(fullGuard(), "AURA_GUARD_STATE", "/tmp"), v1alpha1.ErrGuardName},
+		"state key":        {with(fullGuard(), "AURA_GUARD_STATE_KEY", "ab"), v1alpha1.ErrGuardName},
+		"listen":           {with(fullGuard(), "KOREA_SERVER_LISTEN", "[::]:1"), v1alpha1.ErrGuardName},
+		"server log":       {with(fullGuard(), "KOREA_SERVER_LOG", "trace"), v1alpha1.ErrGuardName},
+		"token file":       {with(fullGuard(), "KOREA_CALLER_GUARD_TOKEN_FILE", "/tmp/t"), v1alpha1.ErrGuardName},
+		"cell":             {with(fullGuard(), "AURA_CELL_PORT", "1"), v1alpha1.ErrGuardName},
+		"other":            {with(fullGuard(), "PATH", "/bin"), v1alpha1.ErrGuardName},
+		"lower case":       {with(fullGuard(), "aura_guard_service", "x"), v1alpha1.ErrGuardName},
+		"twice":            {append(fullGuard(), v1alpha1.GuardVar{Name: "AURA_GUARD_EPOCH", Value: "2"}), v1alpha1.ErrGuardTwice},
+		"empty":            {with(fullGuard(), "AURA_GUARD_CHAIN_ID", ""), v1alpha1.ErrGuardValue},
+		"empty, optional":  {with(fullGuard(), "AURA_GUARD_MAX_CALLS", ""), v1alpha1.ErrGuardValue},
+		"nul":              {with(fullGuard(), "AURA_GUARD_CHAIN_ID", "a\x00b"), v1alpha1.ErrGuardValue},
+		"reference":        {with(fullGuard(), "AURA_GUARD_SERVICE_IDENTITY", "$(AURA_CELL_LEASE)"), v1alpha1.ErrGuardValue},
+		"dollars":          {with(fullGuard(), "AURA_GUARD_CHAIN_ID", "a$$b"), v1alpha1.ErrGuardValue},
+		"long":             {with(fullGuard(), "AURA_GUARD_CHAIN_ID", strings.Repeat("a", v1alpha1.GuardValueLength+1)), v1alpha1.ErrGuardValue},
+		"service by name":  {with(fullGuard(), "AURA_GUARD_SERVICE", "localhost:8091"), v1alpha1.ErrGuardAddress},
+		"aura not canonic": {with(fullGuard(), "AURA_GUARD_AURA", "10.0.2.2:09090"), v1alpha1.ErrGuardAddress},
+		"empty envelope":   {nil, v1alpha1.ErrGuardMissing},
+	}
+	for _, name := range v1alpha1.GuardRequired {
+		cases["without "+name] = struct {
+			vars []v1alpha1.GuardVar
+			want error
+		}{without(fullGuard(), name), v1alpha1.ErrGuardMissing}
+	}
+	for _, name := range v1alpha1.GuardAddresses {
+		cases["a name for "+name] = struct {
+			vars []v1alpha1.GuardVar
+			want error
+		}{with(fullGuard(), name, "node:1"), v1alpha1.ErrGuardAddress}
+	}
+
+	for name, envelope := range cases {
 		if err := v1alpha1.CheckGuard(envelope.vars); !errors.Is(err, envelope.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 
-	longest := []v1alpha1.GuardVar{{Name: "AURA_GUARD_CHAIN_ID", Value: strings.Repeat("a", v1alpha1.GuardValueLength)}}
+	longest := with(fullGuard(), "AURA_GUARD_CHAIN_ID", strings.Repeat("a", v1alpha1.GuardValueLength))
 	if err := v1alpha1.CheckGuard(longest); err != nil {
 		t.Error(err)
+	}
+}
+
+// The env of a service of a confidential cell splits into the envelope of its guard, sorted, and
+// the env of its tenant, in order; a chain endpoint and an entry with no value are refused.
+func TestTheEnvOfAServiceSplitsIntoItsGuardAndItsTenant(t *testing.T) {
+	tenant, envelope, err := v1alpha1.SplitGuard([]string{
+		"KOREA_SERVER_MAX_STREAMS=64",
+		"AURA_GUARD_SERVICE=127.0.0.1:8091",
+		"aura_guard_epoch=1",
+		"AURA_GUARD_EPOCH=1=2",
+		"PLAIN",
+		"AURA_GUARD_EPOCH=3",
+		"AURA_GUARDIAN=x",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"KOREA_SERVER_MAX_STREAMS=64", "aura_guard_epoch=1", "PLAIN", "AURA_GUARDIAN=x"}; !slices.Equal(tenant, want) {
+		t.Errorf("tenant %v", tenant)
+	}
+
+	want := []v1alpha1.GuardVar{
+		{Name: "AURA_GUARD_EPOCH", Value: "1=2"},
+		{Name: "AURA_GUARD_EPOCH", Value: "3"},
+		{Name: "AURA_GUARD_SERVICE", Value: "127.0.0.1:8091"},
+	}
+	if !slices.Equal(envelope, want) {
+		t.Errorf("envelope %v", envelope)
+	}
+
+	if err := v1alpha1.CheckGuard(envelope); !errors.Is(err, v1alpha1.ErrGuardTwice) {
+		t.Errorf("twice: %v", err)
+	}
+
+	for _, endpoint := range v1alpha1.GuardEndpoints {
+		if _, _, err := v1alpha1.SplitGuard([]string{endpoint.Name + "=10.0.2.2:1"}); !errors.Is(err, v1alpha1.ErrGuardEndpoint) {
+			t.Errorf("%s: %v", endpoint.Name, err)
+		}
+	}
+
+	if _, _, err := v1alpha1.SplitGuard([]string{"AURA_GUARD_EPOCH"}); !errors.Is(err, v1alpha1.ErrGuardEntry) {
+		t.Errorf("no value: %v", err)
 	}
 }
 
@@ -126,16 +292,16 @@ func TestTheGuardEnvironmentIsTheEnvelopeAndTheConstants(t *testing.T) {
 	// Z zapasem pojemności: dopisanie do koperty w miejscu zmieniłoby tablicę wołającego.
 	envelope := make([]v1alpha1.GuardVar, 0, 8)
 	envelope = append(envelope,
-		v1alpha1.GuardVar{Name: "KOREA_SERVER_LOG", Value: "info"},
+		v1alpha1.GuardVar{Name: "AURA_GUARD_MAX_CALLS", Value: "64"},
 		v1alpha1.GuardVar{Name: "AURA_GUARD_SERVICE", Value: "127.0.0.1:8091"},
 	)
 	given := slices.Clone(envelope)
 
 	want := []v1alpha1.GuardVar{
+		{Name: "AURA_GUARD_MAX_CALLS", Value: "64"},
 		{Name: "AURA_GUARD_SERVICE", Value: "127.0.0.1:8091"},
 		{Name: "AURA_GUARD_STATE", Value: "/var/lib/aura-guard"},
 		{Name: "KOREA_CALLER_GUARD_TOKEN_FILE", Value: "/run/aura-guard/guard/token"},
-		{Name: "KOREA_SERVER_LOG", Value: "info"},
 	}
 	if got := v1alpha1.GuardEnvironment(envelope); !slices.Equal(got, want) {
 		t.Errorf("got %v", got)
