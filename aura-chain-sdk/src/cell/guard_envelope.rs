@@ -20,6 +20,9 @@ pub const AURA_RPC_ATTRIBUTE: &str = "aura-guard/aura-rpc";
 /// Atrybut providera z adresem gRPC węzła łańcucha Mirrorboards.
 pub const CHAIN_ATTRIBUTE: &str = "aura-guard/chain";
 
+/// Zmienna koperty z wersją wpisu katalogu, którą obsługuje strażnik.
+pub const CATALOG_VERSION: &str = "AURA_GUARD_CATALOG_VERSION";
+
 /// Zmienne, które ustawiają strażnikowi operator i komórka, takie same w każdej komórce.
 const CONSTANTS: [(&str, &str); 3] = [
     ("AURA_GUARD_STATE", "/var/lib/aura-guard"),
@@ -38,6 +41,8 @@ pub struct Envelope<'a> {
     pub service_identity: &'a str,
     /// Typ usługi z katalogu.
     pub service_type: &'a str,
+    /// Wersja wpisu katalogu tego typu, którą obsługuje obraz usługi (FW-311), od 1.
+    pub catalog_version: u64,
     /// Port usługi w komórce.
     pub port: u16,
     /// Chain-id aury instalacji.
@@ -57,6 +62,7 @@ impl Envelope<'_> {
     pub fn environment(&self) -> Vec<(String, String)> {
         let (height, hash) = self.checkpoint;
         [
+            (CATALOG_VERSION, self.catalog_version.to_string()),
             ("AURA_GUARD_CHAIN_ID", self.mirrorboards_chain_id.to_owned()),
             ("AURA_GUARD_CHECKPOINT_HASH", hex::encode(hash)),
             ("AURA_GUARD_CHECKPOINT_HEIGHT", height.to_string()),
@@ -169,6 +175,7 @@ mod tests {
         Envelope {
             service_identity: "mania/echo",
             service_type: "xboards.echo.v1.Echo",
+            catalog_version: 3,
             port: 8080,
             installation: "aura-localnet",
             mirrorboards_chain_id: "mirrorboards-localnet",
@@ -196,6 +203,7 @@ mod tests {
         let expected = GuardConfig::from_pairs([
             ("AURA_GUARD_AURA", "198.51.100.7:9090"),
             ("AURA_GUARD_AURA_RPC", "198.51.100.7:26657"),
+            ("AURA_GUARD_CATALOG_VERSION", "3"),
             ("AURA_GUARD_CHAIN", "[2001:db8::8]:9190"),
             ("AURA_GUARD_CHAIN_ID", "mirrorboards-localnet"),
             ("AURA_GUARD_CHECKPOINT_HASH", &"ab".repeat(32)),
@@ -223,7 +231,7 @@ mod tests {
         environment.push(("KOREA_SERVER_LISTEN".into(), "127.0.0.1:8080".into()));
         assert_eq!(endpoints.config_hash(&environment), expected);
 
-        environment[2].1 = "8".into();
+        environment[3].1 = "8".into();
         assert_ne!(endpoints.config_hash(&environment), expected);
     }
 

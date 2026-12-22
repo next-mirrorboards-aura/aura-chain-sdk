@@ -146,6 +146,8 @@ message Service {
   string installation = 5;
   // Typ usługi z katalogu.
   string type = 6;
+  // Wersja wpisu katalogu tego typu, którą obsługuje obraz, dziesiętnie (FW-311).
+  string catalog_version = 11;
   // Obraz przypięty skrótem.
   string image = 7;
   // Klasa najmu (FW-240).
