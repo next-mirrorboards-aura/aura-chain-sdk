@@ -209,6 +209,20 @@ impl<F: Fetch> Source<F> {
         Ok(header.height.value())
     }
 
+    /// Skrót nagłówka pierwszego bloku, tak jak podaje go węzeł, bez dowodu: rozróżnia dwa łańcuchy
+    /// o tym samym chain-id, z których drugi zaczął od nowa, i do niczego więcej się nie nadaje.
+    pub async fn first(&self) -> Result<[u8; 32], CometError> {
+        const PATH: &str = "/header?height=1";
+        let header = self
+            .header(PATH.to_owned(), &mut Meter::new(UPDATE_BUDGET))
+            .await?;
+        if header.height.value() != 1 {
+            return Err(invalid(PATH, format!("the height {}", header.height)));
+        }
+        let hash = header.hash();
+        <[u8; 32]>::try_from(hash.as_bytes()).map_err(|_| invalid(PATH, "a header without a hash"))
+    }
+
     /// Wchodzi do zaufania z punktu kontrolnego ([`light::enter`]).
     pub async fn enter(
         &self,

@@ -596,6 +596,21 @@ fn an_answer_above_its_limit_is_too_large() {
     assert_eq!(block_on(Source::new(&node).latest()), Ok(8));
 }
 
+#[test]
+fn the_first_header_is_the_one_of_height_one() {
+    let (chain, _) = comet();
+    let node = Node::new();
+    let hash = chain[1].block.signed_header.header.hash();
+    let read = block_on(Source::new(&node).first()).unwrap();
+    assert_eq!(read, hash.as_bytes());
+    // Inny nagłówek pod tym pytaniem.
+    node.answer("/header?height=1", 200, node_body("/header?height=2"));
+    assert!(matches!(
+        block_on(Source::new(&node).first()),
+        Err(CometError::Invalid { reason, .. }) if reason == "the height 2"
+    ));
+}
+
 fn node_body(path: &str) -> Vec<u8> {
     Node::new().answers.borrow()[path].body.clone()
 }
