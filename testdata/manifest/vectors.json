@@ -1,0 +1,81 @@
+{
+  "description": "The order of a lease of one confidential cell: its group on the chain and the manifest of its provider. Go writes the file from the types of Akash (go test ./aura/class/akash -update) and checks that Akash takes the manifest for the group; Rust composes the same bytes from the same order. manifest is the JSON a provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex.",
+  "cases": [
+    {
+      "name": "the smallest order",
+      "order": {
+        "image": "ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "class": "s-0.25vcpu-256mb",
+        "port": 1,
+        "environment": [],
+        "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
+        "attributes": {},
+        "denom": "uact",
+        "most_per_block": 1
+      },
+      "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":1,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"250\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"268435456\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"1073741824\"}}]}}]}]",
+      "hash": "0bd8df55532fa0e48780397216f259b3bc3b11ff1ec8e159151f20070941f127",
+      "group": "0a046175726112410a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c783633120f0a087465652f7479706512036370751a5d0a3c080112070a050a033235301a0d0a0b0a0932363834333534353622170a0764656661756c74120c0a0a313037333734313832342a050a030a0130320010011a1b0a0475616374121331303030303030303030303030303030303030"
+    },
+    {
+      "name": "an environment in its order, with characters Go escapes",
+      "order": {
+        "image": "ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "class": "c-2vcpu-4gb",
+        "port": 8091,
+        "environment": [
+          [
+            "Z_LAST",
+            "first"
+          ],
+          [
+            "A_1",
+            "<a href=\"x\">&\\/'</a>"
+          ],
+          [
+            "EMPTY",
+            ""
+          ],
+          [
+            "EQUALS",
+            "a=b=c "
+          ]
+        ],
+        "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
+        "attributes": {
+          "region": "localnet"
+        },
+        "denom": "uact",
+        "most_per_block": 10000
+      },
+      "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[\"Z_LAST=first\",\"A_1=\\u003ca href=\\\"x\\\"\\u003e\\u0026\\\\/'\\u003c/a\\u003e\",\"EMPTY=\",\"EQUALS=a=b=c \"],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":8091,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"2000\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"4294967296\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"4294967296\"}}]}}]}]",
+      "hash": "c9cc9eb555d22381a56e7a3b2c241f84f68f4785e0fc254709e9db637949d4f6",
+      "group": "0a046175726112550a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c78363312120a06726567696f6e12086c6f63616c6e6574120f0a087465652f7479706512036370751a630a3e080112080a060a04323030301a0e0a0c0a0a3432393439363732393622170a0764656661756c74120c0a0a343239343936373239362a050a030a0130320010011a1f0a047561637412173130303030303030303030303030303030303030303030"
+    },
+    {
+      "name": "attributes on both sides of the type of TEE",
+      "order": {
+        "image": "ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "class": "m-16vcpu-128gb",
+        "port": 65535,
+        "environment": [
+          [
+            "A",
+            "1"
+          ]
+        ],
+        "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
+        "attributes": {
+          "chain-rpc": "https://rpc.example:26657",
+          "region": "eu",
+          "zone": "a"
+        },
+        "denom": "uact",
+        "most_per_block": 9000000
+      },
+      "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[\"A=1\"],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":65535,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"16000\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"137438953472\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"34359738368\"}}]}}]}]",
+      "hash": "82d0c6886f8dbea1c08eccc67cd40e4847b9814abbd65fd14b17666465f07752",
+      "group": "0a04617572611282010a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c78363312260a09636861696e2d727063121968747470733a2f2f7270632e6578616d706c653a3236363537120c0a06726567696f6e12026575120f0a087465652f74797065120363707512090a047a6f6e651201611a690a42080112090a070a0531363030301a100a0e0a0c31333734333839353334373222180a0764656661756c74120d0a0b33343335393733383336382a050a030a0130320010011a210a0475616374121939303030303030303030303030303030303030303030303030"
+    }
+  ]
+}

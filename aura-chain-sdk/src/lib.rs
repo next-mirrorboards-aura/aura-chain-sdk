@@ -20,6 +20,7 @@ pub mod comet;
 pub mod fee;
 pub mod grant;
 pub mod light;
+pub mod manifest;
 pub mod mirrorlink;
 pub mod outcome;
 pub mod policy;

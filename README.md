@@ -5,7 +5,8 @@ i moduły importują te reguły i czytają wektory stąd; nie kopiują ich.
 
 SDK ma tylko nasze pakiety `aura.*.v1`: katalog, mirrorlink, politykę akcji, widok strażnika
 (`aura.guard.v1`) i rozmowę wdrożenia (`aura.deploy.v1`), oraz klasy najmów (bez proto). Crate Rust bierze do tego
-z Cosmos SDK typy grantów opłat (`cosmos.feegrant.v1beta1`, z `cosmos.base.v1beta1.Coin`). Węzeł
+z Cosmos SDK typy grantów opłat (`cosmos.feegrant.v1beta1`, z `cosmos.base.v1beta1.Coin`), a z Akasha
+wiadomości wdrożenia i najmu, które podpisuje osoba w `x deploy`. Węzeł
 (`aura-node`, fork Akasha) bierze typy Akasha bez zmian z `pkg.akt.dev/go` (AF-Q159, AF-Q180).
 
 ## Układ
@@ -245,6 +246,19 @@ grupę i stawia jej usługę tylko wtedy, gdy każda jednostka to jedna replika 
 jednej klasy: CPU, pamięć, jeden wolumen tymczasowy klasy domyślnej, a w klasie GPU karty
 z jednym atrybutem `vendor/nvidia/model/<model>`, bez pamięci i interfejsu karty. `ResourcesOf` daje
 odwrotnie zasoby, które opisują klasę.
+
+## Zlecenie najmu
+
+`manifest` (tylko Rust) składa zlecenie najmu jednej komórki poufnej: grupę, którą licytują
+providerzy (`group`), i manifest wybranego providera (`Service::manifest`) ze skrótem, który stoi we
+wdrożeniu na łańcuchu. Kształt jest jeden: usługa `service` w grupie `aura`, jedna replika klasy bez
+kart, jeden port HTTP, bez poleceń, wolumenów, własnych hostów i danych do rejestru. Czego
+manifest nie przeniósłby bez zmiany znaczenia (np. `$` w wartości zmiennej, które rozwija
+Kubernetes), tego odmawia, zanim osoba zablokuje pieniądze.
+
+Skrót to SHA-256 z JSON-a biblioteki Akasha (`manifest.Version`), więc liczy się każdy bajt. Wektory
+`testdata/manifest/vectors.json` zapisuje test Go z prawdziwych typów Akasha
+(`go test ./aura/class/akash -update`), który sprawdza też, że Akash przyjmuje manifest do tej grupy.
 
 ## Polityka akcji
 
