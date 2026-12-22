@@ -107,7 +107,7 @@ pub enum LeaseState {
 /// Kto zamknął najem.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClosedBy {
-    /// Najemca zamknął sam najem.
+    /// Najemca zamknął najem albo zamknął lub wstrzymał jego grupę.
     Tenant,
     /// Provider.
     Provider,
