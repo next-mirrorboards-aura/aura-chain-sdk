@@ -46,6 +46,14 @@ type GPU struct {
 	CardMemory int64 `json:"card_memory"`
 }
 
+// Zasoby aura-cell ponad klasą komórki: operator daje je kontenerowi aura-cell, spis providera je
+// rezerwuje, a cena najmu je liczy (FW-307).
+const (
+	OverheadMilliCPU  int64 = 100
+	OverheadMemory    int64 = 64 << 20
+	OverheadEphemeral int64 = 64 << 20
+)
+
 type cpuFamily struct {
 	Family       string
 	MemoryPerCPU int64
@@ -90,8 +98,9 @@ func build() []Class {
 				Memory:       memory,
 				Ephemeral:    ephemeral,
 				DedicatedCPU: f.DedicatedCPU,
-				// Provider localnetu bierze 1 uact za milicpu i za każdy MiB pamięci i dysku.
-				LocalnetPrice: milli + (memory+ephemeral)/mib,
+				// Provider localnetu bierze 1 uact za milicpu i za każdy MiB pamięci i dysku, razem
+				// z zasobami aura-cell.
+				LocalnetPrice: milli + OverheadMilliCPU + (memory+OverheadMemory+ephemeral+OverheadEphemeral)/mib,
 			})
 		}
 	}

@@ -98,6 +98,14 @@ pub struct Class {
     pub localnet_price: Option<u64>,
 }
 
+/// Zasoby `aura-cell` ponad klasą komórki: operator daje je kontenerowi `aura-cell`, spis providera je
+/// rezerwuje, a cena najmu je liczy (FW-307).
+pub const OVERHEAD_MILLI_CPU: u64 = 100;
+/// Pamięć `aura-cell` w bajtach.
+pub const OVERHEAD_MEMORY: u64 = 64 * MIB;
+/// Dysk tymczasowy `aura-cell` w bajtach.
+pub const OVERHEAD_EPHEMERAL: u64 = 64 * MIB;
+
 /// Karty klasy GPU.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gpu {
@@ -181,8 +189,13 @@ fn build() -> Vec<Class> {
                 ephemeral,
                 dedicated_cpu: f.dedicated_cpu,
                 gpu: None,
-                // Provider localnetu bierze 1 uact za milicpu i za każdy MiB pamięci i dysku.
-                localnet_price: Some(milli + (memory + ephemeral) / MIB),
+                // Provider localnetu bierze 1 uact za milicpu i za każdy MiB pamięci i dysku, razem
+                // z zasobami `aura-cell`.
+                localnet_price: Some(
+                    milli
+                        + OVERHEAD_MILLI_CPU
+                        + (memory + OVERHEAD_MEMORY + ephemeral + OVERHEAD_EPHEMERAL) / MIB,
+                ),
             });
         }
     }

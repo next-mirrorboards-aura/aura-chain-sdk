@@ -4,6 +4,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/class"
 )
 
 // Kontener aura-cell, który operator dokłada podowi komórki poufnej, ponad jej klasą (AF-Q219,
@@ -21,9 +23,9 @@ const (
 	ProbePort int32 = 792
 	// CellMilliCPU, CellMemory i CellEphemeral to zasoby aura-cell, z prośbami równymi limitom
 	// (QoS Guaranteed): operator je stawia, a spis providera rezerwuje je ponad klasą komórki.
-	CellMilliCPU  int64 = 100
-	CellMemory    int64 = 64 << 20
-	CellEphemeral int64 = 64 << 20
+	CellMilliCPU  = class.OverheadMilliCPU
+	CellMemory    = class.OverheadMemory
+	CellEphemeral = class.OverheadEphemeral
 	// CellBinary to binarka aura-cell w jej obrazie.
 	CellBinary = "/usr/local/bin/aura-cell"
 )
