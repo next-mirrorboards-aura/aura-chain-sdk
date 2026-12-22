@@ -366,6 +366,18 @@ func TestTheSenderCallsNoPrivateAddressAndNoProxy(t *testing.T) {
 		}
 	}
 
+	// The gateway listens on IPv4 alone, as the provider of the localnet does.
+	both, err := NewSenderGateway(provider, "https://localhost"+port, chain, LocalnetChainID, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	both.resolve = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.IPv6Loopback(), netip.MustParseAddr("127.0.0.1")}, nil
+	}
+	if _, err := both.Guard(context.Background(), lease, "echo"); err != nil || reached.Load() != 1 {
+		t.Fatalf("a gateway on the second address of its host: %v, %d requests", err, reached.Load())
+	}
+
 	// Go reads the proxy of the environment once a process and never for loopback, so the test
 	// checks the transport and the dialer themselves: neither takes a proxy.
 	gateway, err := NewSenderGateway(provider, server.URL, chain, LocalnetChainID, key)

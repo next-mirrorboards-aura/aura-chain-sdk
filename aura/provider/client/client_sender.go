@@ -377,8 +377,7 @@ func (g *SenderGateway) dialTLS(ctx context.Context, network, address string) (n
 		}
 	}
 
-	var dialer net.Dialer
-	raw, err := dialer.DialContext(ctx, network, net.JoinHostPort(addrs[0].Unmap().String(), port))
+	raw, err := dialFirst(ctx, network, addrs, port)
 	if err != nil {
 		return nil, err
 	}
@@ -395,6 +394,23 @@ func (g *SenderGateway) dialTLS(ctx context.Context, network, address string) (n
 	}
 
 	return conn, nil
+}
+
+// dialFirst connects to the first of addrs that answers: a host may have addresses of both families
+// and a gateway may listen on one. An address that is silent leaves the others their share of the
+// time of a call.
+func dialFirst(ctx context.Context, network string, addrs []netip.Addr, port string) (net.Conn, error) {
+	dialer := net.Dialer{Timeout: senderCallTimeout / time.Duration(len(addrs)+1)}
+	var failed []error
+	for _, addr := range addrs {
+		raw, err := dialer.DialContext(ctx, network, net.JoinHostPort(addr.Unmap().String(), port))
+		if err == nil {
+			return raw, nil
+		}
+		failed = append(failed, err)
+	}
+
+	return nil, errors.Join(failed...)
 }
 
 // public says whether addr is an address a sender may call outside the localnet.
