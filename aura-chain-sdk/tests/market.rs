@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use aura_chain_sdk::cell::lease::Lease;
-use aura_chain_sdk::market::{self, ClosedBy, Escrow, LeaseState, MarketError, Price};
+use aura_chain_sdk::market::{
+    self, ClosedBy, Escrow, FeeGrant, LeaseState, MarketError, PeriodicFees, Price,
+};
 use mirrorboards_chain_sdk::proof::{Op, Proven};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -31,6 +33,8 @@ struct Entry {
     auditor: String,
     #[serde(default)]
     serial: String,
+    #[serde(default)]
+    payer: String,
     proof: Proof,
     want: Value,
     #[serde(default)]
@@ -71,6 +75,13 @@ fn proven(proof: &Proof) -> Proven {
     }
 }
 
+fn texts(amounts: &BTreeMap<String, u128>) -> BTreeMap<&str, String> {
+    amounts
+        .iter()
+        .map(|(denom, amount)| (denom.as_str(), amount.to_string()))
+        .collect()
+}
+
 impl Entry {
     /// Magazyn i klucz, o który pyta czytający.
     fn asks(&self) -> (&'static str, Vec<u8>) {
@@ -98,6 +109,18 @@ impl Entry {
             "certificate" => (
                 market::CERTIFICATE_STORE,
                 market::certificate_key(&self.provider, &self.serial()).unwrap(),
+            ),
+            "deposit_grant" => (
+                market::AUTHZ_STORE,
+                market::deposit_grant_key(&self.payer, &self.owner).unwrap(),
+            ),
+            "fee_grant" => (
+                market::FEEGRANT_STORE,
+                market::fee_grant_key(&self.payer, &self.owner).unwrap(),
+            ),
+            "least_deposits" => (
+                market::DEPLOYMENT_STORE,
+                market::deployment_params_key().to_vec(),
             ),
             kind => panic!("{kind}"),
         }
@@ -179,6 +202,30 @@ impl Entry {
                 market::proven_certificate(root, &self.provider, &self.serial(), proven)?
                     .map(|der| hex::encode(der).into())
             }
+            "deposit_grant" => {
+                market::proven_deposit_grant(root, &self.payer, &self.owner, proven)?.map(|grant| {
+                    json!({
+                        "deployments": grant.deployments,
+                        "limits": texts(&grant.limits),
+                        "expires_at": grant.expires_at,
+                    })
+                })
+            }
+            "fee_grant" => {
+                market::proven_fee_grant(root, &self.payer, &self.owner, proven)?.map(|grant| {
+                    match grant {
+                        FeeGrant::Another => "another".into(),
+                        FeeGrant::Vault(fees) => json!({
+                            "denom": fees.denom,
+                            "left": fees.left.to_string(),
+                            "period_limit": fees.period_limit.to_string(),
+                            "period_left": fees.period_left.to_string(),
+                            "period_ends_at": fees.period_ends_at,
+                        }),
+                    }
+                })
+            }
+            "least_deposits" => Some(json!(texts(&market::proven_least_deposits(root, proven)?))),
             kind => panic!("{kind}"),
         };
         Ok(read.unwrap_or(Value::Null))
@@ -305,4 +352,19 @@ fn an_account_pays_for_whole_blocks_from_its_settlement() {
     assert!(paying(42));
     assert!(!paying(43));
     assert_eq!(account("uact", u128::MAX).paid_until(&price(1)), u64::MAX);
+}
+
+#[test]
+fn a_fee_grant_pays_the_smaller_of_its_period_and_the_whole() {
+    let fees = |left, period_left| PeriodicFees {
+        denom: "uakt".into(),
+        left,
+        period_limit: 100,
+        period_left,
+        period_ends_at: 50,
+    };
+    assert_eq!(fees(1000, 30).pays_at(49), 30);
+    assert_eq!(fees(1000, 30).pays_at(50), 100);
+    assert_eq!(fees(20, 30).pays_at(49), 20);
+    assert_eq!(fees(20, 30).pays_at(50), 20);
 }

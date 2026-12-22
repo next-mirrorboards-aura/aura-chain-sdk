@@ -1,6 +1,6 @@
 //! Stan rynku najmów aury z dowodem względem zaufanego nagłówka (FW-296): wdrożenie, najem, konto
-//! z depozytem, adres i certyfikat providera oraz atrybuty, które poświadczył audytor instalacji
-//! (FW-319).
+//! z depozytem, adres i certyfikat providera, atrybuty, które poświadczył audytor instalacji
+//! (FW-319), najmniejszy depozyt oraz przydziały, z których konto płaci: depozytu i opłat (FW-285).
 //!
 //! Klucze i wpisy są z modułów węzła Akasha w wersjach, z którymi stoi aura. Wektory
 //! `testdata/market/vectors.json` zapisuje test Go, a test węzła aury czyta te same wpisy
@@ -14,19 +14,29 @@ use std::collections::BTreeMap;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use buffa::Message;
+use buffa::{Message, MessageName};
+use buffa_types::google::protobuf::Any;
 use mirrorboards_chain_sdk::proof::{self, InvalidProof, Proven};
 use mirrorboards_chain_sdk::{address, tx};
 
-use crate::account;
 use crate::cell::lease::Lease;
 use crate::proto::akash::audit::v1::AuditedAttributesStore;
 use crate::proto::akash::base::deposit::v1::Source;
 use crate::proto::akash::cert::v1::{Certificate, State as CertificateState};
 use crate::proto::akash::deployment::v1::{self as deploymentv1, DeploymentID, deployment};
+use crate::proto::akash::deployment::v1beta4::Params;
 use crate::proto::akash::escrow::types::v1 as escrowv1;
+use crate::proto::akash::escrow::v1::{
+    DepositAuthorization, MsgAccountDeposit, deposit_authorization,
+};
 use crate::proto::akash::market::v1::{self as marketv1, LeaseID, lease};
 use crate::proto::akash::provider::v1beta4::Provider;
+use crate::proto::cosmos::authz::v1beta1 as authzv1;
+use crate::proto::cosmos::base::v1beta1::Coin;
+use crate::proto::cosmos::feegrant::v1beta1::{
+    self as feegrantv1, AllowedMsgAllowance, PeriodicAllowance,
+};
+use crate::{account, grant};
 
 /// Magazyn wdrożeń.
 pub const DEPLOYMENT_STORE: &str = "deployment";
@@ -40,6 +50,11 @@ pub const AUDIT_STORE: &str = "audit";
 pub const PROVIDER_STORE: &str = "provider";
 /// Magazyn certyfikatów kont.
 pub const CERTIFICATE_STORE: &str = "cert";
+
+/// Magazyn przydziałów, z których konto podpisuje za innego.
+pub const AUTHZ_STORE: &str = "authz";
+/// Magazyn grantów opłat.
+pub const FEEGRANT_STORE: &str = "feegrant";
 
 /// Najdłuższy numer certyfikatu, który przyjmuje łańcuch.
 const MOST_SERIAL_BYTES: usize = 40;
@@ -162,6 +177,54 @@ pub struct Deposited {
     pub left: Price,
 }
 
+/// Przydział, z którego konto wpłaca depozyty za płatnika.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DepositGrant {
+    /// Czy obejmuje depozyty wdrożeń.
+    pub deployments: bool,
+    /// Ile z niego zostało według monet, w ich najmniejszych jednostkach.
+    pub limits: BTreeMap<String, u128>,
+    /// Koniec w sekundach Unixa; `None`, gdy nie ma końca. Od tego czasu przydział nie płaci,
+    /// a łańcuch usuwa go w następnych blokach.
+    pub expires_at: Option<u64>,
+}
+
+/// Grant opłat płatnika.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FeeGrant {
+    /// Grant w kształcie, który podpisuje skarbiec ([`grant::allowance`]), na bieżące wiadomości.
+    Vault(PeriodicFees),
+    /// Grant w innym kształcie, np. na inną listę wiadomości.
+    Another,
+}
+
+/// Grant opłat z limitem okresu, w najmniejszych jednostkach jednej monety.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeriodicFees {
+    /// Moneta.
+    pub denom: String,
+    /// Ile zostało z limitu całkowitego.
+    pub left: u128,
+    /// Limit okresu.
+    pub period_limit: u128,
+    /// Ile zostało z limitu okresu do `period_ends_at`.
+    pub period_left: u128,
+    /// Początek następnego okresu w sekundach Unixa, w górę.
+    pub period_ends_at: i64,
+}
+
+impl PeriodicFees {
+    /// Najwyższa opłata, za którą grant zapłaci w bloku z czasem `now` (sekundy Unixa).
+    pub fn pays_at(&self, now: i64) -> u128 {
+        let period = if now >= self.period_ends_at {
+            self.period_limit
+        } else {
+            self.period_left
+        };
+        period.min(self.left)
+    }
+}
+
 impl Escrow {
     /// Wysokość, do której środki starczają co najmniej na jedyny najem wdrożenia w cenie `price`,
     /// gdy nikt konta nie doładuje. Łańcuch obcina należność do całych monet, więc przy cenie
@@ -237,6 +300,28 @@ pub fn certificate_key(owner: &str, serial: &[u8]) -> Result<Vec<u8>, MarketErro
     key.push(length);
     key.extend_from_slice(serial);
     Ok(key)
+}
+
+/// Klucz przydziału depozytów, który `granter` dał `grantee`, w [`AUTHZ_STORE`].
+pub fn deposit_grant_key(granter: &str, grantee: &str) -> Result<Vec<u8>, MarketError> {
+    let mut key = vec![0x01];
+    account_bytes(&mut key, granter)?;
+    account_bytes(&mut key, grantee)?;
+    key.extend_from_slice(format!("/{}", MsgAccountDeposit::FULL_NAME).as_bytes());
+    Ok(key)
+}
+
+/// Klucz grantu opłat, który `granter` dał `grantee`, w [`FEEGRANT_STORE`].
+pub fn fee_grant_key(granter: &str, grantee: &str) -> Result<Vec<u8>, MarketError> {
+    let mut key = vec![0x00];
+    account_bytes(&mut key, grantee)?;
+    account_bytes(&mut key, granter)?;
+    Ok(key)
+}
+
+/// Klucz parametrów wdrożeń w [`DEPLOYMENT_STORE`].
+pub fn deployment_params_key() -> [u8; 2] {
+    [0x14, 0x00]
 }
 
 /// Wdrożenie z klucza [`deployment_key`].
@@ -436,6 +521,124 @@ pub fn proven_attributes(
         }
     }
     Ok(Some(attributes))
+}
+
+/// Najmniejszy depozyt nowego wdrożenia według monet, z klucza [`deployment_params_key`].
+pub fn proven_least_deposits(
+    app_hash: &[u8],
+    proven: &Proven,
+) -> Result<BTreeMap<String, u128>, MarketError> {
+    let params = entry::<Params>(app_hash, DEPLOYMENT_STORE, &deployment_params_key(), proven)?
+        .ok_or(MarketError::Undecodable)?;
+    coins(&params.min_deposits)
+}
+
+/// Przydział depozytów z klucza [`deposit_grant_key`].
+pub fn proven_deposit_grant(
+    app_hash: &[u8],
+    granter: &str,
+    grantee: &str,
+    proven: &Proven,
+) -> Result<Option<DepositGrant>, MarketError> {
+    let key = deposit_grant_key(granter, grantee)?;
+    let Some(stored) = entry::<authzv1::Grant>(app_hash, AUTHZ_STORE, &key, proven)? else {
+        return Ok(None);
+    };
+    let authorization: DepositAuthorization = stored
+        .authorization
+        .as_option()
+        .and_then(unpacked)
+        .ok_or(MarketError::Undecodable)?;
+    let mut limits = coins(&authorization.spend_limits)?;
+    // Stare pole łańcuch dolicza do limitów przy pierwszej wpłacie.
+    if let Some(old) = authorization.spend_limit.as_option()
+        && old.amount != "0"
+    {
+        for (denom, amount) in coins(std::slice::from_ref(old))? {
+            let limit = limits.entry(denom).or_default();
+            *limit = limit.checked_add(amount).ok_or(MarketError::Undecodable)?;
+        }
+    }
+    Ok(Some(DepositGrant {
+        deployments: authorization
+            .scopes
+            .iter()
+            .any(|scope| scope.as_known() == Some(deposit_authorization::Scope::deployment)),
+        limits,
+        expires_at: stored
+            .expiration
+            .as_option()
+            .map(|end| u64::try_from(end.seconds).map_err(|_| MarketError::Undecodable))
+            .transpose()?,
+    }))
+}
+
+/// Grant opłat z klucza [`fee_grant_key`]. Po użyciu łańcuch zapisuje w nim, ile zostało, więc
+/// nie jest już równy grantowi, który podpisał skarbiec.
+pub fn proven_fee_grant(
+    app_hash: &[u8],
+    granter: &str,
+    grantee: &str,
+    proven: &Proven,
+) -> Result<Option<FeeGrant>, MarketError> {
+    let key = fee_grant_key(granter, grantee)?;
+    let Some(stored) = entry::<feegrantv1::Grant>(app_hash, FEEGRANT_STORE, &key, proven)? else {
+        return Ok(None);
+    };
+    if stored.granter != granter || stored.grantee != grantee {
+        return Err(MarketError::AnotherEntry);
+    }
+    let fees = stored
+        .allowance
+        .as_option()
+        .and_then(unpacked::<AllowedMsgAllowance>)
+        .filter(|allowed| allowed.allowed_messages == grant::MESSAGES)
+        .and_then(|allowed| allowed.allowance.as_option().and_then(unpacked))
+        .and_then(|periodic| periodic_fees(&periodic));
+    Ok(Some(fees.map_or(FeeGrant::Another, FeeGrant::Vault)))
+}
+
+/// Grant z jednym limitem całkowitym i jednym limitem okresu w tej samej monecie, bez daty końca.
+fn periodic_fees(periodic: &PeriodicAllowance) -> Option<PeriodicFees> {
+    let basic = periodic.basic.as_option()?;
+    let ([left], [limit]) = (&basic.spend_limit[..], &periodic.period_spend_limit[..]) else {
+        return None;
+    };
+    if basic.expiration.is_set() || left.denom != limit.denom {
+        return None;
+    }
+    let period_left = match &periodic.period_can_spend[..] {
+        [] => 0,
+        [period] if period.denom == limit.denom => tx::amount(&period.amount)?,
+        _ => return None,
+    };
+    let end = periodic.period_reset.as_option()?;
+    Some(PeriodicFees {
+        denom: denom(&limit.denom).ok()?,
+        left: tx::amount(&left.amount)?,
+        period_limit: tx::amount(&limit.amount)?,
+        period_left,
+        period_ends_at: end.seconds.checked_add(i64::from(end.nanos > 0))?,
+    })
+}
+
+/// Wiadomość typu `M` z `any`; `None`, gdy to inny typ albo się nie dekoduje.
+fn unpacked<M: Message + MessageName>(any: &Any) -> Option<M> {
+    (any.type_url.strip_prefix('/') == Some(M::FULL_NAME))
+        .then(|| M::decode_from_slice(&any.value).ok())
+        .flatten()
+}
+
+/// Kwoty według monet, każda najwyżej raz.
+fn coins(coins: &[Coin]) -> Result<BTreeMap<String, u128>, MarketError> {
+    let mut amounts = BTreeMap::new();
+    for coin in coins {
+        let amount = tx::amount(&coin.amount).ok_or(MarketError::Undecodable)?;
+        if amounts.insert(denom(&coin.denom)?, amount).is_some() {
+            return Err(MarketError::Undecodable);
+        }
+    }
+    Ok(amounts)
 }
 
 /// Wpis `key` magazynu `store`: jego wartość albo udowodniony brak.
