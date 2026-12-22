@@ -111,6 +111,17 @@ impl Endpoints {
         })
     }
 
+    /// Te same adresy atrybutami providera: [`Endpoints::of`] czyta je z powrotem.
+    pub fn attributes(&self) -> BTreeMap<String, String> {
+        [
+            (AURA_ATTRIBUTE, self.aura),
+            (AURA_RPC_ATTRIBUTE, self.aura_rpc),
+            (CHAIN_ATTRIBUTE, self.chain),
+        ]
+        .map(|(name, address)| (name.to_owned(), address.to_string()))
+        .into()
+    }
+
     /// Skrót jawnej konfiguracji strażnika usługi, która w manifeście ma środowisko `environment`,
     /// u providera z tymi adresami.
     pub fn config_hash(&self, environment: &[(String, String)]) -> [u8; 32] {
@@ -204,6 +215,7 @@ mod tests {
         ])
         .hash();
         let endpoints = Endpoints::of(&attributes()).unwrap();
+        assert_eq!(Endpoints::of(&endpoints.attributes()), Ok(endpoints));
         let mut environment = envelope().environment();
         assert!(environment.is_sorted());
         assert_eq!(endpoints.config_hash(&environment), expected);
