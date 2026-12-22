@@ -17,7 +17,16 @@ const (
 	CellMilliCPU  int64 = 100
 	CellMemory    int64 = 64 << 20
 	CellEphemeral int64 = 64 << 20
+	// CellBinary to binarka aura-cell w jej obrazie.
+	CellBinary = "/usr/local/bin/aura-cell"
 )
+
+// CellStarted to polecenie sondy startu aura-cell: sprawdza, że oba porty trzyma nadzorca aura-cell
+// i że oboje jego dzieci żyją. Operator daje ją aura-cell, a provider pyta o raport tylko aura-cell,
+// która ma dokładnie tę sondę i ją przeszła (Started): inna sonda nie mówi, że port jest jej.
+func CellStarted() []string {
+	return []string{CellBinary, "started"}
+}
 
 // CellSpec to komórka, którą provider zakłada dla usługi najmu. Poufność komórki jest stała: wynika
 // z zamówienia najmu na łańcuchu, a od niej zależy nazwa poda komórki (AF-Q223).
