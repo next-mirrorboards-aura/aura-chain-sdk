@@ -443,7 +443,8 @@ fn a_compact_proof_is_refused_with_its_reason() {
         })
     );
 
-    // Liście wyników: o jeden mniej, zmieniony liść innej transakcji.
+    // Liście wyników: o jeden mniej, o jeden więcej, zmieniony liść innej transakcji, dwa
+    // przestawione (węzeł podaje liście sam, więc ich kolejność też jest kłamstwem do odrzucenia).
     let mut short = compact.clone();
     short.result_leaves.pop();
     assert_eq!(
@@ -453,6 +454,23 @@ fn a_compact_proof_is_refused_with_its_reason() {
             txs: 4,
             results: 3
         })
+    );
+    let mut long = compact.clone();
+    long.result_leaves.push(outcomes[0].leaf_hash());
+    assert_eq!(
+        verify(&long, &tx),
+        Err(OutcomeError::Count {
+            height: 5,
+            txs: 4,
+            results: 5
+        })
+    );
+    let mut reordered = compact.clone();
+    reordered.result_leaves.swap(0, 2);
+    assert_ne!(reordered.result_leaves, compact.result_leaves);
+    assert_eq!(
+        verify(&reordered, &tx),
+        Err(OutcomeError::ResultsHash { height: 5 })
     );
     let mut changed = compact.clone();
     changed.result_leaves[0][0] ^= 1;
