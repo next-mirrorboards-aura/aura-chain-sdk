@@ -223,6 +223,9 @@ func TestAGuardEnvelopeTakesOnlyItsVariables(t *testing.T) {
 		"digest upper":     {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5E", 32)), v1alpha1.ErrGuardForm},
 		"digest not hex":   {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5g", 32)), v1alpha1.ErrGuardForm},
 		"digest prefixed":  {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", "sha256:"+strings.Repeat("5e", 32)), v1alpha1.ErrGuardForm},
+		// Bajty spoza UTF-8 strażnik odrzuca przy starcie (korea czyta tekst UTF-8); JSON wektorów
+		// ich nie przeniesie, więc ten przypadek jest tylko tutaj.
+		"text not UTF-8":   {with(fullGuard(), "AURA_GUARD_CHAIN_ID", "mirrorboards\xff"), v1alpha1.ErrGuardForm},
 		"old image name":   {with(fullGuard(), "AURA_GUARD_IMAGE", "localhost:5000/xboards-echo@sha256:"+strings.Repeat("0a", 32)), v1alpha1.ErrGuardName},
 		"old service name": {with(fullGuard(), "AURA_GUARD_SERVICE", "127.0.0.1:8091"), v1alpha1.ErrGuardName},
 		"aura not canonic": {with(fullGuard(), "AURA_GUARD_AURA", "10.0.2.2:09090"), v1alpha1.ErrGuardAddress},
