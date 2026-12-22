@@ -35,6 +35,16 @@ const TrustPeriodCap = 14 * 24 * time.Hour
 // w oknie, w którym klient ufa zbiorowi walidatorów.
 const EvidenceMaxAgeDuration = TrustPeriodCap
 
+// ShortestBlockTime to najkrótszy czas bloku, jaki aura przyjmuje w rachunku wieku dowodów.
+const ShortestBlockTime = time.Second
+
+// EvidenceMaxAgeBlocks to wiek dowodu nadużycia w blokach: EvidenceMaxAgeDuration przy blokach
+// co ShortestBlockTime. CometBFT odrzuca dowód dopiero, gdy przekracza oba wieki, więc dowody
+// i tak żyją EvidenceMaxAgeDuration (14 dni); ta stała pilnuje czegoś innego: BaseApp liczy z niej
+// wysokość, poniżej której węzeł z min-retain-blocks wolno przycinać, a przycięty blok nie
+// pozwala sprawdzić dowodu, który jest jeszcze ważny.
+const EvidenceMaxAgeBlocks = int64(EvidenceMaxAgeDuration / ShortestBlockTime)
+
 // BlockMaxTxs to największa liczba transakcji w bloku aury (FW-303): węzeł nie proponuje
 // i nie przyjmuje większego bloku. Nie jest parametrem konsensusu CometBFT, więc nie wchodzi
 // do consensus_hash; pilnuje go handler propozycji węzła aury.
@@ -42,12 +52,13 @@ const BlockMaxTxs = 10_000
 
 // GenesisConsensusParams to nowa kopia parametrów konsensusu genezy aury: domyślne CometBFT z parametrami bloku
 // BlockMaxBytes i BlockMaxGas, kluczami walidatorów ValidatorPubKeyType i dowodami nadużyć do
-// EvidenceMaxAgeDuration. Przechodzą CheckConsensusParams, a ich skrót to ConsensusHash.
+// EvidenceMaxAgeDuration i EvidenceMaxAgeBlocks. Przechodzą CheckConsensusParams, a ich skrót to ConsensusHash.
 func GenesisConsensusParams() *cmttypes.ConsensusParams {
 	params := cmttypes.DefaultConsensusParams()
 	params.Block.MaxBytes = BlockMaxBytes
 	params.Block.MaxGas = BlockMaxGas
 	params.Evidence.MaxAgeDuration = EvidenceMaxAgeDuration
+	params.Evidence.MaxAgeNumBlocks = EvidenceMaxAgeBlocks
 	params.Validator.PubKeyTypes = []string{ValidatorPubKeyType}
 
 	return params
@@ -93,7 +104,7 @@ func CheckConsensusParams(params *cmtproto.ConsensusParams) error {
 	field("abci.vote_extensions_enable_height", extensions == aura.Abci.VoteExtensionsEnableHeight, number(extensions), number(aura.Abci.VoteExtensionsEnableHeight))
 
 	if len(wrong) > 0 {
-		return fmt.Errorf("the genesis of aura has consensus parameters other than those of every aura (FW-300): %s", strings.Join(wrong, "; "))
+		return fmt.Errorf("consensus parameters other than those of every aura (FW-300): %s", strings.Join(wrong, "; "))
 	}
 
 	return nil

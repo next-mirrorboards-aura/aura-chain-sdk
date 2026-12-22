@@ -36,7 +36,7 @@ func TestOnlyTheConsensusParametersOfAuraPass(t *testing.T) {
 	}{
 		"block bytes":     {func(p *cmtproto.ConsensusParams) { p.Block.MaxBytes = 22020096 }, `consensus.params.block.max_bytes is "22020096", must be "2097152"`},
 		"block gas":       {func(p *cmtproto.ConsensusParams) { p.Block.MaxGas = -1 }, `consensus.params.block.max_gas is "-1", must be "100000000"`},
-		"evidence blocks": {func(p *cmtproto.ConsensusParams) { p.Evidence.MaxAgeNumBlocks-- }, `consensus.params.evidence.max_age_num_blocks is "99999", must be at least "100000"`},
+		"evidence blocks": {func(p *cmtproto.ConsensusParams) { p.Evidence.MaxAgeNumBlocks-- }, `consensus.params.evidence.max_age_num_blocks is "1209599", must be at least "1209600"`},
 		"evidence age": {func(p *cmtproto.ConsensusParams) { p.Evidence.MaxAgeDuration = light.TrustPeriodCap - time.Second },
 			`consensus.params.evidence.max_age_duration is "1209599000000000" (335h59m59s), must be at least "1209600000000000" (336h0m0s)`},
 		"no evidence in blocks": {func(p *cmtproto.ConsensusParams) { p.Evidence.MaxBytes = 0 }, `consensus.params.evidence.max_bytes is "0", must be "1048576"`},
@@ -66,5 +66,17 @@ func TestOnlyTheConsensusParametersOfAuraPass(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "consensus.params."+path+" is") {
 			t.Errorf("no parameters, %s: %v", path, err)
 		}
+	}
+}
+
+// Wiek dowodów w blokach obejmuje cały wiek w czasie przy najkrótszym bloku aury: przycinanie
+// z min-retain-blocks nie zabiera bloków, z których sprawdza się dowód jeszcze ważny.
+func TestTheEvidenceAgeInBlocksCoversItsDurationAtTheShortestBlock(t *testing.T) {
+	params := light.GenesisConsensusParams()
+	if got := time.Duration(params.Evidence.MaxAgeNumBlocks) * light.ShortestBlockTime; got < params.Evidence.MaxAgeDuration {
+		t.Fatalf("%d blocks of %s are %s, less than the %s evidence lives", params.Evidence.MaxAgeNumBlocks, light.ShortestBlockTime, got, params.Evidence.MaxAgeDuration)
+	}
+	if params.Evidence.MaxAgeNumBlocks != 1_209_600 {
+		t.Fatalf("max_age_num_blocks %d, want 14 days of 1 s blocks", params.Evidence.MaxAgeNumBlocks)
 	}
 }

@@ -258,7 +258,7 @@ func TestTheCometBFTLightClientAgreesWithTheHeaderVectors(t *testing.T) {
 	for h, block := range blocks {
 		headers[h] = block.signed
 	}
-	period := 14 * 24 * time.Hour
+	period := light.TrustPeriodCap
 	now := headersStart.Add(time.Minute)
 	drift := 10 * time.Second
 	third := cmtmath.Fraction{Numerator: 1, Denominator: 3}
