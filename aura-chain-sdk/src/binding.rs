@@ -116,6 +116,59 @@ pub fn content(scope: Scope<'_>, target: Option<&Target>) -> Vec<u8> {
     .encode_to_vec()
 }
 
+/// Treść wiązania przeczytana z podpisywanych bajtów.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Content {
+    /// Chain-id aury, dla której jest wiązanie.
+    pub aura_chain_id: String,
+    /// Chain-id łańcucha Mirrorboards usługi.
+    pub mirrorboards_chain_id: String,
+    /// Numer usługi.
+    pub service: u64,
+    /// Licznik wiązań, na którym stoi treść.
+    pub accepted: u64,
+    /// Koniec ważności podpisu w sekundach Unix.
+    pub expires_at: u64,
+    /// Najem; `None` odwołuje wiązanie.
+    pub target: Option<Target>,
+}
+
+impl Content {
+    /// Treść, z której [`content`] robi dokładnie `bytes`; `None` dla każdych innych bajtów.
+    pub fn read(bytes: &[u8]) -> Option<Self> {
+        let read = proto::BindingContent::decode_from_slice(bytes).ok()?;
+        let target = target(&read.lease, &read.manifest_service, &read.guard_config_hash)?;
+        let read = Self {
+            aura_chain_id: read.aura_chain_id,
+            mirrorboards_chain_id: read.mirrorboards_chain_id,
+            service: read.service,
+            accepted: read.sequence,
+            expires_at: read.expires_at,
+            target,
+        };
+        let scope = Scope {
+            aura_chain_id: &read.aura_chain_id,
+            mirrorboards_chain_id: &read.mirrorboards_chain_id,
+            service: read.service,
+            accepted: read.accepted,
+            expires_at: read.expires_at,
+        };
+        (content(scope, read.target.as_ref()) == bytes).then_some(read)
+    }
+}
+
+/// Cel wiązania z jego pól: cały najem albo nic; inne pola to `None` na zewnątrz.
+fn target(lease: &str, service: &str, guard_config_hash: &[u8]) -> Option<Option<Target>> {
+    if lease.is_empty() {
+        return (service.is_empty() && guard_config_hash.is_empty()).then_some(None);
+    }
+    Some(Some(Target {
+        lease: Lease::parse(lease).ok()?,
+        manifest_service: ManifestService::parse(service).ok()?,
+        guard_config_hash: guard_config_hash.try_into().ok()?,
+    }))
+}
+
 /// Podpisuje bajty treści wiązania kluczem tożsamości usługi, jak [`catalog::sign_pin`], w domenie
 /// [`DOMAIN`].
 pub fn sign(content: &[u8], private_key: &[u8]) -> Result<[u8; 64], NotAPrivateKey> {
@@ -281,18 +334,11 @@ fn decode(service: u64, bytes: &[u8]) -> Option<Binding> {
     {
         return None;
     }
-    let target = if stored.lease.is_empty() {
-        if !stored.manifest_service.is_empty() || !stored.guard_config_hash.is_empty() {
-            return None;
-        }
-        None
-    } else {
-        Some(Target {
-            lease: Lease::parse(&stored.lease).ok()?,
-            manifest_service: ManifestService::parse(&stored.manifest_service).ok()?,
-            guard_config_hash: stored.guard_config_hash.as_slice().try_into().ok()?,
-        })
-    };
+    let target = target(
+        &stored.lease,
+        &stored.manifest_service,
+        &stored.guard_config_hash,
+    )?;
     Some(Binding {
         service,
         target,
