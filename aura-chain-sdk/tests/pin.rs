@@ -1,7 +1,10 @@
 //! Treść i podpis przypięcia oraz klucze i wartości przypięć katalogu na wspólnych wektorach
 //! `testdata/catalog/pin.json` (FW-71).
 
-use aura_chain_sdk::catalog;
+use aura_chain_sdk::catalog::{self, CatalogError};
+use aura_chain_sdk::proto::aura::catalog::v1::Pin;
+use aura_chain_testing::stores::Stores;
+use buffa::Message as _;
 
 #[derive(serde::Deserialize)]
 struct Vectors {
@@ -263,4 +266,24 @@ fn the_pin_message_carries_the_content_the_signature_and_the_proof() {
             ("ics23:simple", b"identity".to_vec(), vec![7]),
         ]
     );
+}
+
+/// Every pin and unpin the chain takes has a counter from 1: an entry without one is no pin.
+#[test]
+fn a_proven_pin_without_a_counter_is_refused() {
+    let read = |sequence| {
+        let pin = Pin {
+            policy: 3,
+            sequence,
+            ..Default::default()
+        };
+        let mut stores = Stores::of([catalog::STORE_KEY]);
+        stores
+            .store(catalog::STORE_KEY)
+            .insert(catalog::pin_key(7).to_vec(), pin.encode_to_vec());
+        let proven = stores.proven(catalog::STORE_KEY, &catalog::pin_key(7));
+        catalog::proven_pin(&stores.root(), 7, &proven)
+    };
+    assert_eq!(read(1).unwrap().unwrap().policy, 3);
+    assert!(matches!(read(0), Err(CatalogError::Undecodable)));
 }

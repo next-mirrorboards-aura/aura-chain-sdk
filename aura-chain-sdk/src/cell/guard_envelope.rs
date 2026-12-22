@@ -7,7 +7,7 @@
 //! poświadczonych przez audytora ([`Endpoints`]). Resztę ustawiają stałe operatora i sama komórka.
 
 use std::collections::BTreeMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use super::guard_config::GuardConfig;
 
@@ -93,13 +93,15 @@ impl Endpoints {
     ///
     /// # Errors
     ///
-    /// [`NotAnEndpoint`] z pierwszym atrybutem, którego brakuje albo który nie jest adresem w jedynym
-    /// zapisie: provider odmówiłby takiej komórki dopiero po najmie.
+    /// [`NotAnEndpoint`] z pierwszym atrybutem, którego brakuje, który nie jest adresem w jedynym
+    /// zapisie albo pod którym pod nie znajdzie węzła: provider odmówiłby takiej komórki dopiero po
+    /// najmie.
     pub fn of(attributes: &BTreeMap<String, String>) -> Result<Self, NotAnEndpoint> {
         let read = |name| {
             attributes
                 .get(name)
                 .and_then(|text| address(text))
+                .filter(|address| is_a_node(&address.ip()))
                 .ok_or(NotAnEndpoint(name))
         };
         Ok(Self {
@@ -136,6 +138,16 @@ fn address(text: &str) -> Option<SocketAddr> {
         SocketAddr::V6(six) => six.scope_id() == 0 && six.ip().to_ipv4_mapped().is_none(),
     };
     (plain && address.port() != 0 && address.to_string() == text).then_some(address)
+}
+
+/// Czy pod adresem `ip` może stać węzeł, do którego sięga pod: te same wykluczenia ma provider
+/// (`NewCellGuard` w `aura-provider`).
+fn is_a_node(ip: &IpAddr) -> bool {
+    let link_local = match ip {
+        IpAddr::V4(four) => four.is_link_local(),
+        IpAddr::V6(six) => six.is_unicast_link_local(),
+    };
+    !(ip.is_loopback() || link_local || ip.is_unspecified() || ip.is_multicast())
 }
 
 #[cfg(test)]
@@ -244,6 +256,34 @@ mod tests {
             assert_eq!(Endpoints::of(&missing), Err(NotAnEndpoint(name)));
             missing.insert(name.to_owned(), "node:9090".to_owned());
             assert_eq!(Endpoints::of(&missing), Err(NotAnEndpoint(name)));
+        }
+    }
+
+    /// A pod reaches no node at an address of its own host or of its link, and the provider refuses
+    /// such a cell after the lease.
+    #[test]
+    fn an_address_no_pod_finds_a_node_at_is_refused() {
+        let at = |address: &str| {
+            let mut attributes = attributes();
+            attributes.insert(AURA_ATTRIBUTE.to_owned(), address.to_owned());
+            Endpoints::of(&attributes)
+        };
+        for good in ["10.0.0.1:1", "192.168.65.2:9090", "[fd00::1]:9090"] {
+            assert!(at(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "127.0.0.1:9090",
+            "127.9.9.9:9090",
+            "169.254.0.1:9090",
+            "0.0.0.0:9090",
+            "224.0.0.1:9090",
+            "[::1]:9090",
+            "[fe80::1]:9090",
+            "[::]:9090",
+            "[ff02::1]:9090",
+        ] {
+            assert!(address(bad).is_some(), "{bad}");
+            assert_eq!(at(bad), Err(NotAnEndpoint(AURA_ATTRIBUTE)), "{bad}");
         }
     }
 }

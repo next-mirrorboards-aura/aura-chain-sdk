@@ -35,6 +35,8 @@ struct Entry {
     serial: String,
     #[serde(default)]
     payer: String,
+    #[serde(default)]
+    denom: String,
     proof: Proof,
     want: Value,
     #[serde(default)]
@@ -93,6 +95,14 @@ impl Entry {
             "lease" => (
                 market::MARKET_STORE,
                 market::lease_key(&Lease::parse(&self.lease).unwrap()),
+            ),
+            "bid" => (
+                market::MARKET_STORE,
+                market::bid_key(&Lease::parse(&self.lease).unwrap()),
+            ),
+            "balance" => (
+                market::BANK_STORE,
+                market::balance_key(&self.owner, &self.denom).unwrap(),
             ),
             "escrow" => (
                 market::ESCROW_STORE,
@@ -169,6 +179,21 @@ impl Entry {
                     read
                 })
             }
+            "bid" => {
+                let lease = Lease::parse(&self.lease).unwrap();
+                market::proven_bid(root, &lease, proven)?.map(|bid| {
+                    json!({
+                        "open": bid.open,
+                        "denom": bid.price.denom,
+                        "amount": bid.price.amount.to_string(),
+                    })
+                })
+            }
+            "balance" => Some(
+                market::proven_balance(root, &self.owner, &self.denom, proven)?
+                    .to_string()
+                    .into(),
+            ),
             "escrow" => {
                 market::proven_escrow(root, &self.owner, self.dseq, proven)?.map(|escrow| {
                     let funds: BTreeMap<_, _> = escrow

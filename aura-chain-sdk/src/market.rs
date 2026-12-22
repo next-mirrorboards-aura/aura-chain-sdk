@@ -1,6 +1,7 @@
 //! Stan rynku najmów aury z dowodem względem zaufanego nagłówka (FW-296): wdrożenie, najem, konto
 //! z depozytem, adres i certyfikat providera, atrybuty, które poświadczył audytor instalacji
-//! (FW-319), najmniejszy depozyt oraz przydziały, z których konto płaci: depozytu i opłat (FW-285).
+//! (FW-319), najmniejszy depozyt, oferta providera, przydziały, z których konto płaci (depozytu
+//! i opłat, FW-285), i saldo płatnika.
 //!
 //! Klucze i wpisy są z modułów węzła Akasha w wersjach, z którymi stoi aura. Wektory
 //! `testdata/market/vectors.json` zapisuje test Go, a test węzła aury czyta te same wpisy
@@ -29,7 +30,8 @@ use crate::proto::akash::escrow::types::v1 as escrowv1;
 use crate::proto::akash::escrow::v1::{
     DepositAuthorization, MsgAccountDeposit, deposit_authorization,
 };
-use crate::proto::akash::market::v1::{self as marketv1, LeaseID, lease};
+use crate::proto::akash::market::v1::{self as marketv1, BidID, LeaseID, lease};
+use crate::proto::akash::market::v1beta5::{self as marketv1beta5, bid};
 use crate::proto::akash::provider::v1beta4::Provider;
 use crate::proto::cosmos::authz::v1beta1 as authzv1;
 use crate::proto::cosmos::base::v1beta1::{Coin, DecCoin};
@@ -55,6 +57,8 @@ pub const CERTIFICATE_STORE: &str = "cert";
 pub const AUTHZ_STORE: &str = "authz";
 /// Magazyn grantów opłat.
 pub const FEEGRANT_STORE: &str = "feegrant";
+/// Magazyn sald.
+pub const BANK_STORE: &str = "bank";
 
 /// Najdłuższy numer certyfikatu, który przyjmuje łańcuch.
 const MOST_SERIAL_BYTES: usize = 40;
@@ -111,7 +115,7 @@ impl Price {
 }
 
 /// Oferta providera na zlecenie wdrożenia, bez dowodu: tylko provider i cena. Resztę numeru oferty
-/// zna ten, kto zakłada najem, a cenę łańcuch zapisuje w najmie, skąd czyta się ją z dowodem.
+/// zna ten, kto zakłada najem. Cenę przed najmem mówi z dowodem [`Bid`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offer {
     /// Konto providera.
@@ -142,6 +146,15 @@ impl Offer {
             price: Price::of(bid.price.as_option()?).ok()?,
         })
     }
+}
+
+/// Oferta providera na rynku.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bid {
+    /// Czy można jeszcze założyć z niej najem.
+    pub open: bool,
+    /// Cena, w której łańcuch założy najem: oferty nie da się zmienić.
+    pub price: Price,
 }
 
 /// Stan najmu przy ostatniej transakcji, która go dotyczyła. Łańcuch rozlicza najem dopiero przy
@@ -298,7 +311,17 @@ pub fn deployment_key(owner: &str, dseq: u64) -> Result<Vec<u8>, MarketError> {
 
 /// Klucz najmu `lease` w [`MARKET_STORE`].
 pub fn lease_key(lease: &Lease) -> Vec<u8> {
-    let mut key = vec![0x13, 0x02];
+    order_key([0x13, 0x02], lease)
+}
+
+/// Klucz oferty, z której powstaje najem `lease`, w [`MARKET_STORE`].
+pub fn bid_key(lease: &Lease) -> Vec<u8> {
+    order_key([0x12, 0x02], lease)
+}
+
+/// Klucz najmu albo oferty: numer mają ten sam.
+fn order_key(prefix: [u8; 2], lease: &Lease) -> Vec<u8> {
+    let mut key = prefix.to_vec();
     text(&mut key, lease.owner());
     key.extend(lease.dseq().to_be_bytes());
     key.extend(lease.gseq().to_be_bytes());
@@ -363,6 +386,14 @@ pub fn fee_grant_key(granter: &str, grantee: &str) -> Result<Vec<u8>, MarketErro
     Ok(key)
 }
 
+/// Klucz salda konta `account` w monecie `denom` w [`BANK_STORE`].
+pub fn balance_key(account: &str, denom: &str) -> Result<Vec<u8>, MarketError> {
+    let mut key = vec![0x02];
+    account_bytes(&mut key, account)?;
+    key.extend_from_slice(denom.as_bytes());
+    Ok(key)
+}
+
 /// Klucz parametrów wdrożeń w [`DEPLOYMENT_STORE`].
 pub fn deployment_params_key() -> [u8; 2] {
     [0x14, 0x00]
@@ -413,15 +444,7 @@ pub fn proven_lease(
     let Some(stored) = entry::<marketv1::Lease>(app_hash, MARKET_STORE, &key, proven)? else {
         return Ok(None);
     };
-    let id = LeaseID {
-        owner: lease.owner().to_owned(),
-        dseq: lease.dseq(),
-        gseq: lease.gseq(),
-        oseq: lease.oseq(),
-        provider: lease.provider().to_owned(),
-        ..Default::default()
-    };
-    if stored.id.as_option() != Some(&id) {
+    if stored.id.as_option() != Some(&lease_id(lease)) {
         return Err(MarketError::AnotherEntry);
     }
     let state = match stored.state.as_known() {
@@ -445,6 +468,60 @@ pub fn proven_lease(
         state,
         price: Price::of(price)?,
     }))
+}
+
+/// Oferta z klucza [`bid_key`], z której powstanie najem `lease`.
+pub fn proven_bid(
+    app_hash: &[u8],
+    lease: &Lease,
+    proven: &Proven,
+) -> Result<Option<Bid>, MarketError> {
+    let key = bid_key(lease);
+    let Some(stored) = entry::<marketv1beta5::Bid>(app_hash, MARKET_STORE, &key, proven)? else {
+        return Ok(None);
+    };
+    let LeaseID {
+        owner,
+        dseq,
+        gseq,
+        oseq,
+        provider,
+        bseq,
+        ..
+    } = lease_id(lease);
+    let id = BidID {
+        owner,
+        dseq,
+        gseq,
+        oseq,
+        provider,
+        bseq,
+        ..Default::default()
+    };
+    if stored.id.as_option() != Some(&id) {
+        return Err(MarketError::AnotherEntry);
+    }
+    let open = match stored.state.as_known() {
+        Some(bid::State::open) => true,
+        Some(bid::State::active | bid::State::lost | bid::State::closed) => false,
+        _ => return Err(MarketError::Undecodable),
+    };
+    let price = stored.price.as_option().ok_or(MarketError::Undecodable)?;
+    Ok(Some(Bid {
+        open,
+        price: Price::of(price)?,
+    }))
+}
+
+fn lease_id(lease: &Lease) -> LeaseID {
+    LeaseID {
+        owner: lease.owner().to_owned(),
+        dseq: lease.dseq(),
+        gseq: lease.gseq(),
+        oseq: lease.oseq(),
+        provider: lease.provider().to_owned(),
+        ..Default::default()
+    }
 }
 
 /// Otwarte konto z klucza [`escrow_key`]; `None`, gdy konta nie było, jest zamknięte albo łańcuch
@@ -636,6 +713,25 @@ pub fn proven_fee_grant(
     Ok(Some(fees.map_or(FeeGrant::Another, FeeGrant::Vault)))
 }
 
+/// Saldo z klucza [`balance_key`], w najmniejszych jednostkach monety; 0, gdy konto jej nie ma.
+/// Środków zablokowanych (vesting) nie odejmuje.
+pub fn proven_balance(
+    app_hash: &[u8],
+    account: &str,
+    denom: &str,
+    proven: &Proven,
+) -> Result<u128, MarketError> {
+    let key = balance_key(account, denom)?;
+    let Some(amount) = value(app_hash, BANK_STORE, &key, proven)? else {
+        return Ok(0);
+    };
+    // Saldo to sam tekst liczby (`math.Int`).
+    std::str::from_utf8(amount)
+        .ok()
+        .and_then(tx::amount)
+        .ok_or(MarketError::Undecodable)
+}
+
 /// Grant z jednym limitem całkowitym i jednym limitem okresu w tej samej monecie, bez daty końca.
 fn periodic_fees(periodic: &PeriodicAllowance) -> Option<PeriodicFees> {
     let basic = periodic.basic.as_option()?;
@@ -686,14 +782,24 @@ fn entry<M: Message>(
     key: &[u8],
     proven: &Proven,
 ) -> Result<Option<M>, MarketError> {
+    value(app_hash, store, key, proven)?
+        .map(|bytes| M::decode_from_slice(bytes).map_err(|_| MarketError::Undecodable))
+        .transpose()
+}
+
+/// Bajty wpisu `key` magazynu `store` albo udowodniony brak.
+fn value<'a>(
+    app_hash: &[u8],
+    store: &str,
+    key: &[u8],
+    proven: &'a Proven,
+) -> Result<Option<&'a [u8]>, MarketError> {
     if proven.value.is_empty() {
         proof::verify_non_membership(app_hash, store, &proven.ops, key)?;
         return Ok(None);
     }
     proof::verify_membership(app_hash, store, &proven.ops, key, &proven.value)?;
-    M::decode_from_slice(&proven.value)
-        .map(Some)
-        .map_err(|_| MarketError::Undecodable)
+    Ok(Some(&proven.value))
 }
 
 /// Tekst w kluczu złożonym (`collections.StringKey` przed następną częścią): bajty i zero.

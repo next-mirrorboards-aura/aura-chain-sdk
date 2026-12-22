@@ -266,6 +266,10 @@ fn a_binding_serves_only_under_the_current_chain_and_key() {
     other[32] ^= 1;
     for case in vectors.proofs.iter().filter(|case| case.stored.is_some()) {
         let binding = read(case).unwrap().unwrap();
+        // Najem z wiązania widać także wtedy, gdy nie obsługuje usługi.
+        let stored = case.stored.as_ref().unwrap();
+        let lease = binding.target().map(|target| target.lease.to_string());
+        assert_eq!(lease.unwrap_or_default(), stored.lease);
         assert_eq!(
             binding.serving("mirrorboards-2", &key),
             Err(NotServing::AnotherChain)

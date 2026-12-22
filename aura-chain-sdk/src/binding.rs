@@ -271,6 +271,12 @@ impl Binding {
         self.sequence
     }
 
+    /// Najem z wiązania; `None`, gdy usługa je odwołała. Nie mówi, że najem obsługuje usługę: to mówi
+    /// dopiero [`Binding::serving`].
+    pub fn target(&self) -> Option<&Target> {
+        self.target.as_ref()
+    }
+
     /// Najem, który obsługuje usługę, gdy wiązanie pochodzi z łańcucha `mirrorboards_chain_id`
     /// i podpisał je `identity_key`, bieżący klucz tożsamości usługi z najnowszego zaufanego stanu
     /// Mirrorboards; świeżość tego stanu to sprawa wołającego. Klienta IBC z wpisu nie trzeba

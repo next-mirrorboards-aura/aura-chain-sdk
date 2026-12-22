@@ -26,6 +26,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/types/address"
 	"github.com/cosmos/cosmos-sdk/x/authz"
 	authzkeeper "github.com/cosmos/cosmos-sdk/x/authz/keeper"
+	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 	"github.com/cosmos/gogoproto/proto"
 
 	auditv1 "pkg.akt.dev/go/node/audit/v1"
@@ -36,6 +37,7 @@ import (
 	escrowv1 "pkg.akt.dev/go/node/escrow/types/v1"
 	depositgrant "pkg.akt.dev/go/node/escrow/v1"
 	marketv1 "pkg.akt.dev/go/node/market/v1"
+	marketv1beta5 "pkg.akt.dev/go/node/market/v1beta5"
 	providerv1 "pkg.akt.dev/go/node/provider/v1beta4"
 	attributesv1 "pkg.akt.dev/go/node/types/attributes/v1"
 	depositv1 "pkg.akt.dev/go/node/types/deposit/v1"
@@ -53,8 +55,8 @@ type MarketVectors struct {
 }
 
 // MarketCase to wpis rodzaju Kind (deployment, lease, escrow, host, attributes, certificate,
-// deposit_grant, fee_grant, least_deposits), o który pytają Owner, DSeq, Lease, Provider, Auditor, Serial (hex)
-// i Payer. Want to wpis przeczytany, null, gdy go nie ma, a Error
+// deposit_grant, fee_grant, least_deposits, bid, balance), o który pytają Owner, DSeq, Lease, Provider,
+// Auditor, Serial (hex), Payer i Denom. Want to wpis przeczytany, null, gdy go nie ma, a Error
 // nazywa powód, z którego `x` odmawia wpisu.
 type MarketCase struct {
 	Name     string `json:"name"`
@@ -66,6 +68,7 @@ type MarketCase struct {
 	Auditor  string `json:"auditor,omitempty"`
 	Serial   string `json:"serial,omitempty"`
 	Payer    string `json:"payer,omitempty"`
+	Denom    string `json:"denom,omitempty"`
 
 	Proof Proof  `json:"proof"`
 	Want  any    `json:"want"`
@@ -91,7 +94,7 @@ type ProofOp struct {
 // marketStores to magazyny modułów Akasha i Cosmosa, z których czyta `x`.
 var marketStores = []string{
 	deploymentv1.StoreKey, marketv1.StoreKey, escrowmodule.StoreKey, auditv1.StoreKey, providerv1.StoreKey,
-	certv1.StoreKey, authzkeeper.StoreKey, feegrant.StoreKey,
+	certv1.StoreKey, authzkeeper.StoreKey, feegrant.StoreKey, banktypes.StoreKey,
 }
 
 // Klucze jak w modułach węzła: kolekcje wdrożeń i najmów (x/deployment/keeper/keys,
@@ -111,12 +114,30 @@ func deploymentKey(t *testing.T, id deploymentv1.DeploymentID) []byte {
 
 func leaseKey(t *testing.T, id marketv1.LeaseID) []byte {
 	t.Helper()
+
+	return orderKey(t, []byte{0x13, 0x02}, id)
+}
+
+// orderKey to klucz najmu albo oferty, która ma ten sam numer.
+func orderKey(t *testing.T, prefix []byte, id marketv1.LeaseID) []byte {
+	t.Helper()
 	codec := collections.PairKeyCodec(
 		collections.QuadKeyCodec(collections.StringKey, collections.Uint64Key, collections.Uint32Key, collections.Uint32Key),
 		collections.PairKeyCodec(collections.StringKey, collections.Uint32Key),
 	)
-	key, err := collections.EncodeKeyWithPrefix([]byte{0x13, 0x02}, codec, collections.Join(
+	key, err := collections.EncodeKeyWithPrefix(prefix, codec, collections.Join(
 		collections.Join4(id.Owner, id.DSeq, id.GSeq, id.OSeq), collections.Join(id.Provider, id.BSeq)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return key
+}
+
+func balanceKey(t *testing.T, account sdk.AccAddress, denom string) []byte {
+	t.Helper()
+	codec := collections.PairKeyCodec(sdk.AccAddressKey, collections.StringKey)
+	key, err := collections.EncodeKeyWithPrefix(banktypes.BalancesPrefix, codec, collections.Join(account, denom))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,17 +200,24 @@ func marketVectors(t *testing.T) MarketVectors {
 		key []byte
 	}
 	var cases []asked
-	// put pyta o klucz key i, gdy entry nie jest nil, zapisuje pod nim wpis.
-	put := func(c MarketCase, in string, key []byte, entry proto.Message) {
-		if entry != nil {
-			value, err := proto.Marshal(entry)
-			if err != nil {
-				t.Fatal(err)
-			}
+	// ask pyta o klucz key i, gdy value nie jest puste, zapisuje je pod nim.
+	ask := func(c MarketCase, in string, key, value []byte) {
+		if len(value) != 0 {
 			store.GetKVStore(keys[in]).Set(key, value)
 		}
 		c.Proof.Store = in
 		cases = append(cases, asked{c, key})
+	}
+	// put to ask z wpisem w proto; nil to brak wpisu.
+	put := func(c MarketCase, in string, key []byte, entry proto.Message) {
+		var value []byte
+		if entry != nil {
+			var err error
+			if value, err = proto.Marshal(entry); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ask(c, in, key, value)
 	}
 
 	deployment := func(name string, dseq uint64, want any, refused string, entry *deploymentv1.Deployment) {
@@ -367,11 +395,48 @@ func marketVectors(t *testing.T) MarketVectors {
 			sdk.NewInt64Coin("uakt", 500_000), sdk.NewInt64Coin("uact", 500_000),
 		)})
 
+	bid := func(name string, dseq uint64, state marketv1beta5.Bid_State, want any, refused string, change func(*marketv1beta5.Bid)) {
+		id := marketv1.LeaseID{Owner: owner.String(), DSeq: dseq, GSeq: 1, OSeq: 1, Provider: provider.String()}
+		c := MarketCase{Name: name, Kind: "bid", Lease: id.String(), Want: want, Error: refused}
+		key := orderKey(t, []byte{0x12, 0x02}, id)
+		if change == nil {
+			put(c, marketv1.StoreKey, key, nil)
+
+			return
+		}
+		entry := marketv1beta5.Bid{ID: id.BidID(), State: state, Price: price, CreatedAt: 6}
+		change(&entry)
+		put(c, marketv1.StoreKey, key, &entry)
+	}
+	unchanged := func(*marketv1beta5.Bid) {}
+	offered := func(open bool) any {
+		return map[string]any{"open": open, "denom": "uact", "amount": "5096250000000000000000"}
+	}
+	bid("an open bid", 7, marketv1beta5.BidOpen, offered(true), "", unchanged)
+	bid("a bid that became a lease", 8, marketv1beta5.BidActive, offered(false), "", unchanged)
+	bid("a bid that lost", 14, marketv1beta5.BidLost, offered(false), "", unchanged)
+	bid("a closed bid", 15, marketv1beta5.BidClosed, offered(false), "", unchanged)
+	bid("no bid", 9, marketv1beta5.BidStateInvalid, nil, "", nil)
+	bid("a bid without a state", 10, marketv1beta5.BidStateInvalid, nil, "undecodable", unchanged)
+	bid("another bid", 12, marketv1beta5.BidOpen, nil, "another_entry", func(b *marketv1beta5.Bid) { b.ID.DSeq = 13 })
+
+	held := func(name string, of sdk.AccAddress, denom string, want any, refused, value string) {
+		ask(MarketCase{Name: name, Kind: "balance", Owner: of.String(), Denom: denom, Want: want, Error: refused},
+			banktypes.StoreKey, balanceKey(t, of, denom), []byte(value))
+	}
+	whole, err := sdkmath.NewInt(1_000_000_007).Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	held("a balance", owner, "uact", "1000000007", "", string(whole))
+	held("a balance of nothing", owner, "uakt", "0", "", "")
+	held("a balance that is no number", provider, "uact", nil, "undecodable", "-1")
+
 	commit := store.Commit()
 	vectors := MarketVectors{
 		Description: "Entries of the market of aura under one root, each with its proof as an ABCI query with prove=true " +
 			"gives it: deployments, leases, open escrow accounts, hosts and certificates of providers, the attributes an auditor signed, " +
-			"the least deposits and the grants an account pays its deposits and fees from. " +
+			"the least deposits, the grants an account pays its deposits and fees from, bids and balances. " +
 			"want is the entry read, null when it is proven absent; amounts are times 10^18; a debt is 0; " +
 			"error is why x refuses an entry. Generated by go test ./aura/market -update from the " +
 			"types of Akash; the node of aura reads the same entries with its keepers.",
@@ -379,7 +444,9 @@ func marketVectors(t *testing.T) MarketVectors {
 	}
 	for _, c := range cases {
 		c.Proof = prove(t, store, c.Proof.Store, c.key, commit.Version)
-		if (c.Proof.Value == nil) != (c.Want == nil && c.Error == "") {
+		// Brak salda to saldo zero.
+		absent := (c.Want == nil && c.Error == "") || (c.Kind == "balance" && c.Want == "0")
+		if (c.Proof.Value == nil) != absent {
 			t.Fatalf("%s: the entry is %v", c.Name, c.Proof.Value)
 		}
 		vectors.Entries = append(vectors.Entries, c.MarketCase)
@@ -474,6 +541,13 @@ func grants(t *testing.T, put func(MarketCase, string, []byte, proto.Message), o
 	expiring.Basic.Expiration = &expires
 	fees("a fee grant with an end", 23, "another", "", of(messages, expiring), nil)
 	fees("a fee grant for every message", 24, "another", "", &feegrant.BasicAllowance{SpendLimit: uakt(5)}, nil)
+	// Kwoty w różnych monetach nie mówią, ile grant zapłaci.
+	other := fresh()
+	other.PeriodSpendLimit = uact(1_000_000)
+	fees("a fee grant with a period in another coin", 27, "another", "", of(messages, other), nil)
+	left := fresh()
+	left.PeriodCanSpend = uact(1_000_000)
+	fees("a fee grant with the rest of a period in another coin", 28, "another", "", of(messages, left), nil)
 	fees("no fee grant", 25, nil, "", nil, nil)
 	fees("the fee grant of another payer", 26, nil, "another_entry", of(messages, fresh()), func(g *feegrant.Grant) { g.Granter = account(20).String() })
 }
