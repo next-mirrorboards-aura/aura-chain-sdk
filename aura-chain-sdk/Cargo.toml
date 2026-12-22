@@ -58,6 +58,7 @@ rpc = [
 secrets = ["dep:curve25519-dalek", "dep:ed25519-consensus", "dep:getrandom", "dep:hmac", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
 
 [dev-dependencies]
+korea-build = { workspace = true }
 aura-chain-sdk = { workspace = true, features = ["rpc", "secrets"] }
 aura-chain-testing = { workspace = true }
 connectrpc = { workspace = true, features = ["client", "server"] }

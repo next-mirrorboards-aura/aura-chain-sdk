@@ -12,6 +12,7 @@ serde = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+korea-build = { workspace = true }
 serde_json = { workspace = true }
 
 [build-dependencies]

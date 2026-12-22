@@ -1,4 +1,5 @@
-//! Typy proto `aura.policy.v1`, wygenerowane z jednego grafu buf workspace'u (FW-225).
+//! Typy proto `aura.policy.v1`, wygenerowane z gotowego zbioru opisów crate'a (`descriptors/`,
+//! FW-225).
 
 #![allow(missing_debug_implementations)]
 

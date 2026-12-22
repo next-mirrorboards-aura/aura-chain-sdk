@@ -501,3 +501,31 @@ Z korzenia workspace'u:
 go test github.com/next-mirrorboards-aura/aura-chain-sdk/...
 cargo test -p aura-chain-sdk -p aura-policy -p aura-policy-cedar-diff -p aura-seal
 ```
+
+## Opisy proto w crate'ach
+
+Kod z proto crate'y generują w `build.rs` z gotowego zbioru w `descriptors/` crate'a
+(`korea-build`, AF-Q278): `files` to pliki proto crate'a, `set.binpb` to ich
+`FileDescriptorSet` z importami i komentarzami, a `sums` podaje dla każdego pliku zbioru jego
+źródło i SHA-256 (`sha256 źródło nazwa`, po linii `# github.com/bufbuild/buf@v…` z wersją buf,
+który zbudował zbiór). Budowanie nie potrzebuje więc buf, Go ani sieci.
+
+Pliki z `proto/` tego repozytorium leżą obok. Importy spoza niego mają w `sums` publiczne źródło
+z wersją:
+- Cosmos SDK z forka Akasha: `github.com/akash-network/cosmos-sdk@<wersja>/proto/<nazwa>`;
+- zależności Cosmos z BSR: `buf.build/<właściciel>/<moduł>:<commit>`, plik `<nazwa>` w module;
+- typy wbudowane buf: `github.com/protocolbuffers/protobuf@v<wersja>/src/<nazwa>`.
+
+Zbiór można odtworzyć samemu: każdy plik z `sums` poza typami wbudowanymi położyć pod jego
+nazwą w jednym katalogu (np. `go mod download github.com/akash-network/cosmos-sdk@<wersja>`,
+`buf export buf.build/<moduł>:<commit>`), sprawdzić `sha256sum`, dopisać `buf.yaml`
+z `version: v2` i zbudować buf w wersji z pierwszej linii `sums` (typy wbudowane daje sam
+buf; ich sumy sprawdza się z wydaniem protobuf):
+
+```sh
+buf build --as-file-descriptor-set --path <plik z files>… -o set.binpb
+```
+
+Wynik ma być co do bajtu `descriptors/set.binpb`. W workspace'ie robi to generator
+`toolkit/toolkit-proto/proto-toolchain/tool descriptors`; test `descriptors` crate'a łapie zbiór
+zapomniany po zmianie proto, a heavy sprawdza równość bajtów.
