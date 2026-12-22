@@ -40,6 +40,11 @@ const LocalnetChainID = "aura-localnet"
 // included.
 const senderCallTimeout = 30 * time.Second
 
+// senderDialTimeout bounds the connection and the handshake of TLS within a call, so that they end
+// before the call and their failure is ErrGatewaySilent alone, never the timeout of the call: an
+// open port that answers nothing looks like a closed one.
+const senderDialTimeout = senderCallTimeout * 2 / 3
+
 // mostHeaderBytes bounds the header of an answer of the gateway, the answer to the handshake of the
 // stream of the cells included.
 const mostHeaderBytes = 16 << 10
@@ -48,8 +53,9 @@ const mostHeaderBytes = 16 << 10
 // end within mostHeaderBytes.
 var errHeaderTooLarge = fmt.Errorf("the header of the answer of the gateway is above %d bytes", mostHeaderBytes)
 
-// ErrPrivateGateway is a gateway whose host resolves to an address the rules of an address
-// (package address) keep a sender from: one not public outside the localnet, any from DNS on it.
+// ErrPrivateGateway is a gateway whose host has no address the rules of an address (package
+// address) let a sender call: no answer of DNS, no address, or one not public. It names neither the
+// answer of DNS nor the address, which the provider could read from the state of the sender.
 var ErrPrivateGateway = errors.New("the gateway of the provider is at a private address")
 
 // ErrGatewaySilent is every failure to reach the gateway at an address it passed: a closed port,
@@ -69,7 +75,9 @@ type SenderGateway struct {
 	now func() time.Time
 	// resolve gives the addresses of a host, which dialTLS gives with a dot at its end;
 	// net.DefaultResolver outside tests. The localnet never asks it.
-	resolve func(ctx context.Context, host string) ([]netip.Addr, error)
+	// dialTimeout is senderDialTimeout outside tests.
+	dialTimeout time.Duration
+	resolve     func(ctx context.Context, host string) ([]netip.Addr, error)
 }
 
 // NewSenderGateway is the gateway at gateway (the host URI of provider on the chain) of provider,
@@ -98,13 +106,14 @@ func NewSenderGateway(provider sdk.AccAddress, gateway string, certs atls.Certif
 	}
 
 	return &SenderGateway{
-		host:     &url.URL{Scheme: schemeHTTPS, Host: uri.Host},
-		provider: provider,
-		certs:    certs,
-		chainID:  chainID,
-		key:      key,
-		reach:    reach,
-		now:      time.Now,
+		host:        &url.URL{Scheme: schemeHTTPS, Host: uri.Host},
+		provider:    provider,
+		certs:       certs,
+		chainID:     chainID,
+		key:         key,
+		reach:       reach,
+		now:         time.Now,
+		dialTimeout: senderDialTimeout,
 		resolve: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		},
@@ -395,8 +404,12 @@ func (g *SenderGateway) dialer(dialed **handshakeConn) *websocket.Dialer {
 // certificate of the provider on the chain.
 func (g *SenderGateway) transport() *http.Transport {
 	return &http.Transport{
-		Proxy:              nil,
-		DialTLSContext:     g.dialTLS,
+		Proxy:          nil,
+		DialTLSContext: g.dialTLS,
+		// Only https exists; a plain connection never leaves the sender.
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			return nil, errors.New("the sender calls the gateway only over TLS")
+		},
 		DisableKeepAlives:  true,
 		ForceAttemptHTTP2:  false,
 		DisableCompression: true,
@@ -454,18 +467,20 @@ func (g *SenderGateway) dialTLS(ctx context.Context, network, hostPort string) (
 	if host != g.host.Hostname() {
 		return nil, fmt.Errorf("a connection to %q, not to the gateway", host)
 	}
+	ctx, stop := context.WithTimeout(ctx, g.dialTimeout)
+	defer stop()
 	var resolved []netip.Addr
 	if g.reach.Resolves() {
 		if resolved, err = g.resolve(ctx, host+"."); err != nil {
-			return nil, fmt.Errorf("the gateway %q has no address in DNS", host)
+			return nil, ErrPrivateGateway
 		}
 	}
 	addrs, err := address.Dial(host, g.reach, resolved)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrPrivateGateway, err)
+		return nil, ErrPrivateGateway
 	}
 
-	raw, err := dialFirst(ctx, network, addrs, port)
+	raw, err := dialFirst(ctx, network, addrs, port, g.dialTimeout)
 	if err != nil {
 		return nil, ErrGatewaySilent
 	}
@@ -488,8 +503,8 @@ func (g *SenderGateway) dialTLS(ctx context.Context, network, hostPort string) (
 // dialFirst connects to the first of addrs that answers: a host may have addresses of both families
 // and a gateway may listen on one. An address that is silent leaves the others their share of the
 // time of a call.
-func dialFirst(ctx context.Context, network string, addrs []netip.Addr, port string) (net.Conn, error) {
-	dialer := net.Dialer{Timeout: senderCallTimeout / time.Duration(len(addrs)+1)}
+func dialFirst(ctx context.Context, network string, addrs []netip.Addr, port string, timeout time.Duration) (net.Conn, error) {
+	dialer := net.Dialer{Timeout: timeout / time.Duration(len(addrs)+1)}
 	var failed []error
 	for _, addr := range addrs {
 		raw, err := dialer.DialContext(ctx, network, net.JoinHostPort(addr.String(), port))

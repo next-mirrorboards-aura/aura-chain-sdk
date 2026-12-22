@@ -22,7 +22,6 @@ import (
 	"github.com/gorilla/websocket"
 	mtypes "pkg.akt.dev/go/node/market/v1"
 
-	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/address"
 	cell "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1alpha1"
 )
 
@@ -374,7 +373,7 @@ func TestTheSenderCallsNoPrivateAddressAndNoProxy(t *testing.T) {
 			return []netip.Addr{netip.MustParseAddr("93.184.215.14"), netip.MustParseAddr(private)}, nil
 		}
 		_, err = gateway.Guard(context.Background(), lease, "echo")
-		if !errors.Is(err, ErrPrivateGateway) || !errors.Is(err, address.ErrAddress) {
+		if !errors.Is(err, ErrPrivateGateway) || strings.Contains(err.Error(), private) {
 			t.Errorf("%s: %v", private, err)
 		}
 		if len(asked) != 1 || asked[0] != "gateway.example." {
@@ -383,6 +382,22 @@ func TestTheSenderCallsNoPrivateAddressAndNoProxy(t *testing.T) {
 	}
 	if reached.Load() != 0 {
 		t.Fatalf("%d requests reached a private address", reached.Load())
+	}
+
+	// No answer of DNS and no address look like a private one: the provider learns nothing of
+	// the names behind its host.
+	for name, resolve := range map[string]func(context.Context, string) ([]netip.Addr, error){
+		"no answer":  func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host internal.example") },
+		"no address": func(context.Context, string) ([]netip.Addr, error) { return nil, nil },
+	} {
+		gateway, err := NewSenderGateway(provider, "https://gateway.example"+port, chain, "aura-mainnet", key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gateway.resolve = resolve
+		if _, err := gateway.Guard(context.Background(), lease, "echo"); !errors.Is(err, ErrPrivateGateway) || strings.Contains(err.Error(), "internal") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 
 	for _, url := range []string{
@@ -490,13 +505,19 @@ func TestTheSenderSendsNothingBeforeTheCertificateAndTellsNoPort(t *testing.T) {
 		_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
 		return nil
 	})
+	// mute takes the connection and answers nothing until the sender gives up.
+	mute, _ := listen(func(conn net.Conn) []byte {
+		_, _ = io.Copy(io.Discard, conn)
+		return nil
+	})
 
 	var refusals []string
-	for _, url := range []string{another, plain} {
+	for _, url := range []string{another, plain, mute} {
 		gateway, err := NewSenderGateway(provider, url, chain, LocalnetChainID, key)
 		if err != nil {
 			t.Fatal(err)
 		}
+		gateway.dialTimeout = 300 * time.Millisecond
 		_, err = gateway.Guard(context.Background(), lease, "echo")
 		if !errors.Is(err, ErrGatewaySilent) {
 			t.Fatalf("%s: %v", url, err)
