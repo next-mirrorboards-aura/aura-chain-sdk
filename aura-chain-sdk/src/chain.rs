@@ -4,6 +4,8 @@
 //! katalogu tylko z dowodem: [`crate::account::proven`], [`crate::catalog::proven_entry`]), a także
 //! symulacja i wysłanie transakcji ([`Transactions`], wspólne z łańcuchem Mirrorboards).
 
+use std::time::Duration;
+
 use connectrpc::client::{CallOptions, ClientConfig, ClientTransport};
 use connectrpc::{ConnectError, ErrorCode};
 use mirrorboards_chain_sdk::chain::{Included, Latest, Node, Transactions};
@@ -14,6 +16,8 @@ use mirrorboards_chain_sdk::identity::{STORE_KEY as IDENTITY_STORE_KEY, identity
 use mirrorboards_chain_sdk::proto::mirrorboards::identity::v1::Identity;
 
 use crate::catalog::ServiceProof;
+use crate::comet::{Outcomes, OutcomesError};
+use crate::light::{BLOCK_MAX_TXS, OUTCOMES_LIMIT};
 use crate::market::Offer;
 use crate::proto::akash::deployment::v1beta4::{
     DeploymentFilters, QueryClient as DeploymentClient, QueryDeploymentsRequest,
@@ -29,7 +33,87 @@ use crate::proto::aura::policy::v1::{
     PolicyHead, QueryClient as PolicyClient, QueryPoliciesRequest, QueryPolicyHeadRequest,
     QueryPolicyRequest,
 };
+use crate::proto::aura::results::v1::{
+    Outcome, QueryClient as ResultsClient, QueryOutcomesRequest, QueryOutcomesResponse,
+};
 use crate::proto::cosmos::base::query::v1beta1::PageRequest;
+
+impl<T> Outcomes for Chain<T>
+where
+    T: ClientTransport + Clone,
+    <T::ResponseBody as http_body::Body>::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    /// Wyniki bloku z usługi `aura.results.v1` na porcie gRPC węzła (plan A′), z odpowiedzią
+    /// najwyżej [`OUTCOMES_LIMIT`] bajtów i [`OUTCOMES_ELEMENT_MEMORY`] bajtów elementów. Węzeł
+    /// zajęty dostaje jeszcze jedną próbę po każdej przerwie z [`OUTCOMES_BUSY_PAUSES`] (z losowym
+    /// rozrzutem, żeby klienci nie wracali naraz); termin wywołania daje wołający.
+    async fn outcomes(
+        &self,
+        height: u64,
+        indices: &[u32],
+    ) -> Result<QueryOutcomesResponse, OutcomesError> {
+        let mut pauses = OUTCOMES_BUSY_PAUSES.iter();
+        loop {
+            let request = QueryOutcomesRequest {
+                height,
+                indices: indices.to_vec(),
+                ..Default::default()
+            };
+            let error = match self.results.outcomes(request).await {
+                Ok(response) => return Ok(response.into_owned()),
+                Err(error) => outcomes_error(error),
+            };
+            match (&error, pauses.next()) {
+                (OutcomesError::Exhausted(_), Some(pause)) => {
+                    tokio::time::sleep(spread(*pause)).await;
+                }
+                _ => return Err(error),
+            }
+        }
+    }
+}
+
+/// Przerwy przed kolejnymi próbami pytania węzła zajętego o wyniki bloku: węzeł czyta naraz
+/// najwyżej dwa bloki, a odczyt trwa milisekundy, więc „busy” zwykle szybko mija.
+pub const OUTCOMES_BUSY_PAUSES: [Duration; 3] = [
+    Duration::from_millis(500),
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+];
+
+/// Najwięcej pamięci elementów (liści i wyników) jednej odpowiedzi `Outcomes`, ponad bajty,
+/// które ogranicza [`OUTCOMES_LIMIT`]: buffa liczy na element jego rozmiar w pamięci, a pusty
+/// element na drucie to 2 bajty, więc bez tej granicy odpowiedź w limicie bajtów niosłaby
+/// miliony elementów. Uczciwy blok ma najwyżej [`BLOCK_MAX_TXS`] liści i tyle samo wyników;
+/// granica to dwa razy tyle (zapas na widok i kopię własną).
+pub const OUTCOMES_ELEMENT_MEMORY: usize =
+    2 * BLOCK_MAX_TXS * (size_of::<Vec<u8>>() + size_of::<Outcome>());
+
+/// Przerwa `pause` z losowym rozrzutem w [½, 1½) `pause`. Rozrzut nie jest tajny: wystarcza
+/// losowe ziarno `RandomState`.
+fn spread(pause: Duration) -> Duration {
+    use std::hash::{BuildHasher as _, Hasher as _};
+
+    let random = std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish();
+    // Ułamek w [0, 1) z 53 bitów.
+    #[allow(clippy::cast_precision_loss)]
+    let fraction = (random >> 11) as f64 / (1u64 << 53) as f64;
+    pause.mul_f64(0.5 + fraction)
+}
+
+/// Błąd wywołania `Outcomes` według kodu gRPC (opis kodów w `aura/results/v1/query.proto`).
+fn outcomes_error(error: ConnectError) -> OutcomesError {
+    let text = error.message.clone().unwrap_or_default();
+    match error.code {
+        ErrorCode::Unimplemented => OutcomesError::Unimplemented(text),
+        ErrorCode::NotFound => OutcomesError::NotFound(text),
+        ErrorCode::ResourceExhausted => OutcomesError::Exhausted(text),
+        ErrorCode::InvalidArgument => OutcomesError::Refused(text),
+        _ => OutcomesError::Failed(error.to_string()),
+    }
+}
 
 /// Najwięcej bajtów jednej odpowiedzi gRPC węzła aury bez treści polityki: bieżący korzeń,
 /// przypięcie, głowa z dowodem, konto i strona polityk mają kilka kilobajtów; więcej to węzeł,
@@ -73,6 +157,7 @@ pub struct Chain<T> {
     mirrorlink: MirrorlinkClient<T>,
     node: Node<T>,
     policy: PolicyClient<T>,
+    results: ResultsClient<T>,
     transactions: Transactions<T>,
 }
 
@@ -157,6 +242,14 @@ where
             mirrorlink: MirrorlinkClient::new(transport.clone(), config.clone()),
             node: Node::new(transport.clone(), config.clone()),
             policy: PolicyClient::new(transport.clone(), config.clone()),
+            // Jedyna odpowiedź węzła ograniczona protokołem ponad CATALOG_MESSAGE_LIMIT.
+            results: ResultsClient::new(
+                transport.clone(),
+                config
+                    .clone()
+                    .with_default_max_message_size(OUTCOMES_LIMIT)
+                    .with_default_element_memory_limit(OUTCOMES_ELEMENT_MEMORY),
+            ),
             transactions: Transactions::new(transport, config),
         }
     }

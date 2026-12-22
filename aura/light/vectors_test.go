@@ -100,6 +100,8 @@ type Consensus struct {
 	BlockMaxTxs           int    `json:"block_max_txs"`
 	ConsensusHash         string `json:"consensus_hash"`
 	MaxValidators         int    `json:"max_validators"`
+	OutcomesLimit         int    `json:"outcomes_limit"`
+	ResponseGasPerByte    int64  `json:"response_gas_per_byte"`
 	TrustPeriodCapSeconds int64  `json:"trust_period_cap_seconds"`
 }
 
@@ -257,12 +259,15 @@ func TestConsensusVector(t *testing.T) {
 			"the consensus_hash of a header with the block parameters, as CometBFT " +
 			"computes it (ConsensusParams.Hash), and the most votes CometBFT takes in a commit (MaxVotesCount), " +
 			"the bound of a validator set, and the longest trust period of a light client (FW-299), which is also the " +
-			"shortest age to which aura takes evidence. Written by go test -update in aura/light.",
+			"shortest age to which aura takes evidence; the gas a message pays for each byte of its response (FW-323) and " +
+			"the largest answer of aura.results.v1.Query/Outcomes it bounds. Written by go test -update in aura/light.",
 		BlockMaxBytes:         light.BlockMaxBytes,
 		BlockMaxGas:           light.BlockMaxGas,
 		BlockMaxTxs:           light.BlockMaxTxs,
 		ConsensusHash:         hex.EncodeToString(light.ConsensusHash()),
 		MaxValidators:         cmttypes.MaxVotesCount,
+		OutcomesLimit:         light.OutcomesLimit,
+		ResponseGasPerByte:    light.ResponseGasPerByte,
 		TrustPeriodCapSeconds: int64(light.TrustPeriodCap / time.Second),
 	})
 }

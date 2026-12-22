@@ -1,12 +1,17 @@
-//! Węzeł CometBFT RPC z blokami testu (`/header`, `/commit`, `/validators`, a z treścią bloków
-//! także `/block` i `/block_results`), który można zatrzymać, opóźnić albo kazać mu kłamać
-//! o wysokości; pamięta, o co go pytano.
+//! Węzeł aury z blokami testu: CometBFT RPC (`/header`, `/commit`, `/validators`, a z treścią
+//! bloków także `/block`) i wyniki bloków z usługi `aura.results.v1` ([`Outcomes`]). Można go
+//! zatrzymać, opóźnić, kazać mu kłamać o wysokości i o wynikach albo odmawiać wyników; pamięta,
+//! o co go pytano.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use aura_chain_sdk::comet::{Answer, Fetch, FetchError, PER_PAGE};
+use aura_chain_sdk::comet::{Answer, Fetch, FetchError, Outcomes, OutcomesError, PER_PAGE};
+use aura_chain_sdk::light::OUTCOMES_LIMIT;
+use aura_chain_sdk::outcome::Outcome;
+use aura_chain_sdk::proto::aura::results::v1::{Outcome as RawOutcome, QueryOutcomesResponse};
+use buffa::Message as _;
 use serde_json::json;
 use tendermint_light_client_verifier::types::LightBlock;
 
@@ -29,11 +34,51 @@ pub struct Node {
     pub header_down: Cell<bool>,
     /// Długość, do której węzeł dopełnia odpowiedzi `/commit` spacjami (0: bez dopełnienia).
     pub pad: Cell<usize>,
-    /// Treść bloków: transakcje i wyniki dla `/block` i `/block_results`.
+    /// Treść bloków: transakcje dla `/block` i wyniki dla [`Outcomes`].
     pub contents: RefCell<BTreeMap<u64, Content>>,
+    /// Odmowa, którą węzeł daje na każde pytanie o wyniki (np. węzeł bez usługi wyników).
+    pub outcomes_refusal: RefCell<Option<OutcomesError>>,
+    /// Kłamstwo, które węzeł wprowadza do każdej odpowiedzi o wyniki.
+    pub outcomes_lie: RefCell<Option<Lie>>,
     asked: RefCell<Vec<String>>,
     /// Chwile pytań `/header`: jedno na odświeżenie.
     headers: RefCell<Vec<tokio::time::Instant>>,
+}
+
+/// Zmiana odpowiedzi o wyniki, którą węzeł kłamie.
+pub struct Lie(pub Box<dyn Fn(&mut QueryOutcomesResponse)>);
+
+impl std::fmt::Debug for Lie {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Lie")
+    }
+}
+
+/// Wynik w protobufie usługi wyników.
+pub fn raw(outcome: &Outcome) -> RawOutcome {
+    RawOutcome {
+        code: outcome.code,
+        data: outcome.data.clone(),
+        gas_wanted: outcome.gas_wanted,
+        gas_used: outcome.gas_used,
+        ..Default::default()
+    }
+}
+
+/// Odpowiedź uczciwego węzła o wyniki bloku z wynikami `outcomes` na pozycjach `indices`.
+pub fn honest(height: u64, outcomes: &[Outcome], indices: &[u32]) -> QueryOutcomesResponse {
+    QueryOutcomesResponse {
+        height,
+        result_leaves: outcomes
+            .iter()
+            .map(|outcome| outcome.leaf_hash().to_vec())
+            .collect(),
+        outcomes: indices
+            .iter()
+            .map(|index| raw(&outcomes[*index as usize]))
+            .collect(),
+        ..Default::default()
+    }
 }
 
 /// Odpowiedź JSON-RPC z wynikiem `result`.
@@ -57,6 +102,8 @@ impl Node {
             header_down: Cell::new(false),
             pad: Cell::new(0),
             contents: RefCell::new(BTreeMap::new()),
+            outcomes_refusal: RefCell::new(None),
+            outcomes_lie: RefCell::new(None),
             asked: RefCell::new(Vec::new()),
             headers: RefCell::new(Vec::new()),
         }
@@ -149,30 +196,6 @@ impl Node {
                 },
             }));
         }
-        if let Some((height, known)) = below_top("/block_results?height=") {
-            let contents = self.contents.borrow();
-            let Some(content) = contents.get(&height).filter(|_| known) else {
-                return above();
-            };
-            let results: Vec<serde_json::Value> = content
-                .outcomes
-                .iter()
-                .map(|outcome| {
-                    json!({
-                        "code": outcome.code,
-                        "data": STANDARD.encode(&outcome.data),
-                        "log": "",
-                        "gas_wanted": outcome.gas_wanted.to_string(),
-                        "gas_used": outcome.gas_used.to_string(),
-                        "codespace": "",
-                    })
-                })
-                .collect();
-            return result(&json!({
-                "height": height.to_string(),
-                "txs_results": results,
-            }));
-        }
         if let Some(height) = path.strip_prefix("/commit?height=") {
             let height: u64 = height.parse().expect("a commit height");
             return match blocks.get(&height).filter(|_| height <= top) {
@@ -221,5 +244,52 @@ impl Fetch for &Node {
             return Err(FetchError::TooLarge { limit });
         }
         Ok(answer)
+    }
+}
+
+impl Outcomes for Node {
+    /// Wyniki bloku jak usługa węzła: pozycje ściśle rosnąco i w bloku, inaczej odmowa
+    /// `InvalidArgument`; bloku bez treści albo ponad szczytem nie ma (`NotFound`); odpowiedź
+    /// ponad [`OUTCOMES_LIMIT`] to porażka transportu, jak u klienta gRPC (connectrpc odrzuca ją
+    /// przy czytaniu).
+    async fn outcomes(
+        &self,
+        height: u64,
+        indices: &[u32],
+    ) -> Result<QueryOutcomesResponse, OutcomesError> {
+        self.asked
+            .borrow_mut()
+            .push(format!("outcomes?height={height}&indices={indices:?}"));
+        tokio::time::sleep(self.delay.get()).await;
+        if let Some(refusal) = self.outcomes_refusal.borrow().clone() {
+            return Err(refusal);
+        }
+        let contents = self.contents.borrow();
+        let Some(content) = contents.get(&height).filter(|_| height <= self.top.get()) else {
+            return Err(OutcomesError::NotFound(format!(
+                "height {height} is not available"
+            )));
+        };
+        let increasing = indices.windows(2).all(|pair| pair[0] < pair[1]);
+        if !increasing
+            || indices
+                .last()
+                .is_some_and(|last| *last as usize >= content.outcomes.len())
+        {
+            return Err(OutcomesError::Refused(format!(
+                "the positions {indices:?} are not in block {height}"
+            )));
+        }
+        let mut response = honest(height, &content.outcomes, indices);
+        if let Some(lie) = &*self.outcomes_lie.borrow() {
+            (lie.0)(&mut response);
+        }
+        if response.encoded_len() as usize > OUTCOMES_LIMIT {
+            return Err(OutcomesError::Failed(format!(
+                "message size {} exceeds limit {OUTCOMES_LIMIT}",
+                response.encoded_len()
+            )));
+        }
+        Ok(response)
     }
 }

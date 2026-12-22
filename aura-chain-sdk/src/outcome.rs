@@ -24,8 +24,9 @@
 //! Brak T w bloku jest dowiedziony samą listą skrótów zgodną z `data_hash` ([`InBlock::Absent`]).
 //!
 //! Dowód ma postać zwięzłą ([`Compact`]): pełna lista skrótów transakcji, skróty liści wszystkich
-//! wyników i pełne wyniki tylko na pozycjach T. Mieści się w ramce demona skarbca niezależnie od
-//! rozmiaru `/block_results` (`x` pobiera całe wyniki i składa z nich [`Compact`]). Liście wyników
+//! wyników i pełne wyniki tylko na pozycjach T. Tyle też podaje węzeł (`aura.results.v1`,
+//! [`crate::comet::Outcomes`]), bez zdarzeń wyników, więc dowód mieści się w ramce demona skarbca,
+//! a odpowiedź węzła w [`crate::light::OUTCOMES_LIMIT`]. Liście wyników
 //! T sprawdzający koduje i skraca sam, a pozycje bierze z listy skrótów transakcji, więc dowód
 //! nie niesie indeksów ani ścieżek.
 //!

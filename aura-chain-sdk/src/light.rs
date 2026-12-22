@@ -56,6 +56,19 @@ pub const BLOCK_MAX_GAS: i64 = 100_000_000;
 /// konsensusu, więc nie wchodzi do [`CONSENSUS_HASH`].
 pub const BLOCK_MAX_TXS: usize = 10_000;
 
+/// Gaz za każdy bajt odpowiedzi wiadomości (FW-323, Go `light.ResponseGasPerByte`): dane wyniku
+/// transakcji mają najwyżej `gas_used / RESPONSE_GAS_PER_BYTE` bajtów, a dane wszystkich wyników
+/// bloku najwyżej `BLOCK_MAX_GAS / RESPONSE_GAS_PER_BYTE`.
+pub const RESPONSE_GAS_PER_BYTE: i64 = 10;
+
+/// Największa odpowiedź `aura.results.v1.Query/Outcomes` uczciwego węzła w bajtach protobufu
+/// (Go `light.OutcomesLimit`, wektor `testdata/light/consensus.json`): liście [`BLOCK_MAX_TXS`]
+/// wyników z ramkami, tyle pełnych wyników z najdłuższymi ramkami i polami oraz ich dane, które
+/// wynikają z gazu bloku. Większej odpowiedzi klient nie czyta.
+pub const OUTCOMES_LIMIT: usize = (1 + 10)
+    + BLOCK_MAX_TXS * ((1 + 1 + 32) + (1 + 4 + (1 + 5) + (1 + 4) + (1 + 10) + (1 + 10)))
+    + (BLOCK_MAX_GAS / RESPONSE_GAS_PER_BYTE) as usize;
+
 /// `consensus_hash` nagłówka aury z parametrami [`BLOCK_MAX_BYTES`] i [`BLOCK_MAX_GAS`]: skrót,
 /// który CometBFT liczy z parametrów bloku (wektor Go `testdata/light/consensus.json`). Inny
 /// skrót znaczy, że aura ma inne parametry bloku, niż zna ten kod, więc wszystko, co z nich

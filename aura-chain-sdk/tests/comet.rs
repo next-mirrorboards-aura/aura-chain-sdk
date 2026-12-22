@@ -1,5 +1,6 @@
 //! Dostawca bloków z CometBFT RPC na odpowiedziach, które Go pisze tak jak serwer RPC CometBFT
-//! (`testdata/light/rpc.json`), dla łańcucha wektorów nagłówków (`headers.json`).
+//! (`testdata/light/rpc.json`), dla łańcucha wektorów nagłówków (`headers.json`), z wynikami
+//! bloków od usługi `aura.results.v1` węzła, która może odmawiać i kłamać.
 
 mod common;
 
@@ -7,11 +8,14 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use aura_chain_sdk::comet::{
-    Answer, COMMIT_LIMIT, CometError, Fetch, FetchError, HEADER_LIMIT, PER_PAGE, Source,
-    UPDATE_BUDGET,
+    Answer, COMMIT_LIMIT, CometError, Fetch, FetchError, HEADER_LIMIT, Outcomes, OutcomesError,
+    PER_PAGE, Source, UPDATE_BUDGET,
 };
 use aura_chain_sdk::light::{self, LightError, Linked, MAX_BACK, MAX_VALIDATORS};
-use aura_chain_sdk::outcome::{self, InBlock, OutcomeError};
+use aura_chain_sdk::outcome::{self, InBlock, Outcome, OutcomeError};
+use aura_chain_sdk::proto::aura::results::v1::QueryOutcomesResponse;
+use aura_chain_testing::node::honest;
+use buffa::Message as _;
 use common::*;
 use serde::Deserialize;
 use tendermint_light_client_verifier::types::LightBlock;
@@ -53,9 +57,16 @@ fn rpc() -> Rpc {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-/// Węzeł z odpowiedziami wektorów, które test może podmienić; pamięta, o co go pytano.
+/// Zmiana odpowiedzi o wyniki, którą węzeł kłamie.
+type Lie = Box<dyn Fn(&mut QueryOutcomesResponse)>;
+
+/// Węzeł z odpowiedziami wektorów, które test może podmienić, i z wynikami bloków wektora dla
+/// usługi wyników, która może odmawiać albo kłamać; pamięta, o co go pytano.
 struct Node {
     answers: RefCell<HashMap<String, Answer>>,
+    results: RefCell<HashMap<u64, Vec<Outcome>>>,
+    refusal: RefCell<Option<OutcomesError>>,
+    lie: RefCell<Option<Lie>>,
     asked: RefCell<Vec<String>>,
 }
 
@@ -66,10 +77,29 @@ impl Node {
             .into_iter()
             .map(|vector| (vector.path.clone(), vector.into()))
             .collect();
+        let results = comet()
+            .0
+            .into_iter()
+            .enumerate()
+            .skip(1)
+            .map(|(height, block)| (height as u64, block.outcomes))
+            .collect();
+        Self::with(answers, results)
+    }
+
+    fn with(answers: HashMap<String, Answer>, results: HashMap<u64, Vec<Outcome>>) -> Self {
         Self {
             answers: RefCell::new(answers),
+            results: RefCell::new(results),
+            refusal: RefCell::new(None),
+            lie: RefCell::new(None),
             asked: RefCell::new(Vec::new()),
         }
+    }
+
+    /// Węzeł kłamie o wynikach zmianą `lie` każdej odpowiedzi.
+    fn lies(&self, lie: impl Fn(&mut QueryOutcomesResponse) + 'static) {
+        *self.lie.borrow_mut() = Some(Box::new(lie));
     }
 
     fn body(&self, path: &str) -> serde_json::Value {
@@ -112,6 +142,40 @@ impl Fetch for &Node {
         }
         Ok(answer)
     }
+}
+
+impl Outcomes for &Node {
+    async fn outcomes(
+        &self,
+        height: u64,
+        indices: &[u32],
+    ) -> Result<QueryOutcomesResponse, OutcomesError> {
+        self.asked.borrow_mut().push(outcomes_path(height, indices));
+        if let Some(refusal) = self.refusal.borrow().clone() {
+            return Err(refusal);
+        }
+        let results = self.results.borrow();
+        let outcomes = results
+            .get(&height)
+            .ok_or_else(|| OutcomesError::NotFound(format!("no results of {height}")))?;
+        let mut response = honest(height, outcomes, indices);
+        if let Some(lie) = &*self.lie.borrow() {
+            lie(&mut response);
+        }
+        if response.encoded_len() as usize > light::OUTCOMES_LIMIT {
+            return Err(OutcomesError::Failed(format!(
+                "message size {} exceeds limit {}",
+                response.encoded_len(),
+                light::OUTCOMES_LIMIT
+            )));
+        }
+        Ok(response)
+    }
+}
+
+/// Pytanie o wyniki bloku `height` na pozycjach `indices`, jak zapisuje je węzeł.
+fn outcomes_path(height: u64, indices: &[u32]) -> String {
+    format!("outcomes?height={height}&indices={indices:?}")
 }
 
 fn block_on<T>(future: impl Future<Output = T>) -> T {
@@ -205,16 +269,20 @@ fn every_transaction_is_proven_through_the_node_with_its_result() {
             .unwrap();
             node.asked.borrow_mut().clear();
             assert_eq!(
-                block_on(source.prove(&Linked::from(&top), height, tx)),
+                block_on(source.prove(&Linked::from(&top), height, tx, &node)),
                 Ok(expected)
             );
-            // Nagłówki od 7 w dół do h+1, potem blok i wyniki.
+            // Nagłówki od 7 w dół do h+1, potem blok i wyniki na pozycjach transakcji, bez
+            // `/block_results`.
             let mut asked: Vec<String> = (height + 1..8)
                 .rev()
                 .map(|below| format!("/header?height={below}"))
                 .collect();
             asked.push(format!("/block?height={height}"));
-            asked.push(format!("/block_results?height={height}"));
+            let indices: Vec<u32> = (0..comet.tx_hashes.len() as u32)
+                .filter(|index| comet.tx_hashes[*index as usize] == *tx)
+                .collect();
+            asked.push(outcomes_path(height, &indices));
             assert_eq!(node.asked(), asked);
             proven += 1;
         }
@@ -223,7 +291,7 @@ fn every_transaction_is_proven_through_the_node_with_its_result() {
 
     // Nagłówek h+1 powyżej zaufanego: najpierw odświeżenie.
     assert_eq!(
-        block_on(source.prove(&Linked::from(&top), 8, &[0; 32])),
+        block_on(source.prove(&Linked::from(&top), 8, &[0; 32], &node)),
         Err(CometError::NotTrusted {
             height: 9,
             trusted: 8
@@ -231,7 +299,7 @@ fn every_transaction_is_proven_through_the_node_with_its_result() {
     );
     // Brak transakcji w bloku.
     assert_eq!(
-        block_on(source.prove(&Linked::from(&top), 7, &[0xee; 32])),
+        block_on(source.prove(&Linked::from(&top), 7, &[0xee; 32], &node)),
         Ok(InBlock::Absent { height: 7 })
     );
 }
@@ -250,7 +318,7 @@ fn a_block_is_proven_with_the_bytes_of_its_transactions() {
         let next = linked_at(&chain[height as usize + 1].block);
         for tx in comet.tx_hashes.iter().chain([&[0xee; 32]]) {
             proven += 1;
-            let evidence = block_on(source.in_block(&next, tx)).unwrap();
+            let evidence = block_on(source.in_block(&next, tx, &node)).unwrap();
             assert_eq!(evidence.transactions, comet.txs);
             assert_eq!(evidence.compact.tx_hashes, comet.tx_hashes);
             assert_eq!(
@@ -272,51 +340,74 @@ fn a_block_is_proven_with_the_bytes_of_its_transactions() {
     assert!(proven > 2 + 3 + 4 + 6, "{proven}");
 }
 
+/// Zmiana jednego pola wyniku.
+type Change = fn(&mut Outcome);
+
 #[test]
-fn fields_outside_the_results_hash_do_not_matter_and_the_others_do() {
+fn a_result_the_node_changes_is_refused() {
     let (chain, _) = comet();
-    let node = Node::new();
-    let source = Source::new(&node);
     let top = trusted_at(&chain[8].block);
-    let tx = chain[5].tx_hashes[0];
-    let path = "/block_results?height=5";
-    let original = block_on(source.prove(&Linked::from(&top), 5, &tx)).unwrap();
+    // Blok 5: druga transakcja powtórzona na pozycji 3.
+    let tx = chain[5].tx_hashes[1];
+    let prove = |node: &Node| block_on(Source::new(node).prove(&Linked::from(&top), 5, &tx, node));
+    assert!(prove(&Node::new()).is_ok());
 
-    node.change(path, |result| {
-        let first = &mut result["txs_results"][0];
-        first["log"] = "\u{1b}[31mchanged".into();
-        first["info"] = "changed".into();
-        first["codespace"] = "other".into();
-        first["events"] = serde_json::json!([{"type": "other", "attributes": []}]);
-        result["finalize_block_events"] = serde_json::json!(null);
-    });
-    assert_eq!(
-        block_on(source.prove(&Linked::from(&top), 5, &tx)),
-        Ok(original)
-    );
-
-    for (field, value) in [
-        ("code", serde_json::json!(1)),
-        ("data", serde_json::json!("AQ==")),
-        ("gas_wanted", serde_json::json!("1")),
-        ("gas_used", serde_json::json!("1")),
-    ] {
+    // Każde pole wyniku pod `last_results_hash`: zmienione w wyniku, a liść zostaje (wynik nie
+    // jest liściem swojej pozycji), albo zmienione razem z liściem (skrót wyników się nie zgadza).
+    let changes: [(&str, Change); 4] = [
+        ("code", |outcome| outcome.code = 1 - outcome.code.min(1)),
+        ("data", |outcome| outcome.data.push(1)),
+        ("gas_wanted", |outcome| outcome.gas_wanted += 1),
+        ("gas_used", |outcome| outcome.gas_used += 1),
+    ];
+    for (field, change) in changes {
         let node = Node::new();
-        node.change(path, |result| result["txs_results"][0][field] = value);
+        node.lies(move |response| {
+            let raw = &mut response.outcomes[0];
+            let mut outcome = Outcome {
+                code: raw.code,
+                data: raw.data.clone(),
+                gas_wanted: raw.gas_wanted,
+                gas_used: raw.gas_used,
+            };
+            change(&mut outcome);
+            *raw = aura_chain_testing::node::raw(&outcome);
+        });
         assert_eq!(
-            block_on(Source::new(&node).prove(&Linked::from(&top), 5, &tx)),
-            Err(OutcomeError::ResultsHash { height: 5 }.into()),
+            prove(&node),
+            Err(OutcomeError::Leaf {
+                height: 5,
+                index: 1
+            }
+            .into()),
             "{field}"
+        );
+        let node = Node::new();
+        node.results
+            .borrow_mut()
+            .get_mut(&5)
+            .unwrap()
+            .iter_mut()
+            .for_each(change);
+        assert_eq!(
+            prove(&node),
+            Err(OutcomeError::ResultsHash { height: 5 }.into()),
+            "{field} with its leaf"
         );
     }
 }
 
+/// Kłamstwa węzła o wynikach, każde odrzucone z powodem (plan A′, lista fałszywego węzła).
 #[test]
 fn blocks_and_results_from_the_wrong_height_or_changed_are_refused() {
     let (chain, _) = comet();
     let top = trusted_at(&chain[8].block);
-    let tx = chain[5].tx_hashes[0];
-    let prove = |node: &Node| block_on(Source::new(node).prove(&Linked::from(&top), 5, &tx));
+    let tx = chain[5].tx_hashes[1];
+    let prove = |node: &Node| block_on(Source::new(node).prove(&Linked::from(&top), 5, &tx, node));
+    let invalid = |node: &Node, part: &str| match prove(node) {
+        Err(CometError::Invalid { path, reason }) if reason.contains(part) => path,
+        other => panic!("{part}: {other:?}"),
+    };
 
     // Podmieniona transakcja bloku.
     let node = Node::new();
@@ -334,9 +425,7 @@ fn blocks_and_results_from_the_wrong_height_or_changed_are_refused() {
     node.answers
         .borrow_mut()
         .insert("/block?height=5".to_owned(), seven);
-    assert!(
-        matches!(prove(&node), Err(CometError::Invalid { reason, .. }) if reason.contains("height 7"))
-    );
+    invalid(&node, "height 7");
 
     // Nagłówek bloku 5 z innym AppHash: nie jest tym, który wskazuje nagłówek 6.
     let node = Node::new();
@@ -348,29 +437,43 @@ fn blocks_and_results_from_the_wrong_height_or_changed_are_refused() {
         Err(OutcomeError::NotLinked { height: 5, next: 6 }.into())
     );
 
-    // Wyniki innej wysokości.
+    // 1. Wyniki innej wysokości.
     let node = Node::new();
-    node.change("/block_results?height=5", |result| {
-        result["height"] = "7".into()
-    });
-    assert!(
-        matches!(prove(&node), Err(CometError::Invalid { reason, .. }) if reason.contains("height 7"))
+    node.lies(|response| response.height = 7);
+    assert_eq!(
+        invalid(&node, "the height 7"),
+        "aura.results.v1.Query/Outcomes?height=5"
     );
 
-    // Wynik ponad liczbę transakcji: odmowa przy czytaniu.
+    // 2. Liści więcej niż transakcji, niż przyjmuje blok aury, i liść, który nie jest skrótem.
     let node = Node::new();
-    node.change("/block_results?height=5", |result| {
-        let extra = result["txs_results"][0].clone();
-        result["txs_results"].as_array_mut().unwrap().push(extra);
+    node.lies(|response| {
+        let extra = response.result_leaves[0].clone();
+        response.result_leaves.push(extra);
     });
-    assert!(
-        matches!(prove(&node), Err(CometError::Invalid { reason, .. }) if reason.contains("more results than the 4 transactions"))
+    assert_eq!(
+        prove(&node),
+        Err(OutcomeError::Count {
+            height: 5,
+            txs: 4,
+            results: 5
+        }
+        .into())
     );
-
-    // Wynik mniej.
     let node = Node::new();
-    node.change("/block_results?height=5", |result| {
-        result["txs_results"].as_array_mut().unwrap().pop();
+    node.lies(|response| {
+        response
+            .result_leaves
+            .resize(light::BLOCK_MAX_TXS + 1, vec![0; 32])
+    });
+    invalid(&node, "10001 result leaves, more than 10000");
+    let node = Node::new();
+    node.lies(|response| response.result_leaves[2].push(0));
+    invalid(&node, "a result leaf that is not 32 bytes");
+    // Liść mniej.
+    let node = Node::new();
+    node.lies(|response| {
+        response.result_leaves.pop();
     });
     assert_eq!(
         prove(&node),
@@ -380,6 +483,54 @@ fn blocks_and_results_from_the_wrong_height_or_changed_are_refused() {
             results: 3
         }
         .into())
+    );
+
+    // 3. Wyniki innych pozycji niż w pytaniu i inna ich liczba.
+    let other = chain[5].outcomes[0].clone();
+    let node = Node::new();
+    node.lies(move |response| response.outcomes[0] = aura_chain_testing::node::raw(&other));
+    assert_eq!(
+        prove(&node),
+        Err(OutcomeError::Leaf {
+            height: 5,
+            index: 1
+        }
+        .into())
+    );
+    let node = Node::new();
+    node.lies(|response| {
+        response.outcomes.pop();
+    });
+    assert_eq!(
+        prove(&node),
+        Err(OutcomeError::Outcomes {
+            height: 5,
+            positions: 2,
+            outcomes: 1
+        }
+        .into())
+    );
+    let node = Node::new();
+    node.lies(|response| {
+        let extra = response.outcomes[0].clone();
+        response.outcomes.push(extra);
+    });
+    assert_eq!(
+        prove(&node),
+        Err(OutcomeError::Outcomes {
+            height: 5,
+            positions: 2,
+            outcomes: 3
+        }
+        .into())
+    );
+
+    // 4. Liście przestawione.
+    let node = Node::new();
+    node.lies(|response| response.result_leaves.swap(0, 2));
+    assert_eq!(
+        prove(&node),
+        Err(OutcomeError::ResultsHash { height: 5 }.into())
     );
 
     // Nagłówek w łańcuchu wstecz z innym AppHash: ogniwo zerwane.
@@ -397,7 +548,7 @@ fn blocks_and_results_from_the_wrong_height_or_changed_are_refused() {
     let a = validators(&["a1", "a2", "a3"]);
     let high = trusted(block(MAX_BACK as u64 + 10, &a, &a));
     assert!(matches!(
-        block_on(Source::new(&node).prove(&Linked::from(&high), 8, &tx)),
+        block_on(Source::new(&node).prove(&Linked::from(&high), 8, &tx, &node)),
         Err(CometError::Light(LightError::Unlinked { height: 9, .. }))
     ));
     assert!(node.asked().is_empty());
@@ -413,18 +564,79 @@ fn a_node_without_the_data_is_unavailable_never_a_proof() {
     // Odpowiedź węzła bez danych postawiona tam, o co pyta dowód bloku 2.
     for (name, path) in [
         ("future", "/block?height=2"),
-        ("pruned", "/block_results?height=2"),
+        ("pruned", "/block?height=2"),
         ("no block", "/block?height=2"),
         ("no header", "/header?height=3"),
     ] {
         let node = Node::new();
         let refusal = rpc.refusals[name].clone();
         node.answer(path, refusal.status, refusal.body.clone());
-        match block_on(Source::new(&node).prove(&Linked::from(&top), 2, &tx)) {
+        match block_on(Source::new(&node).prove(&Linked::from(&top), 2, &tx, &node)) {
             Err(CometError::Unavailable { path: got, .. }) if got == path => {}
             other => panic!("{name}: {other:?}"),
         }
     }
+
+    // 5–8. Odmowy usługi wyników: węzeł bez usługi, bez wyników albo zajęty to „nieznany”;
+    // transport (także odpowiedź ponad limit) to porażka transportu; odrzucone dobre pytanie to
+    // odpowiedź nie do przyjęcia. Nigdy dowód i nigdy `/block_results`.
+    let path = "aura.results.v1.Query/Outcomes?height=2";
+    let cases: [(OutcomesError, &str); 5] = [
+        (
+            OutcomesError::Unimplemented("unknown service aura.results.v1.Query".to_owned()),
+            "the node does not serve the results of blocks (aura.results.v1)",
+        ),
+        (
+            OutcomesError::NotFound("height 2 is not available, lowest height is 3".to_owned()),
+            "the node has no results of block 2: height 2 is not available, lowest height is 3",
+        ),
+        (
+            OutcomesError::Exhausted("busy\u{1b}[31m".to_owned()),
+            "the node is busy or its answer is too large: busy[31m",
+        ),
+        (
+            OutcomesError::Refused("index 9 beyond the results".to_owned()),
+            "the node refused a question about the block: index 9 beyond the results",
+        ),
+        (
+            OutcomesError::Failed("connection reset".to_owned()),
+            "connection reset",
+        ),
+    ];
+    for (refusal, text) in cases {
+        let node = Node::new();
+        *node.refusal.borrow_mut() = Some(refusal.clone());
+        let error =
+            block_on(Source::new(&node).prove(&Linked::from(&top), 2, &tx, &node)).unwrap_err();
+        let expected = match refusal {
+            OutcomesError::Refused(_) => CometError::Invalid {
+                path: path.to_owned(),
+                reason: text.to_owned(),
+            },
+            OutcomesError::Failed(_) => CometError::Fetch {
+                path: path.to_owned(),
+                reason: text.to_owned(),
+            },
+            _ => CometError::Unavailable {
+                path: path.to_owned(),
+                reason: text.to_owned(),
+            },
+        };
+        assert_eq!(error, expected);
+        assert!(
+            node.asked()
+                .iter()
+                .all(|asked| !asked.contains("block_results"))
+        );
+    }
+    // Odpowiedź uczciwego kształtu ponad limit węzeł testu odrzuca jak klient gRPC: porażka
+    // transportu, czyli „nieznany”, a nie dowód.
+    let node = Node::new();
+    node.lies(|response| response.outcomes[0].data = vec![0; light::OUTCOMES_LIMIT]);
+    assert!(matches!(
+        block_on(Source::new(&node).prove(&Linked::from(&top), 2, &tx, &node)),
+        Err(CometError::Fetch { reason, .. }) if reason.contains("exceeds limit 10720011")
+    ));
 
     // Błąd JSON-RPC z HTTP 500 i z HTTP 404 to brak danych z tekstem węzła, oczyszczonym.
     for status in [500, 404] {
@@ -742,10 +954,7 @@ fn the_text_of_the_node_is_cut() {
 /// Węzeł z odpowiedziami zbudowanymi z bloków testgen (serde tendermint pisze JSON jak
 /// CometBFT), każda odpowiedź `/commit` dopełniona spacjami do `padding` bajtów.
 fn testgen_node(chain: &[LightBlock], padding: usize) -> Node {
-    let node = Node {
-        answers: RefCell::new(HashMap::new()),
-        asked: RefCell::new(Vec::new()),
-    };
+    let node = Node::with(HashMap::new(), HashMap::new());
     let envelope = |result: serde_json::Value| {
         serde_json::to_vec(&serde_json::json!({"jsonrpc": "2.0", "id": -1, "result": result}))
             .unwrap()
@@ -922,8 +1131,8 @@ fn a_proof_may_reach_exactly_max_back_headers_back() {
     for below in height + 1..top.height() {
         node.answer(&format!("/header?height={below}"), 200, header.clone());
     }
-    let error =
-        block_on(Source::new(&node).prove(&Linked::from(&top), height, &[0; 32])).unwrap_err();
+    let error = block_on(Source::new(&node).prove(&Linked::from(&top), height, &[0; 32], &node))
+        .unwrap_err();
     let link = format!("the header of height {}", top.height());
     assert!(
         matches!(&error, CometError::Light(LightError::Unlinked { reason, .. }) if reason.ends_with(&link)),
@@ -935,16 +1144,14 @@ fn a_proof_may_reach_exactly_max_back_headers_back() {
 #[test]
 fn a_set_larger_than_a_page_is_gathered_as_cometbft_cuts_it() {
     let pages = rpc().pages;
-    let node = Node {
-        answers: RefCell::new(
-            pages
-                .answers
-                .into_iter()
-                .map(|vector| (vector.path.clone(), vector.into()))
-                .collect(),
-        ),
-        asked: RefCell::new(Vec::new()),
-    };
+    let node = Node::with(
+        pages
+            .answers
+            .into_iter()
+            .map(|vector| (vector.path.clone(), vector.into()))
+            .collect(),
+        HashMap::new(),
+    );
     let mut hash = [0; 32];
     hex::decode_to_slice(&pages.hash, &mut hash).unwrap();
     let point = light::Checkpoint {
@@ -972,7 +1179,8 @@ fn a_height_without_a_next_one_is_not_trusted() {
         block_on(Source::new(&node).prove(
             &Linked::from(&trusted_at(&chain[8].block)),
             u64::MAX,
-            &[0; 32]
+            &[0; 32],
+            &node
         )),
         Err(CometError::NotTrusted {
             height: u64::MAX,
@@ -991,7 +1199,7 @@ fn a_block_whose_transactions_take_more_than_a_block_is_refused_while_read() {
         node.change("/block?height=5", |result| {
             result["block"]["data"]["txs"] = txs
         });
-        match block_on(Source::new(&node).prove(&Linked::from(&top), 5, &[0; 32])) {
+        match block_on(Source::new(&node).prove(&Linked::from(&top), 5, &[0; 32], &node)) {
             Err(CometError::Invalid { reason, .. }) => reason,
             other => panic!("{other:?}"),
         }
@@ -1006,11 +1214,17 @@ fn a_block_whose_transactions_take_more_than_a_block_is_refused_while_read() {
         result["block"]["data"]["txs"] =
             serde_json::Value::Array(vec!["".into(); light::BLOCK_MAX_TXS])
     });
-    node.change("/block_results?height=5", |result| {
-        result["txs_results"] = serde_json::json!([{}])
-    });
+    node.results.borrow_mut().insert(
+        5,
+        vec![Outcome {
+            code: 0,
+            data: Vec::new(),
+            gas_wanted: 0,
+            gas_used: 0,
+        }],
+    );
     assert_eq!(
-        block_on(Source::new(&node).prove(&Linked::from(&top), 5, &[0; 32])),
+        block_on(Source::new(&node).prove(&Linked::from(&top), 5, &[0; 32], &node)),
         Err(OutcomeError::Count {
             height: 5,
             txs: light::BLOCK_MAX_TXS,
@@ -1033,11 +1247,17 @@ fn a_block_whose_transactions_take_more_than_a_block_is_refused_while_read() {
     node.change("/block?height=5", |result| {
         result["block"]["data"]["txs"] = serde_json::json!([fits])
     });
-    node.change("/block_results?height=5", |result| {
-        result["txs_results"] = serde_json::json!([{}])
-    });
+    node.results.borrow_mut().insert(
+        5,
+        vec![Outcome {
+            code: 0,
+            data: Vec::new(),
+            gas_wanted: 0,
+            gas_used: 0,
+        }],
+    );
     assert_eq!(
-        block_on(Source::new(&node).prove(&Linked::from(&top), 5, &[0; 32])),
+        block_on(Source::new(&node).prove(&Linked::from(&top), 5, &[0; 32], &node)),
         Err(OutcomeError::DataHash { height: 5 }.into())
     );
 }

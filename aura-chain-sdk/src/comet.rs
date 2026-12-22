@@ -31,6 +31,7 @@ use crate::light::{
     MAX_VALIDATORS, Step, TrustPeriod, Trusted, Update,
 };
 use crate::outcome::{self, Compact, Evidence, InBlock, Outcome, OutcomeError};
+use crate::proto::aura::results::v1::QueryOutcomesResponse;
 
 #[cfg(feature = "rpc")]
 mod http;
@@ -57,11 +58,6 @@ pub const HEADER_LIMIT: usize = 8 * 1024;
 /// (transakcje i dowody nadużyć razem); transakcje w base64 to 4/3 bajtów, dowody nadużyć
 /// w JSON do około 4 razy, a `last_commit` to podpisy jak w `/commit`.
 pub const BLOCK_LIMIT: usize = 4 * BLOCK_MAX_BYTES as usize + COMMIT_LIMIT;
-
-/// Najwięcej bajtów odpowiedzi `/block_results`. Do zmiany po AF-Q258: zdarzeń i logów wyników
-/// nie ogranicza ani `consensus_hash`, ani gaz w bajtach, więc uczciwy blok może przekroczyć
-/// każdy stały limit; wtedy wynik jest [`CometError::TooLarge`], czyli nieznany, nigdy porażka.
-pub const RESULTS_LIMIT: usize = 32 * 1024 * 1024;
 
 /// Najwięcej bajtów wszystkich odpowiedzi jednego [`Source::update`] u wołającego, który nie
 /// potrzebuje mniejszego budżetu (`x`), i jednego [`Source::enter`] albo [`Source::prove`]:
@@ -113,6 +109,59 @@ pub enum FetchError {
 pub trait Fetch {
     /// Odpowiedź na `GET path`, gdzie `path` to ścieżka z zapytaniem, np. `/header?height=5`.
     async fn get(&self, path: &str, limit: usize) -> Result<Answer, FetchError>;
+}
+
+/// Odmowa albo porażka pytania węzła o wyniki bloku ([`Outcomes`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum OutcomesError {
+    /// Węzeł nie ma usługi wyników (inna implementacja albo inne wydanie węzła).
+    #[error("{0}")]
+    Unimplemented(String),
+    /// Węzeł nie ma wyników tej wysokości: blok przyszły, przycięty albo wyniki odrzucone.
+    #[error("{0}")]
+    NotFound(String),
+    /// Węzeł czyta już najwięcej bloków naraz („busy”) albo jego odpowiedź ma więcej elementów,
+    /// niż klient gRPC przyjmuje (transport mówi o obu tym samym kodem). Odpowiedź dłuższą niż
+    /// [`crate::light::OUTCOMES_LIMIT`] bajtów klient gRPC odrzuca przy czytaniu jako porażkę transportu
+    /// ([`Self::Failed`]).
+    #[error("{0}")]
+    Exhausted(String),
+    /// Węzeł odrzucił pytanie jako złe; pytanie [`Source`] jest zawsze dobre (pozycje z bloku),
+    /// więc to węzeł, który się myli.
+    #[error("{0}")]
+    Refused(String),
+    /// Połączenie, termin albo inna porażka transportu.
+    #[error("{0}")]
+    Failed(String),
+}
+
+/// Pytanie węzła aury o wyniki bloku `aura.results.v1.Query/Outcomes` (plan A′): skróty liści
+/// wszystkich wyników bloku i pełne wyniki na pozycjach `indices`. Odpowiedź od węzła niczego nie
+/// dowodzi sama: dowodzą jej `data_hash` i `last_results_hash` zaufanych nagłówków
+/// ([`outcome::verify`]).
+///
+/// Kontrakt: odpowiedź dłuższa niż [`crate::light::OUTCOMES_LIMIT`] bajtów to odmowa bez czytania reszty
+/// ([`OutcomesError::Failed`]), a węzeł zajęty dostaje kilka prób, zanim zostanie
+/// [`OutcomesError::Exhausted`]; kody odmów węzła jak w [`OutcomesError`].
+// Wołający (`x`, testy) mają konkretny typ, więc `Send` przyszłości wynika z niego.
+#[allow(async_fn_in_trait)]
+pub trait Outcomes {
+    /// Wyniki bloku `height` na pozycjach `indices` (ściśle rosnąco).
+    async fn outcomes(
+        &self,
+        height: u64,
+        indices: &[u32],
+    ) -> Result<QueryOutcomesResponse, OutcomesError>;
+}
+
+impl<O: Outcomes> Outcomes for &O {
+    async fn outcomes(
+        &self,
+        height: u64,
+        indices: &[u32],
+    ) -> Result<QueryOutcomesResponse, OutcomesError> {
+        O::outcomes(self, height, indices).await
+    }
 }
 
 /// Dlaczego dostawca nie dał zaufanego nagłówka albo dowodu.
@@ -360,14 +409,16 @@ impl<F: Fetch> Source<F> {
         Ok(Linked::anchored(anchor, header)?)
     }
 
-    /// Co blok wysokości `height` mówi o transakcji o skrócie `tx` (FW-296): blok i wyniki od
-    /// węzła, nagłówek h+1 to `top` albo nagłówek związany z nim (`top` co najmniej na h+1,
-    /// najwyżej [`MAX_BACK`] wyżej). Dowód z bajtami transakcji bloku daje [`Self::in_block`].
+    /// Co blok wysokości `height` mówi o transakcji o skrócie `tx` (FW-296): blok od węzła RPC,
+    /// wyniki od `outcomes`, nagłówek h+1 to `top` albo nagłówek związany z nim (`top` co
+    /// najmniej na h+1, najwyżej [`MAX_BACK`] wyżej). Dowód z bajtami transakcji bloku daje
+    /// [`Self::in_block`].
     pub async fn prove(
         &self,
         top: &Linked,
         height: u64,
         tx: &[u8; 32],
+        outcomes: impl Outcomes,
     ) -> Result<InBlock, CometError> {
         // Wysokość od wołającego (np. z węzła): bez przepełnienia, u64::MAX jest zawsze ponad
         // zaufaną.
@@ -376,13 +427,18 @@ impl<F: Fetch> Source<F> {
             Some(linked) => linked,
             None => top.clone(),
         };
-        Ok(self.in_block(&next, tx).await?.found)
+        Ok(self.in_block(&next, tx, outcomes).await?.found)
     }
 
-    /// Co blok o 1 niższy od `next` mówi o transakcji o skrócie `tx`: blok i wyniki od węzła,
-    /// z dowodem zwięzłym i bajtami transakcji bloku, które sprawdzający bez węzła (demon skarbca)
-    /// czyta sam.
-    pub async fn in_block(&self, next: &Linked, tx: &[u8; 32]) -> Result<Evidence, CometError> {
+    /// Co blok o 1 niższy od `next` mówi o transakcji o skrócie `tx`: blok od węzła RPC i wyniki
+    /// od `outcomes` (bez `/block_results`, którego rozmiaru nic nie ogranicza), z dowodem
+    /// zwięzłym i bajtami transakcji bloku, które sprawdzający bez węzła (demon skarbca) czyta sam.
+    pub async fn in_block(
+        &self,
+        next: &Linked,
+        tx: &[u8; 32],
+        outcomes: impl Outcomes,
+    ) -> Result<Evidence, CometError> {
         let height = next.height().saturating_sub(1);
         if height == 0 {
             return Err(invalid("/block", "no block below the first header"));
@@ -405,23 +461,19 @@ impl<F: Fetch> Source<F> {
             return Err(invalid(&path, format!("the height {}", header.height)));
         }
 
-        let path = format!("/block_results?height={height}");
-        let answer = self
-            .get(&path, RESULTS_LIMIT, &mut Meter::new(UPDATE_BUDGET))
-            .await?;
-        let results = parse(
-            &path,
-            &answer,
-            ResultsSeed {
-                expected: tx_hashes.len(),
-            },
-        )?
-        .ok_or_else(|| unavailable(&path, "no results"))?;
-        if results.height != height {
-            return Err(invalid(&path, format!("the height {}", results.height)));
-        }
-
-        let compact = Compact::of_block(height, &tx_hashes, &results.outcomes, tx)?;
+        let indices: Vec<u32> = tx_hashes
+            .iter()
+            .enumerate()
+            .filter(|(_, hash)| *hash == tx)
+            // Blok ma najwyżej BLOCK_MAX_TXS transakcji (sprawdzone przy czytaniu).
+            .map(|(index, _)| u32::try_from(index).expect("a position below BLOCK_MAX_TXS"))
+            .collect();
+        let path = format!("aura.results.v1.Query/Outcomes?height={height}");
+        let response = outcomes
+            .outcomes(height, &indices)
+            .await
+            .map_err(|error| outcomes_error(&path, height, error))?;
+        let compact = compact(&path, height, tx_hashes, response)?;
         let found = outcome::verify(&header, next, &compact, tx)?;
         Ok(Evidence {
             found,
@@ -555,6 +607,83 @@ impl<F: Fetch> Source<F> {
         }
         Ok(answer)
     }
+}
+
+/// Odmowa albo porażka pytania o wyniki bloku `height` jako błąd dostawcy: węzeł bez usługi, bez
+/// wyników albo zajęty to „nieznany, spróbuj innego węzła” ([`CometError::Unavailable`]), węzeł,
+/// który odrzuca dobre pytanie, to odpowiedź nie do przyjęcia ([`CometError::Invalid`]).
+fn outcomes_error(path: &str, height: u64, error: OutcomesError) -> CometError {
+    let unavailable = |reason: String| CometError::Unavailable {
+        path: path.to_owned(),
+        reason,
+    };
+    match error {
+        OutcomesError::Unimplemented(_) => unavailable(
+            "the node does not serve the results of blocks (aura.results.v1)".to_owned(),
+        ),
+        OutcomesError::NotFound(reason) => unavailable(format!(
+            "the node has no results of block {height}: {}",
+            clean(&reason)
+        )),
+        OutcomesError::Exhausted(reason) => unavailable(format!(
+            "the node is busy or its answer is too large: {}",
+            clean(&reason)
+        )),
+        OutcomesError::Refused(reason) => invalid(
+            path,
+            format!(
+                "the node refused a question about the block: {}",
+                clean(&reason)
+            ),
+        ),
+        OutcomesError::Failed(reason) => CometError::Fetch {
+            path: path.to_owned(),
+            reason: clean(&reason),
+        },
+    }
+}
+
+/// Zwięzły dowód z list skrótów transakcji bloku `height` i odpowiedzi węzła o jego wyniki, jeszcze
+/// niesprawdzony: liczby i skróty sprawdza [`outcome::verify`].
+fn compact(
+    path: &str,
+    height: u64,
+    tx_hashes: Vec<[u8; 32]>,
+    response: QueryOutcomesResponse,
+) -> Result<Compact, CometError> {
+    if response.height != height {
+        return Err(invalid(path, format!("the height {}", response.height)));
+    }
+    if response.result_leaves.len() > BLOCK_MAX_TXS {
+        return Err(invalid(
+            path,
+            format!(
+                "{} result leaves, more than {BLOCK_MAX_TXS}",
+                response.result_leaves.len()
+            ),
+        ));
+    }
+    let result_leaves = response
+        .result_leaves
+        .iter()
+        .map(|leaf| <[u8; 32]>::try_from(&leaf[..]))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| invalid(path, "a result leaf that is not 32 bytes"))?;
+    let outcomes = response
+        .outcomes
+        .into_iter()
+        .map(|outcome| Outcome {
+            code: outcome.code,
+            data: outcome.data,
+            gas_wanted: outcome.gas_wanted,
+            gas_used: outcome.gas_used,
+        })
+        .collect();
+    Ok(Compact {
+        tx_hashes,
+        result_leaves,
+        outcomes,
+    })
 }
 
 /// Bajty odpowiedzi jednego wywołania [`Source`] wobec jego budżetu.
@@ -849,138 +978,4 @@ fn encoded_length(length: usize) -> u64 {
     let length = length as u64;
     let varint = u64::from(length.max(1).ilog2() / 7 + 1);
     1 + varint + length
-}
-
-/// Wyniki bloku z `/block_results`.
-struct Results {
-    height: u64,
-    outcomes: Vec<Outcome>,
-}
-
-/// `/block_results` z najwyżej `expected` wynikami: wynik ponad liczbę transakcji bloku to odmowa
-/// przed jego zbudowaniem (M1 planu kroku 3); zdarzenia, log, info i codespace są pomijane.
-struct ResultsSeed {
-    expected: usize,
-}
-
-impl<'de> DeserializeSeed<'de> for ResultsSeed {
-    type Value = Results;
-
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
-        deserializer.deserialize_map(self)
-    }
-}
-
-impl<'de> Visitor<'de> for ResultsSeed {
-    type Value = Results;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("the results of a block")
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        let mut height = None;
-        let mut outcomes = None;
-        while let Some(key) = map.next_key::<String>()? {
-            match key.as_str() {
-                "height" => {
-                    let text = map.next_value::<String>()?;
-                    let value = text.parse().map_err(|_| de::Error::custom("the height"))?;
-                    if height.replace(value).is_some() {
-                        return Err(de::Error::duplicate_field("height"));
-                    }
-                }
-                "txs_results" => {
-                    let seed = Nullable(Bounded {
-                        most: self.expected,
-                    });
-                    let value = map.next_value_seed(seed)?.unwrap_or_default();
-                    if outcomes.replace(value).is_some() {
-                        return Err(de::Error::duplicate_field("txs_results"));
-                    }
-                }
-                _ => {
-                    map.next_value::<IgnoredAny>()?;
-                }
-            }
-        }
-        Ok(Results {
-            height: height.ok_or_else(|| de::Error::missing_field("height"))?,
-            outcomes: outcomes.ok_or_else(|| de::Error::missing_field("txs_results"))?,
-        })
-    }
-}
-
-/// Lista najwyżej `most` wyników.
-struct Bounded {
-    most: usize,
-}
-
-impl<'de> DeserializeSeed<'de> for Bounded {
-    type Value = Vec<Outcome>;
-
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
-        deserializer.deserialize_seq(self)
-    }
-}
-
-impl<'de> Visitor<'de> for Bounded {
-    type Value = Vec<Outcome>;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        write!(formatter, "at most {} results", self.most)
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        // `most` to liczba transakcji bloku, już ograniczona bajtami bloku.
-        let mut outcomes = Vec::with_capacity(self.most);
-        while outcomes.len() < self.most {
-            match seq.next_element::<Entry>()? {
-                Some(entry) => outcomes.push(entry.into()),
-                None => return Ok(outcomes),
-            }
-        }
-        if seq.next_element::<IgnoredAny>()?.is_some() {
-            return Err(de::Error::custom(format!(
-                "more results than the {} transactions of the block",
-                self.most
-            )));
-        }
-        Ok(outcomes)
-    }
-}
-
-/// Wynik transakcji: tylko pola pod `last_results_hash`.
-#[derive(Deserialize)]
-struct Entry {
-    #[serde(default)]
-    code: u32,
-    #[serde(default, deserialize_with = "data")]
-    data: Vec<u8>,
-    #[serde(default, deserialize_with = "integer")]
-    gas_wanted: i64,
-    #[serde(default, deserialize_with = "integer")]
-    gas_used: i64,
-}
-
-impl From<Entry> for Outcome {
-    fn from(entry: Entry) -> Self {
-        Self {
-            code: entry.code,
-            data: entry.data,
-            gas_wanted: entry.gas_wanted,
-            gas_used: entry.gas_used,
-        }
-    }
-}
-
-/// `data` wyniku: base64 albo `null`.
-fn data<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
-    let text = Option::<std::borrow::Cow<'de, str>>::deserialize(deserializer)?;
-    match text {
-        None => Ok(Vec::new()),
-        Some(text) => base64::engine::general_purpose::STANDARD
-            .decode(text.as_bytes())
-            .map_err(|_| de::Error::custom("data is not base64")),
-    }
 }

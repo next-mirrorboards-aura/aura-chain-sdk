@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/crypto/tmhash"
 	cmtmath "github.com/cometbft/cometbft/libs/math"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
@@ -72,39 +71,13 @@ func failure(t *testing.T, path string, err error) Answer {
 	return Answer{Path: path, Status: http.StatusInternalServerError, Body: string(data)}
 }
 
-// eventful to wyniki z polami spoza skrótu (zdarzenia, log, info, codespace), które węzeł pokazuje,
-// a lekki klient pomija. Blok bez transakcji węzeł z danych ABCI (proto) zwraca jako null.
-func eventful(results []*abci.ExecTxResult) []*abci.ExecTxResult {
-	if len(results) == 0 {
-		return nil
-	}
-	out := make([]*abci.ExecTxResult, len(results))
-	for i, result := range results {
-		copied := *result
-		copied.Info = fmt.Sprintf("info %d", i)
-		if copied.Code != 0 {
-			copied.Codespace = "sdk"
-		}
-		copied.Events = []abci.Event{{
-			Type: "transfer",
-			Attributes: []abci.EventAttribute{
-				{Key: "recipient", Value: fmt.Sprintf("aura1recipient%d", i), Index: true},
-				{Key: "amount", Value: "1uakt", Index: true},
-			},
-		}}
-		out[i] = &copied
-	}
-	return out
-}
-
 func TestRPCVectors(t *testing.T) {
 	blocks, sets := headerChain(t)
 
 	vectors := RPC{
 		Description: "Answers of a CometBFT node to the light client on the chain of headers.json, as its RPC server " +
-			"writes them: /commit, /validators (per_page 100, also for height top+1; pages is a block of 150 validators on two pages), /header, /block and /block_results " +
-			"(with events, info and codespace outside the results hash, and txs_results null for a block without " +
-			"transactions). The refusals are the answers of a node without the data. Written by go test -update in aura/light.",
+			"writes them: /commit, /validators (per_page 100, also for height top+1; pages is a block of 150 validators on two pages), /header and /block; " +
+			"the results of a block come from aura.results.v1, not from /block_results. The refusals are the answers of a node without the data. Written by go test -update in aura/light.",
 		ChainID: headersChain,
 	}
 	for h := int64(1); h <= headersTop; h++ {
@@ -133,15 +106,6 @@ func TestRPCVectors(t *testing.T) {
 		}
 		vectors.Answers = append(vectors.Answers,
 			success(t, fmt.Sprintf("/block?height=%d", h), &ctypes.ResultBlock{BlockID: signed.Commit.BlockID, Block: block}),
-			success(t, fmt.Sprintf("/block_results?height=%d", h), &ctypes.ResultBlockResults{
-				Height:     h,
-				TxsResults: eventful(blocks[h].results),
-				FinalizeBlockEvents: []abci.Event{{
-					Type:       "mint",
-					Attributes: []abci.EventAttribute{{Key: "amount", Value: "100uakt", Index: true}},
-				}},
-				AppHash: signed.AppHash,
-			}),
 		)
 	}
 	top := blocks[headersTop].signed
@@ -160,7 +124,7 @@ func TestRPCVectors(t *testing.T) {
 	vectors.Refusals = map[string]Answer{
 		"future": failure(t, fmt.Sprintf("/block?height=%d", above),
 			fmt.Errorf("height %d must be less than or equal to the current blockchain height %d", above, headersTop)),
-		"pruned": failure(t, "/block_results?height=1",
+		"pruned": failure(t, "/block?height=1",
 			fmt.Errorf("height 1 is not available, lowest height is 3")),
 		"no block":  success(t, "/block?height=2", &ctypes.ResultBlock{BlockID: cmttypes.BlockID{}, Block: nil}),
 		"no header": success(t, "/header?height=2", &ctypes.ResultHeader{}),

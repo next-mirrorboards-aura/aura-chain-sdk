@@ -99,7 +99,7 @@ struct CometBlock {
     results: Vec<CometResult>,
 }
 
-/// Wynik transakcji jak w `/block_results`, z polami, których skrót wyników nie obejmuje.
+/// Wynik transakcji jak w `ExecTxResult` CometBFT, z polami, których skrót wyników nie obejmuje.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CometResult {

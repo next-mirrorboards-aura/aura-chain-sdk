@@ -1,9 +1,15 @@
 //! Klient zapytań aura chaina przeciw atrapom usług `aura.catalog.v1.Query`
 //! i `aura.policy.v1.Query` oraz węzła (`cosmos.base.tendermint.v1beta1.Service`) na serwerze Korei.
 
+mod common;
+
 use std::sync::Arc;
 
+use aura_chain_sdk::chain;
 use aura_chain_sdk::chain::{Chain, ChainError};
+use aura_chain_sdk::comet::{CometError, Outcomes as _, OutcomesError, Source};
+use aura_chain_sdk::light::{self, Linked};
+use aura_chain_sdk::outcome::{InBlock, Outcome};
 use aura_chain_sdk::proto::aura::catalog::v1::{
     Query, QueryEntriesRequest, QueryEntriesResponse, QueryEntryRequest, QueryEntryResponse,
     QueryExt, QueryLatestRequest, QueryLatestResponse, QueryParamsRequest, QueryParamsResponse,
@@ -13,6 +19,11 @@ use aura_chain_sdk::proto::aura::policy::v1::{
     QueryPoliciesResponse, QueryPolicyHeadRequest, QueryPolicyHeadResponse, QueryPolicyRequest,
     QueryPolicyResponse,
 };
+use aura_chain_sdk::proto::aura::results::v1::{
+    Query as ResultsQuery, QueryExt as ResultsQueryExt, QueryOutcomesRequest, QueryOutcomesResponse,
+};
+use aura_chain_testing::blocks::{Content, checkpoint};
+use aura_chain_testing::node::{Node, honest, raw};
 use connectrpc::client::{ClientConfig, Http2Connection};
 use connectrpc::{ConnectError, Protocol, RequestContext, ServiceRequest, ServiceResult};
 use korea::envelope::{Envelope, Variables};
@@ -25,6 +36,7 @@ use mirrorboards_chain_sdk::proto::cosmos::base::tendermint::v1beta1::{
     Service as NodeService, ServiceExt as NodeServiceExt,
 };
 use mirrorboards_chain_sdk::proto::tendermint::p2p::DefaultNodeInfo;
+use sha2::Digest as _;
 
 /// Atrapa katalogu: przypięcia usług.
 struct FakeCatalog;
@@ -788,4 +800,282 @@ async fn the_latest_stored_entry_comes_with_its_height() {
 
     stop.send(()).unwrap();
     served.await.unwrap().unwrap();
+}
+
+/// Co atrapa usługi wyników odpowiada na pytanie.
+#[derive(Clone)]
+enum Answer {
+    /// Wyniki uczciwego węzła z bloku testu.
+    Honest,
+    /// Uczciwe wyniki z danymi pierwszego wyniku tak długimi, że odpowiedź przekracza limit.
+    Large,
+    /// Największy uczciwy blok: [`light::BLOCK_MAX_TXS`] liści i tyle samo wyników.
+    Full,
+    /// Liście bez bajtów, o jeden ponad [`chain::OUTCOMES_ELEMENT_MEMORY`] przy najmniejszym
+    /// rozmiarze elementu (16 B widoku), a mniej niż domyślny budżet buffa (32 MiB).
+    Empties,
+    /// Odmowa z kodem gRPC.
+    Refused(ConnectError),
+}
+
+/// Atrapa usługi wyników (`aura.results.v1.Query`) z wynikami `outcomes` bloku testu: odpowiada
+/// kolejnymi `answers`, a gdy ich zabraknie, uczciwie; `asked` liczy pytania.
+struct FakeResults {
+    outcomes: Vec<Outcome>,
+    answers: std::sync::Mutex<std::collections::VecDeque<Answer>>,
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+impl FakeResults {
+    fn answering(&self, answers: impl IntoIterator<Item = Answer>) {
+        *self.answers.lock().unwrap() = answers.into_iter().collect();
+        self.asked.store(0, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn asked(&self) -> usize {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[allow(refining_impl_trait)]
+impl ResultsQuery for FakeResults {
+    async fn outcomes(
+        &self,
+        _: RequestContext,
+        request: ServiceRequest<'_, QueryOutcomesRequest>,
+    ) -> ServiceResult<QueryOutcomesResponse> {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let answer = self
+            .answers
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(Answer::Honest);
+        let mut response = honest(request.height, &self.outcomes, &request.indices);
+        match answer {
+            Answer::Honest => {}
+            Answer::Large => {
+                response.outcomes[0].data = vec![0; light::OUTCOMES_LIMIT];
+            }
+            Answer::Full => {
+                response.result_leaves = vec![vec![1; 32]; light::BLOCK_MAX_TXS];
+                response.outcomes = vec![raw(&self.outcomes[1]); light::BLOCK_MAX_TXS];
+            }
+            Answer::Empties => {
+                response.result_leaves = vec![Vec::new(); chain::OUTCOMES_ELEMENT_MEMORY / 16 + 1];
+                response.outcomes.clear();
+            }
+            Answer::Refused(error) => return Err(error),
+        }
+        Ok(response.into())
+    }
+}
+
+/// Serwer gRPC z usługami `router` w tym procesie i klient aury do niego.
+async fn served(
+    router: connectrpc::Router,
+) -> (
+    Chain<connectrpc::client::SharedHttp2Connection>,
+    tokio::sync::oneshot::Sender<()>,
+    tokio::task::JoinHandle<Result<(), korea::server::ServerError>>,
+) {
+    let envelope = ServerEnvelope::read(&Variables::from_pairs([
+        ("KOREA_SERVER_LISTEN", "127.0.0.1:0"),
+        ("KOREA_SERVER_SHUTDOWN_NOTICE", "50ms"),
+    ]))
+    .unwrap();
+    let server = Server::bind(&envelope).await.unwrap();
+    let uri: http::Uri = format!("http://{}", server.local_addr()).parse().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let served = tokio::spawn(server.serve(router, &[], async move {
+        let _ = stopped.await;
+    }));
+    let connection = Http2Connection::connect_plaintext(uri.clone())
+        .await
+        .unwrap()
+        .shared(4);
+    let chain = Chain::new(
+        connection,
+        ClientConfig::new(uri).with_protocol(Protocol::Grpc),
+    );
+    (chain, stop, served)
+}
+
+/// Wynik transakcji z bloku 2 przez prawdziwy klient gRPC aury: uczciwa odpowiedź to dowód,
+/// a każdy kod odmowy węzła, odpowiedź ponad [`light::OUTCOMES_LIMIT`], węzeł bez usługi
+/// i zerwane połączenie to błąd z tekstem dla osoby. „Nieznane” tylko tam, gdzie węzeł nie dał
+/// odpowiedzi; odrzucone dobre pytanie to odpowiedź nie do przyjęcia. Węzeł zajęty dostaje
+/// kolejne próby.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_outcomes_of_a_block_come_over_grpc_and_every_refusal_is_named() {
+    let ours = b"ours".to_vec();
+    let tx: [u8; 32] = sha2::Sha256::digest(&ours).into();
+    let content = Content {
+        txs: vec![b"theirs".to_vec(), ours],
+        outcomes: vec![
+            Outcome {
+                code: 5,
+                data: Vec::new(),
+                gas_wanted: 10,
+                gas_used: 10,
+            },
+            Outcome {
+                code: 0,
+                data: vec![7],
+                gas_wanted: 20,
+                gas_used: 15,
+            },
+        ],
+    };
+    let blocks_chain = common::aura();
+    let blocks = blocks_chain.linked_blocks_with(
+        1..=3,
+        |_| vec![1; 32],
+        |height| {
+            if height == 2 {
+                content.clone()
+            } else {
+                Content::default()
+            }
+        },
+    );
+    let next = Linked::from(
+        &light::enter(
+            &checkpoint(&blocks[&3]),
+            blocks[&3].clone(),
+            common::period(),
+            common::shifted(3, 1),
+        )
+        .unwrap(),
+    );
+    let node = Node::new(blocks_chain, blocks, 3);
+    node.contents.borrow_mut().insert(2, content.clone());
+    let source = Source::new(&node);
+
+    let results = Arc::new(FakeResults {
+        outcomes: content.outcomes.clone(),
+        answers: std::sync::Mutex::new(std::collections::VecDeque::new()),
+        asked: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let (chain, stop, serving) = served(results.clone().register(connectrpc::Router::new())).await;
+
+    let evidence = source.in_block(&next, &tx, &chain).await.unwrap();
+    match evidence.found {
+        InBlock::Present(proven) => assert_eq!(
+            (proven.height, proven.outcome),
+            (2, content.outcomes[1].clone())
+        ),
+        other => panic!("{other:?}"),
+    }
+
+    let path = "aura.results.v1.Query/Outcomes?height=2".to_owned();
+    let unavailable = |reason: &str| CometError::Unavailable {
+        path: path.clone(),
+        reason: reason.to_owned(),
+    };
+    let busy = || {
+        Answer::Refused(ConnectError::resource_exhausted(
+            "busy: the node reads the results of 2 blocks at once",
+        ))
+    };
+
+    // Węzeł zajęty dwa razy, potem z odpowiedzią: dowód po trzecim pytaniu.
+    results.answering([busy(), busy()]);
+    assert!(source.in_block(&next, &tx, &chain).await.is_ok());
+    assert_eq!(results.asked(), 3);
+
+    // Węzeł zajęty przy każdej próbie: po czterech pytaniach „nieznany”.
+    results.answering([busy(), busy(), busy(), busy(), busy()]);
+    assert_eq!(
+        source.in_block(&next, &tx, &chain).await.unwrap_err(),
+        unavailable(
+            "the node is busy or its answer is too large: busy: the node reads the results of 2 \
+             blocks at once"
+        ),
+    );
+    assert_eq!(results.asked(), 4);
+
+    // Pozostałe odmowy: jedno pytanie i nazwana przyczyna.
+    let cases = [
+        (
+            ConnectError::not_found("block 2 is below the earliest block 3 the node keeps"),
+            unavailable(
+                "the node has no results of block 2: block 2 is below the earliest block 3 the \
+                 node keeps",
+            ),
+        ),
+        (
+            ConnectError::invalid_argument("the positions do not increase at 1"),
+            CometError::Invalid {
+                path: path.clone(),
+                reason: "the node refused a question about the block: the positions do not \
+                         increase at 1"
+                    .to_owned(),
+            },
+        ),
+    ];
+    for (refusal, expected) in cases {
+        results.answering([Answer::Refused(refusal)]);
+        assert_eq!(
+            source.in_block(&next, &tx, &chain).await.unwrap_err(),
+            expected
+        );
+        assert_eq!(results.asked(), 1);
+    }
+
+    // Błąd wewnętrzny węzła to porażka transportu z jego tekstem: ani dowód, ani „nie dowodzi”.
+    results.answering([Answer::Refused(ConnectError::internal("a broken store"))]);
+    match source.in_block(&next, &tx, &chain).await.unwrap_err() {
+        CometError::Fetch { path: got, reason }
+            if got == path && reason.contains("a broken store") => {}
+        other => panic!("internal: {other:?}"),
+    }
+
+    // Odpowiedź ponad limit bajtów klient gRPC odrzuca przy czytaniu: porażka transportu.
+    results.answering([Answer::Large]);
+    match source.in_block(&next, &tx, &chain).await.unwrap_err() {
+        CometError::Fetch { path: got, reason }
+            if got == path && reason.contains("exceeds limit 10720011") => {}
+        other => panic!("large: {other:?}"),
+    }
+    assert_eq!(results.asked(), 1);
+
+    // Największy uczciwy blok mieści się w limicie bajtów i pamięci elementów, a miliony pustych
+    // liści w limicie bajtów nie mieszczą się w limicie pamięci: odmowa przy czytaniu, nie
+    // alokacja. Transport mówi o niej kodem węzła zajętego, więc klient pyta jeszcze kilka razy.
+    results.answering([Answer::Full]);
+    let full = chain.outcomes(2, &[1]).await.unwrap();
+    assert_eq!(
+        (full.result_leaves.len(), full.outcomes.len()),
+        (light::BLOCK_MAX_TXS, light::BLOCK_MAX_TXS)
+    );
+    results.answering(vec![Answer::Empties; 4]);
+    match chain.outcomes(2, &[1]).await {
+        Err(OutcomesError::Exhausted(reason)) => assert!(reason.contains("element"), "{reason}"),
+        other => panic!("empties: {other:?}"),
+    }
+    assert_eq!(results.asked(), 4);
+
+    // Zerwane połączenie: węzeł zniknął.
+    stop.send(()).unwrap();
+    serving.await.unwrap().unwrap();
+    match source.in_block(&next, &tx, &chain).await.unwrap_err() {
+        CometError::Fetch { path: got, .. } if got == path => {}
+        other => panic!("gone: {other:?}"),
+    }
+
+    // Węzeł bez usługi wyników (sam serwis węzła).
+    let (chain, stop, serving) =
+        served(Arc::new(FakeNode::of(Some("aura-test"))).register(connectrpc::Router::new())).await;
+    assert_eq!(
+        source.in_block(&next, &tx, &chain).await.unwrap_err(),
+        unavailable("the node does not serve the results of blocks (aura.results.v1)"),
+    );
+    stop.send(()).unwrap();
+    serving.await.unwrap().unwrap();
+    assert!(
+        node.asked()
+            .iter()
+            .all(|asked| !asked.contains("block_results"))
+    );
 }

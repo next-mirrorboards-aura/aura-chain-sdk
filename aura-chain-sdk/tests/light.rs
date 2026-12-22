@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use aura_chain_sdk::light::{
     self, Anchor, BLOCK_MAX_BYTES, BLOCK_MAX_GAS, BLOCK_MAX_TXS, BlockBytes, CONSENSUS_HASH,
-    Checkpoint, LightError, Linked, MAX_BACK, MAX_BLOCKS, MAX_VALIDATORS, Step, TRUST_PERIOD_CAP,
-    TrustPeriod, Trusted, Update,
+    Checkpoint, LightError, Linked, MAX_BACK, MAX_BLOCKS, MAX_VALIDATORS, OUTCOMES_LIMIT,
+    RESPONSE_GAS_PER_BYTE, Step, TRUST_PERIOD_CAP, TrustPeriod, Trusted, Update,
 };
 use aura_chain_testing::blocks::{corrupt, corrupt_at};
 use common::*;
@@ -667,6 +667,8 @@ struct Consensus {
     block_max_txs: usize,
     consensus_hash: String,
     max_validators: usize,
+    outcomes_limit: usize,
+    response_gas_per_byte: i64,
     trust_period_cap_seconds: u64,
 }
 
@@ -682,6 +684,8 @@ fn the_block_parameters_are_those_of_the_go_vector() {
     assert_eq!(vector.block_max_txs, BLOCK_MAX_TXS);
     assert_eq!(vector.consensus_hash, hex::encode(CONSENSUS_HASH));
     assert_eq!(vector.max_validators, MAX_VALIDATORS);
+    assert_eq!(vector.outcomes_limit, OUTCOMES_LIMIT);
+    assert_eq!(vector.response_gas_per_byte, RESPONSE_GAS_PER_BYTE);
     assert_eq!(vector.trust_period_cap_seconds, TRUST_PERIOD_CAP.as_secs());
 }
 

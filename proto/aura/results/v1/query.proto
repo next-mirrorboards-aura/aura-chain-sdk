@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+// Wyniki transakcji bloku do dowodu: węzeł podaje je bez zdarzeń, a klient sprawdza je
+// `data_hash` i `last_results_hash` zaufanych nagłówków (plan A′, AF-Q306).
+package aura.results.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/results/v1;resultsv1";
+
+// Query podaje wyniki transakcji bloku. Usługa jest tylko na serwerze gRPC węzła, poza routerem
+// zapytań aplikacji i poza `abci_query`: nie zależy od stanu aplikacji i nie biegnie pod
+// blokadą ABCI CometBFT.
+service Query {
+  // Outcomes zwraca skróty liści wszystkich wyników bloku i pełne wyniki na wskazanych
+  // pozycjach. Odmowy: `InvalidArgument` (wysokość 0, pozycje nie rosną ściśle, jest ich więcej
+  // niż transakcji bloku aury albo wychodzą poza blok), `NotFound` (węzeł nie ma wyników tej
+  // wysokości: blok przyszły, przycięty albo wyniki odrzucone), `ResourceExhausted` (węzeł czyta
+  // już najwięcej bloków naraz; zapytaj inny węzeł).
+  rpc Outcomes(QueryOutcomesRequest) returns (QueryOutcomesResponse);
+}
+
+// Prośba o wyniki bloku.
+message QueryOutcomesRequest {
+  // Wysokość bloku.
+  uint64 height = 1;
+  // Pozycje transakcji w bloku, ściśle rosnąco; pusta, gdy pytający chce samych liści.
+  repeated uint32 indices = 2;
+}
+
+// Wynik transakcji w tej części, którą obejmuje `last_results_hash` następnego nagłówka.
+message Outcome {
+  // Kod wyniku: 0 to sukces.
+  uint32 code = 1;
+  // Dane wyniku (`TxMsgData`).
+  bytes data = 2;
+  // Gaz, o który prosiła transakcja.
+  int64 gas_wanted = 3;
+  // Gaz zużyty.
+  int64 gas_used = 4;
+}
+
+// Wyniki bloku.
+message QueryOutcomesResponse {
+  // Wysokość bloku, o który pytano.
+  uint64 height = 1;
+  // Skrót liścia każdego wyniku bloku w kolejności bloku: SHA-256 bajtu 0x00 i protobufu
+  // `ExecTxResult` z polami `Outcome`, po 32 bajty.
+  repeated bytes result_leaves = 2;
+  // Pełne wyniki na pozycjach z prośby, w ich kolejności.
+  repeated Outcome outcomes = 3;
+}
