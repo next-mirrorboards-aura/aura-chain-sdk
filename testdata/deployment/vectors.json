@@ -1,5 +1,5 @@
 {
-  "description": "The messages x sends for a deployment on the market of Akash, and the grant a payer gives for its deposits: every message as a google.protobuf.Any in hex. Go writes the file from the types of Akash and cosmos-sdk (go test ./aura/deployment -update) and checks each with ValidateBasic; Rust composes the same bytes. group is the encoded GroupSpec of the first case of testdata/manifest/vectors.json, in hex; expires_at is in Unix seconds.",
+  "description": "The messages x sends for a deployment on the market of Akash, and the grant a payer gives for its deposits: every message as a google.protobuf.Any in hex. Go writes the file from the types of Akash and cosmos-sdk (go test ./aura/deployment -update) and checks the messages of Akash and the grant with ValidateBasic; Rust composes the same bytes. group is the encoded GroupSpec of the first case of testdata/manifest/vectors.json, in hex; expires_at is in Unix seconds.",
   "tenant": "akash1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5jepelx",
   "payer": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
   "lease": "akash1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5jepelx/1234567/1/2/akash1zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3vx69t4",

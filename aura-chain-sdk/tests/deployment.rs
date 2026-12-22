@@ -296,6 +296,8 @@ fn a_message_of_another_shape_is_refused() {
 fn a_field_out_of_its_range_is_refused() {
     let vectors = Vectors::read();
     let owner = || vectors.tenant.clone();
+    // 100 ACT: tyle najwyżej podpisze skarbiec (AF-Q287).
+    assert_eq!(AMOUNTS, 1..=100_000_000);
     let most = *AMOUNTS.end();
     let refused = |message: Message| message.any().unwrap_err();
 
@@ -368,6 +370,12 @@ fn a_field_out_of_its_range_is_refused() {
         }),
         MessageError::Itself
     );
+    for (granter, grantee) in [(owner(), "akash1".into()), ("akash1".into(), owner())] {
+        assert_eq!(
+            refused(Message::Revoke { granter, grantee }),
+            MessageError::Address("akash1".into())
+        );
+    }
     assert_eq!(
         refused(Message::Grant {
             granter: vectors.payer.clone(),

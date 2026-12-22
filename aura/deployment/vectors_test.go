@@ -34,7 +34,7 @@ const (
 
 	description = "The messages x sends for a deployment on the market of Akash, and the grant a payer gives for its " +
 		"deposits: every message as a google.protobuf.Any in hex. Go writes the file from the types of Akash and " +
-		"cosmos-sdk (go test ./aura/deployment -update) and checks each with ValidateBasic; Rust composes the same " +
+		"cosmos-sdk (go test ./aura/deployment -update) and checks the messages of Akash and the grant with ValidateBasic; Rust composes the same " +
 		"bytes. group is the encoded GroupSpec of the first case of testdata/manifest/vectors.json, in hex; " +
 		"expires_at is in Unix seconds."
 )
@@ -99,6 +99,9 @@ func TestTheMessagesOfADeployment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := grant.Grant.ValidateBasic(); err != nil {
+		t.Fatal(err)
+	}
 	revoke := authz.NewMsgRevoke(granter, grantee, authorization.MsgTypeURL())
 
 	for name, message := range map[string]sdk.Msg{
@@ -110,10 +113,14 @@ func TestTheMessagesOfADeployment(t *testing.T) {
 		"grant":   grant,
 		"revoke":  &revoke,
 	} {
+		// Wiadomości authz tej wersji Cosmosa nie mają ValidateBasic: przydział sprawdza się niżej
+		// sam, a odwołanie nie ma czego.
 		if checked, ok := message.(sdk.HasValidateBasic); ok {
 			if err := checked.ValidateBasic(); err != nil {
 				t.Errorf("%s: %v", name, err)
 			}
+		} else if name != "grant" && name != "revoke" {
+			t.Errorf("%s has no ValidateBasic", name)
 		}
 		packed, err := codectypes.NewAnyWithValue(message)
 		if err != nil {
