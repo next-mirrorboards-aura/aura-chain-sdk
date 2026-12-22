@@ -667,6 +667,7 @@ struct Consensus {
     block_max_txs: usize,
     consensus_hash: String,
     max_validators: usize,
+    trust_period_cap_seconds: u64,
 }
 
 #[test]
@@ -681,6 +682,7 @@ fn the_block_parameters_are_those_of_the_go_vector() {
     assert_eq!(vector.block_max_txs, BLOCK_MAX_TXS);
     assert_eq!(vector.consensus_hash, hex::encode(CONSENSUS_HASH));
     assert_eq!(vector.max_validators, MAX_VALIDATORS);
+    assert_eq!(vector.trust_period_cap_seconds, TRUST_PERIOD_CAP.as_secs());
 }
 
 #[test]

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/cometbft/cometbft/crypto/merkle"
@@ -90,14 +91,16 @@ func TestLeafVectors(t *testing.T) {
 	})
 }
 
-// Consensus to parametry bloku aury (FW-300) i consensus_hash nagłówka z nimi.
+// Consensus to parametry bloku aury (FW-300), consensus_hash nagłówka z nimi i najdłuższy okres
+// zaufania lekkiego klienta (FW-299).
 type Consensus struct {
-	Description   string `json:"description"`
-	BlockMaxBytes int64  `json:"block_max_bytes"`
-	BlockMaxGas   int64  `json:"block_max_gas"`
-	BlockMaxTxs   int    `json:"block_max_txs"`
-	ConsensusHash string `json:"consensus_hash"`
-	MaxValidators int    `json:"max_validators"`
+	Description           string `json:"description"`
+	BlockMaxBytes         int64  `json:"block_max_bytes"`
+	BlockMaxGas           int64  `json:"block_max_gas"`
+	BlockMaxTxs           int    `json:"block_max_txs"`
+	ConsensusHash         string `json:"consensus_hash"`
+	MaxValidators         int    `json:"max_validators"`
+	TrustPeriodCapSeconds int64  `json:"trust_period_cap_seconds"`
 }
 
 // Results to bloki z transakcjami i wynikami oraz skróty, które z nich liczy CometBFT.
@@ -253,22 +256,21 @@ func TestConsensusVector(t *testing.T) {
 		Description: "The block parameters of aura (FW-300), the most transactions of a block (FW-303), " +
 			"the consensus_hash of a header with the block parameters, as CometBFT " +
 			"computes it (ConsensusParams.Hash), and the most votes CometBFT takes in a commit (MaxVotesCount), " +
-			"the bound of a validator set. Written by go test -update in aura/light.",
-		BlockMaxBytes: light.BlockMaxBytes,
-		BlockMaxGas:   light.BlockMaxGas,
-		BlockMaxTxs:   light.BlockMaxTxs,
-		ConsensusHash: hex.EncodeToString(light.ConsensusHash()),
-		MaxValidators: cmttypes.MaxVotesCount,
+			"the bound of a validator set, and the longest trust period of a light client (FW-299), which is also the " +
+			"shortest age to which aura takes evidence. Written by go test -update in aura/light.",
+		BlockMaxBytes:         light.BlockMaxBytes,
+		BlockMaxGas:           light.BlockMaxGas,
+		BlockMaxTxs:           light.BlockMaxTxs,
+		ConsensusHash:         hex.EncodeToString(light.ConsensusHash()),
+		MaxValidators:         cmttypes.MaxVotesCount,
+		TrustPeriodCapSeconds: int64(light.TrustPeriodCap / time.Second),
 	})
 }
 
-// Parametry bloku są ważne dla CometBFT: blok mieści dowody (evidence.max_bytes domyślnie
+// Parametry konsensusu genezy aury są ważne dla CometBFT: blok mieści dowody (evidence.max_bytes
 // 1 MiB) i nie przekracza górnej granicy CometBFT.
 func TestBlockParametersAreValid(t *testing.T) {
-	params := cmttypes.DefaultConsensusParams()
-	params.Block.MaxBytes = light.BlockMaxBytes
-	params.Block.MaxGas = light.BlockMaxGas
-	if err := params.ValidateBasic(); err != nil {
+	if err := light.GenesisConsensusParams().ValidateBasic(); err != nil {
 		t.Fatal(err)
 	}
 }
