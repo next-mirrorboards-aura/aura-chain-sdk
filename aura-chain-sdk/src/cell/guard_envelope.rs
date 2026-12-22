@@ -33,6 +33,13 @@ const CONSTANTS: [(&str, &str); 3] = [
     ("KOREA_SERVER_LISTEN", "[::]:791"),
 ];
 
+/// Zmienne z adresami łańcuchów i atrybuty providera, z których są.
+const ENDPOINTS: [(&str, &str); 3] = [
+    ("AURA_GUARD_AURA", AURA_ATTRIBUTE),
+    ("AURA_GUARD_AURA_RPC", AURA_RPC_ATTRIBUTE),
+    ("AURA_GUARD_CHAIN", CHAIN_ATTRIBUTE),
+];
+
 /// Co strażnik wie o usłudze i instalacji. Zmienne z wartością domyślną w strażniku zostają przy
 /// niej: wiąże ją pomiar jego kodu.
 #[derive(Debug, Clone, Copy)]
@@ -131,12 +138,9 @@ impl Endpoints {
     /// Skrót jawnej konfiguracji strażnika usługi, która w manifeście ma środowisko `environment`,
     /// u providera z tymi adresami.
     pub fn config_hash(&self, environment: &[(String, String)]) -> [u8; 32] {
-        let endpoints = [
-            ("AURA_GUARD_AURA", self.aura),
-            ("AURA_GUARD_AURA_RPC", self.aura_rpc),
-            ("AURA_GUARD_CHAIN", self.chain),
-        ]
-        .map(|(name, address)| (name.to_owned(), address.to_string()));
+        let addresses = self.attributes();
+        let endpoints =
+            ENDPOINTS.map(|(name, attribute)| (name.to_owned(), addresses[attribute].clone()));
         let constants = CONSTANTS.map(|(name, value)| (name.to_owned(), value.to_owned()));
         // Usługa ma tylko swoją kopertę: inne przedrostki z jej środowiska czyta usługa.
         let envelope = environment
@@ -169,6 +173,8 @@ fn is_a_node(ip: &IpAddr) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     fn envelope() -> Envelope<'static> {
@@ -266,6 +272,44 @@ mod tests {
         ] {
             assert!(address(bad).is_none(), "{bad:?}");
         }
+    }
+
+    /// The names the guard, the operator and the provider agree on: x writes every one the guard
+    /// needs into the manifest or takes it from the provider, and writes no other.
+    #[test]
+    fn the_names_are_the_ones_of_the_guard() {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../testdata/cell/guard-environment.json"
+        );
+        let agreed: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let names = |field: &str| -> BTreeSet<String> {
+            let names = agreed[field].as_array().unwrap().iter();
+            names
+                .map(|name| name.as_str().unwrap().to_owned())
+                .collect()
+        };
+
+        let written: BTreeSet<String> = envelope()
+            .environment()
+            .into_iter()
+            .map(|(name, _)| name)
+            .chain(ENDPOINTS.map(|(name, _)| name.to_owned()))
+            .collect();
+        assert!(written.is_subset(&names("envelope")), "{written:?}");
+        assert_eq!(written, names("required"));
+
+        let endpoints = ENDPOINTS
+            .map(|(name, attribute)| serde_json::json!({ "name": name, "attribute": attribute }));
+        assert_eq!(agreed["endpoints"], serde_json::json!(endpoints));
+
+        let set: BTreeMap<&str, &str> = ["operator", "cell"]
+            .iter()
+            .flat_map(|who| agreed[who].as_object().unwrap())
+            .map(|(name, value)| (name.as_str(), value.as_str().unwrap()))
+            .collect();
+        assert_eq!(set, BTreeMap::from(CONSTANTS));
     }
 
     #[test]
