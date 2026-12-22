@@ -20,7 +20,7 @@ type guardFile struct {
 	Envelope  []string `json:"envelope"`
 	Required  []string `json:"required"`
 	Addresses []string `json:"addresses"`
-	Image     string   `json:"image"`
+	Workload  string   `json:"workload"`
 	Endpoints []struct {
 		Name      string `json:"name"`
 		Attribute string `json:"attribute"`
@@ -57,7 +57,7 @@ func TestTheGuardVariablesAreTheFileOfTheSDK(t *testing.T) {
 		"envelope":  {v1alpha1.GuardEnvelopeNames, file.Envelope},
 		"required":  {v1alpha1.GuardRequired, file.Required},
 		"addresses": {v1alpha1.GuardAddresses, file.Addresses},
-		"image":     {{v1alpha1.GuardImage}, {file.Image}},
+		"workload":  {{v1alpha1.GuardWorkloadDigest}, {file.Workload}},
 	} {
 		if !slices.Equal(lists[0], lists[1]) {
 			t.Errorf("%s: Go %v, file %v", name, lists[0], lists[1])
@@ -147,12 +147,12 @@ func fullGuard() []v1alpha1.GuardVar {
 		{Name: "AURA_GUARD_CHECKPOINT_HASH", Value: strings.Repeat("ab", 32)},
 		{Name: "AURA_GUARD_CHECKPOINT_HEIGHT", Value: "7"},
 		{Name: "AURA_GUARD_EPOCH", Value: "1"},
-		{Name: "AURA_GUARD_IMAGE", Value: "localhost:5000/xboards-echo@sha256:" + strings.Repeat("0a", 32)},
 		{Name: "AURA_GUARD_INSTALLATION", Value: "aura-localnet"},
 		{Name: "AURA_GUARD_SENDER", Value: strings.Repeat("cd", 32)},
 		{Name: "AURA_GUARD_SERVICE_IDENTITY", Value: "1.2.3"},
 		{Name: "AURA_GUARD_SERVICE_TYPE", Value: "mania/echo"},
 		{Name: "AURA_GUARD_UPSTREAM", Value: "127.0.0.1:8091"},
+		{Name: "AURA_GUARD_WORKLOAD_DIGEST", Value: strings.Repeat("5e", 32)},
 	}
 }
 
@@ -202,27 +202,31 @@ func TestAGuardEnvelopeTakesOnlyItsVariables(t *testing.T) {
 		vars []v1alpha1.GuardVar
 		want error
 	}{
-		"state":             {with(fullGuard(), "AURA_GUARD_STATE", "/tmp"), v1alpha1.ErrGuardName},
-		"state key":         {with(fullGuard(), "AURA_GUARD_STATE_KEY", "ab"), v1alpha1.ErrGuardName},
-		"listen":            {with(fullGuard(), "KOREA_SERVER_LISTEN", "[::]:1"), v1alpha1.ErrGuardName},
-		"server log":        {with(fullGuard(), "KOREA_SERVER_LOG", "trace"), v1alpha1.ErrGuardName},
-		"token file":        {with(fullGuard(), "KOREA_CALLER_GUARD_TOKEN_FILE", "/tmp/t"), v1alpha1.ErrGuardName},
-		"cell":              {with(fullGuard(), "AURA_CELL_PORT", "1"), v1alpha1.ErrGuardName},
-		"other":             {with(fullGuard(), "PATH", "/bin"), v1alpha1.ErrGuardName},
-		"lower case":        {with(fullGuard(), "aura_guard_service", "x"), v1alpha1.ErrGuardName},
-		"twice":             {append(fullGuard(), v1alpha1.GuardVar{Name: "AURA_GUARD_EPOCH", Value: "2"}), v1alpha1.ErrGuardTwice},
-		"empty":             {with(fullGuard(), "AURA_GUARD_CHAIN_ID", ""), v1alpha1.ErrGuardValue},
-		"empty, optional":   {with(fullGuard(), "AURA_GUARD_MAX_CALLS", ""), v1alpha1.ErrGuardValue},
-		"nul":               {with(fullGuard(), "AURA_GUARD_CHAIN_ID", "a\x00b"), v1alpha1.ErrGuardValue},
-		"reference":         {with(fullGuard(), "AURA_GUARD_SERVICE_IDENTITY", "$(AURA_CELL_LEASE)"), v1alpha1.ErrGuardValue},
-		"dollars":           {with(fullGuard(), "AURA_GUARD_CHAIN_ID", "a$$b"), v1alpha1.ErrGuardValue},
-		"long":              {with(fullGuard(), "AURA_GUARD_CHAIN_ID", strings.Repeat("a", v1alpha1.GuardValueLength+1)), v1alpha1.ErrGuardValue},
-		"upstream by name":  {with(fullGuard(), "AURA_GUARD_UPSTREAM", "localhost:8091"), v1alpha1.ErrGuardAddress},
-		"image by tag":      {with(fullGuard(), "AURA_GUARD_IMAGE", "localhost:5000/xboards-echo:1"), v1alpha1.ErrGuardImage},
-		"image tag, digest": {with(fullGuard(), "AURA_GUARD_IMAGE", "localhost:5000/xboards-echo:1@sha256:"+strings.Repeat("0a", 32)), v1alpha1.ErrGuardImage},
-		"old service name":  {with(fullGuard(), "AURA_GUARD_SERVICE", "127.0.0.1:8091"), v1alpha1.ErrGuardName},
-		"aura not canonic":  {with(fullGuard(), "AURA_GUARD_AURA", "10.0.2.2:09090"), v1alpha1.ErrGuardAddress},
-		"empty envelope":    {nil, v1alpha1.ErrGuardMissing},
+		"state":            {with(fullGuard(), "AURA_GUARD_STATE", "/tmp"), v1alpha1.ErrGuardName},
+		"state key":        {with(fullGuard(), "AURA_GUARD_STATE_KEY", "ab"), v1alpha1.ErrGuardName},
+		"listen":           {with(fullGuard(), "KOREA_SERVER_LISTEN", "[::]:1"), v1alpha1.ErrGuardName},
+		"server log":       {with(fullGuard(), "KOREA_SERVER_LOG", "trace"), v1alpha1.ErrGuardName},
+		"token file":       {with(fullGuard(), "KOREA_CALLER_GUARD_TOKEN_FILE", "/tmp/t"), v1alpha1.ErrGuardName},
+		"cell":             {with(fullGuard(), "AURA_CELL_PORT", "1"), v1alpha1.ErrGuardName},
+		"other":            {with(fullGuard(), "PATH", "/bin"), v1alpha1.ErrGuardName},
+		"lower case":       {with(fullGuard(), "aura_guard_service", "x"), v1alpha1.ErrGuardName},
+		"twice":            {append(fullGuard(), v1alpha1.GuardVar{Name: "AURA_GUARD_EPOCH", Value: "2"}), v1alpha1.ErrGuardTwice},
+		"empty":            {with(fullGuard(), "AURA_GUARD_CHAIN_ID", ""), v1alpha1.ErrGuardValue},
+		"empty, optional":  {with(fullGuard(), "AURA_GUARD_MAX_CALLS", ""), v1alpha1.ErrGuardValue},
+		"nul":              {with(fullGuard(), "AURA_GUARD_CHAIN_ID", "a\x00b"), v1alpha1.ErrGuardValue},
+		"reference":        {with(fullGuard(), "AURA_GUARD_SERVICE_IDENTITY", "$(AURA_CELL_LEASE)"), v1alpha1.ErrGuardValue},
+		"dollars":          {with(fullGuard(), "AURA_GUARD_CHAIN_ID", "a$$b"), v1alpha1.ErrGuardValue},
+		"long":             {with(fullGuard(), "AURA_GUARD_CHAIN_ID", strings.Repeat("a", v1alpha1.GuardValueLength+1)), v1alpha1.ErrGuardValue},
+		"upstream by name": {with(fullGuard(), "AURA_GUARD_UPSTREAM", "localhost:8091"), v1alpha1.ErrGuardAddress},
+		"digest short":     {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5e", 31)), v1alpha1.ErrGuardWorkload},
+		"digest long":      {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5e", 32)+"0"), v1alpha1.ErrGuardWorkload},
+		"digest upper":     {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5E", 32)), v1alpha1.ErrGuardWorkload},
+		"digest not hex":   {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5g", 32)), v1alpha1.ErrGuardWorkload},
+		"digest prefixed":  {with(fullGuard(), "AURA_GUARD_WORKLOAD_DIGEST", "sha256:"+strings.Repeat("5e", 32)), v1alpha1.ErrGuardWorkload},
+		"old image name":   {with(fullGuard(), "AURA_GUARD_IMAGE", "localhost:5000/xboards-echo@sha256:"+strings.Repeat("0a", 32)), v1alpha1.ErrGuardName},
+		"old service name": {with(fullGuard(), "AURA_GUARD_SERVICE", "127.0.0.1:8091"), v1alpha1.ErrGuardName},
+		"aura not canonic": {with(fullGuard(), "AURA_GUARD_AURA", "10.0.2.2:09090"), v1alpha1.ErrGuardAddress},
+		"empty envelope":   {nil, v1alpha1.ErrGuardMissing},
 	}
 	for _, name := range v1alpha1.GuardRequired {
 		cases["without "+name] = struct {
@@ -273,7 +277,7 @@ func TestTheEnvelopeOfATenantHasNoEndpoint(t *testing.T) {
 		"an empty value":      {with(tenant, "AURA_GUARD_EPOCH", ""), v1alpha1.ErrGuardValue},
 		"a foreign name":      {with(tenant, "AURA_GUARD_OTHER", "1"), v1alpha1.ErrGuardName},
 		"an upstream address": {with(tenant, "AURA_GUARD_UPSTREAM", "127.0.0.01:8091"), v1alpha1.ErrGuardAddress},
-		"an image by tag":     {with(tenant, "AURA_GUARD_IMAGE", "localhost:5000/xboards-echo:1"), v1alpha1.ErrGuardImage},
+		"a workload by name":  {with(tenant, "AURA_GUARD_WORKLOAD_DIGEST", "echo"), v1alpha1.ErrGuardWorkload},
 	} {
 		if err := v1alpha1.CheckTenantGuard(c.envelope); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)

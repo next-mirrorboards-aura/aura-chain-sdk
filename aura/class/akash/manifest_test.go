@@ -18,6 +18,7 @@ import (
 	rtypes "pkg.akt.dev/go/node/types/resources/v1beta4"
 
 	cell "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1alpha1"
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/workload"
 	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/class"
 )
 
@@ -28,8 +29,11 @@ const manifestVectorsPath = "../../../testdata/manifest/vectors.json"
 const manifestDescription = "The order of a lease of one confidential cell: its group on the chain and the manifest of " +
 	"its provider. Go writes the file from the types of Akash (go test ./aura/class/akash -update) and checks that " +
 	"Akash takes the manifest for the group; Rust composes the same bytes from the same order. manifest is the JSON a " +
-	"provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex. limits are what an " +
-	"order may have before a provider or the chain refuses it, checked with the functions they refuse it with."
+	"provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex; workload is the " +
+	"SHA-256 of its one service without the variables of the guard envelope, in the same form (AURA_GUARD_WORKLOAD_DIGEST). " +
+	"limits are what an " +
+	"order may have before a provider or the chain refuses it, checked with the functions they refuse it with; images " +
+	"are pinned by digest and refused_images not, for x (manifest::is_pinned) and the provider (workload.PinnedImage)."
 
 type manifestVectors struct {
 	Description string         `json:"description"`
@@ -45,7 +49,17 @@ type manifestLimits struct {
 	RefusedVariables  []string `json:"refused_variables"`
 	Attributes        []string `json:"attributes"`
 	RefusedAttributes []string `json:"refused_attributes"`
+	Images            []string `json:"images"`
+	RefusedImages     []string `json:"refused_images"`
 }
+
+// pinned to obraz repository przypięty skrótem digest.
+func pinned(repository, digest string) string { return repository + "@sha256:" + digest }
+
+var (
+	digestA = strings.Repeat("a", 64)
+	digest0 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+)
 
 var limits = manifestLimits{
 	MostPrice:         10_000_000,
@@ -53,6 +67,26 @@ var limits = manifestLimits{
 	RefusedVariables:  []string{"NVIDIA_VISIBLE_DEVICES", "NVIDIA_"},
 	Attributes:        []string{"ab", "region", "aura-guard/aura", "a.b_c-d/9", "a" + strings.Repeat("b", 126)},
 	RefusedAttributes: []string{"", "a", "9a", "-a", "a b", "a:b", "aż", "a*", "a" + strings.Repeat("b", 127)},
+	Images: []string{
+		pinned("localhost:5000/a", digestA), pinned("ghcr.io/a/b-c/d.e__f", digestA), pinned("localhost/a", digestA),
+		pinned("r:80/a--b", digestA), pinned("r:65535/a", digest0), pinned("r-1.io/a_b", digest0),
+		pinned("r.io/"+strings.Repeat("a", 250), digestA),
+	},
+	RefusedImages: []string{
+		"", "ghcr.io/a", "ghcr.io/a:tag", "ghcr.io/a@sha256:", pinned("a", digestA), pinned("a/b", digestA),
+		pinned("ghcr.io/", digestA), pinned("ghcr.io/A", digestA), pinned("ghcr.io/a:tag", digestA),
+		pinned("ghcr.io//a", digestA), pinned("ghcr.io/a//b", digestA), pinned("ghcr.io/a/", digestA),
+		pinned("ghcr.io/a_", digestA), pinned("ghcr.io/_a", digestA), pinned("ghcr.io/a..b", digestA),
+		pinned("ghcr.io/a___b", digestA), pinned("ghcr.io/a.-b", digestA), pinned("ghcr.io/a b", digestA),
+		pinned("ghcr.io/ż", digestA), pinned("https://ghcr.io/a", digestA), pinned("r:0/a", digestA),
+		pinned("r:080/a", digestA), pinned("r:65536/a", digestA), pinned("r:/a", digestA), pinned("r:a/a", digestA),
+		pinned("-r.io/a", digestA), pinned("r-.io/a", digestA), pinned("r..io/a", digestA), pinned(".r.io/a", digestA),
+		pinned("R.io/a", digestA), pinned("r", digestA), pinned("", digestA),
+		pinned("r.io/"+strings.Repeat("a", 251), digestA), pinned("ghcr.io/a", strings.Repeat("a", 63)),
+		pinned("ghcr.io/a", strings.Repeat("a", 65)), pinned("ghcr.io/a", strings.Repeat("A", 64)),
+		pinned("ghcr.io/a", strings.Repeat("g", 64)), pinned("ghcr.io/a", "sha256:"+digestA),
+		pinned(pinned("ghcr.io/a", digestA), digestA), pinned("ghcr.io/a:tag", digestA) + " ",
+	},
 }
 
 // The limits are the ones of the chain, of Akash and of the provider of aura.
@@ -86,6 +120,16 @@ func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
 			t.Errorf("the provider takes the variable %s", name)
 		}
 	}
+	for _, image := range limits.Images {
+		if !workload.PinnedImage(image) {
+			t.Errorf("the image %q is not pinned", image)
+		}
+	}
+	for _, image := range limits.RefusedImages {
+		if workload.PinnedImage(image) {
+			t.Errorf("the image %q is pinned", image)
+		}
+	}
 }
 
 type manifestCase struct {
@@ -94,6 +138,7 @@ type manifestCase struct {
 
 	Manifest string `json:"manifest"`
 	Hash     string `json:"hash"`
+	Workload string `json:"workload"`
 	Group    string `json:"group"`
 }
 
@@ -127,6 +172,14 @@ var manifestOrders = []manifestCase{
 		Auditor:    manifestAuditor,
 		Attributes: map[string]string{"zone": "a", "chain-rpc": "https://rpc.example:26657", "region": "eu"},
 		MostPrice:  9_000_000,
+	}},
+	// Ta sama usługa co wyżej z kopertą strażnika: skrót programu ten sam, skrót manifestu inny.
+	{Name: "the envelope of a guard among the variables", Order: manifestOrder{
+		Image: manifestImage, Class: "m-16vcpu-128gb", Port: 65535,
+		Environment: [][2]string{{"AURA_GUARD_UPSTREAM", "127.0.0.1:65535"}, {"A", "1"}, {"AURA_GUARD_EPOCH", "1"}},
+		Auditor:     manifestAuditor,
+		Attributes:  map[string]string{"zone": "a", "chain-rpc": "https://rpc.example:26657", "region": "eu"},
+		MostPrice:   9_000_000,
 	}},
 }
 
@@ -230,7 +283,13 @@ func TestAkashTakesTheManifestOfEveryOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		digest, err := workload.Digest(manifest[0].Services[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+
 		tc.Manifest, tc.Hash, tc.Group = string(sorted), hex.EncodeToString(hash), hex.EncodeToString(encoded)
+		tc.Workload = hex.EncodeToString(digest[:])
 		want.Cases = append(want.Cases, tc)
 	}
 

@@ -19,7 +19,7 @@ type guardEnvelopeCase struct {
 		ServiceIdentity     string `json:"service_identity"`
 		ServiceType         string `json:"service_type"`
 		CatalogVersion      uint64 `json:"catalog_version"`
-		Image               string `json:"image"`
+		WorkloadDigest      string `json:"workload_digest"`
 		Port                uint16 `json:"port"`
 		Installation        string `json:"installation"`
 		MirrorboardsChainID string `json:"mirrorboards_chain_id"`
@@ -64,7 +64,7 @@ func TestTheEnvelopeOfAServiceIsTheOneOfTheVectors(t *testing.T) {
 			ServiceIdentity:     g.ServiceIdentity,
 			ServiceType:         g.ServiceType,
 			CatalogVersion:      g.CatalogVersion,
-			Image:               g.Image,
+			WorkloadDigest:      key(t, g.WorkloadDigest),
 			Port:                g.Port,
 			Installation:        g.Installation,
 			MirrorboardsChainID: g.MirrorboardsChainID,

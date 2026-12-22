@@ -38,18 +38,30 @@ message ViewResponse {
   // Instancja strażnika: 16 bajtów, losowane przy wejściu w obsługę (FW-321). Podpis wywołania ją
   // obejmuje, a inne uruchomienie strażnika odrzuca wywołanie podpisane dla tego.
   bytes guard_instance = 7;
+  // Pola od 8 do 14 mówią, którą usługę, na którym najmie i według którego wiązania i przypięcia
+  // strażnik obsługuje. Widok nie jest uwierzytelniony i podaje go provider, który może w nim
+  // skłamać: decyduje tylko o czekaniu i komunikacie. Najem, adres i klucz do podpisu wywołania
+  // dzwoniący bierze z dowodów, nigdy z widoku.
+  //
   // Numer tożsamości usługi, którą strażnik obsługuje: z wpisu tożsamości o nazwie z koperty
-  // (`AURA_GUARD_SERVICE_IDENTITY`), który strażnik czyta z dowodem.
+  // (`AURA_GUARD_SERVICE_IDENTITY`), który strażnik czyta z dowodem; 0, gdy jeszcze go nie ma.
   uint64 service = 8;
   // Pełna nazwa tej tożsamości z koperty, np. `mania/echo`.
   string service_name = 9;
   // Najem komórki w jedynej formie `owner/dseq/gseq/oseq/provider`, z `AURA_CELL_LEASE`.
   string lease = 10;
-  // Licznik wiązania usługi z najmem, według którego strażnik obsługuje; 0, gdy nie obsługuje.
+  // `sequence` zapisanego wiązania usługi (`aura.catalog.v1.Binding`, od 1), według którego
+  // strażnik obsługuje: ta sama liczba, którą dzwoniący widzi w dowodzie wiązania. 0, gdy strażnik
+  // nie obsługuje.
   uint64 binding_sequence = 11;
-  // Licznik przypięcia polityki usługi z gotowej bramki polityki; 0, gdy bramka nie jest gotowa.
+  // `sequence` zapisanego przypięcia polityki usługi (`aura.catalog.v1.Pin`, od 1), według którego
+  // działa gotowa bramka polityki; 0, gdy usługa nie ma przypięcia albo bramka nie jest gotowa.
+  // Które z tych dwóch, mówi `policy_ready`.
   uint64 pin_sequence = 12;
   // Czy port usługi za strażnikiem przyjmował połączenie przy ostatnim sprawdzeniu. Strażnik
   // sprawdza go sam co sekundę, nigdy na żądanie widoku.
   bool service_listens = 13;
+  // Czy bramka polityki jest gotowa: strażnik ma przypięcie usługi z dowodem albo dowód, że
+  // przypięcia nie ma. Dopiero wtedy `pin_sequence` mówi o przypięciu.
+  bool policy_ready = 14;
 }

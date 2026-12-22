@@ -1,5 +1,5 @@
 {
-  "comment": "Zmienne konfiguracji strażnika komórki (FW-306) i kto je ustawia: envelope to koperta w Cell.spec.guard (zmienne AURA_GUARD_* z env usługi w manifeście, a punkty łańcuchów, endpoints, wpisuje provider ze swojego ustawienia równego atrybutom attribute), required to zmienne bez wartości domyślnej w strażniku, addresses to zmienne z adresem IP:port w postaci kanonicznej (wektory w address_vectors), image to zmienna z obrazem usługi przypiętym skrótem, operator to stałe operatora, cell ustawia sama aura-cell; inne ustawienia serwera strażnika to wartości domyślne korea. Sprawdzają go aura-chain-sdk (Go) i aura-guard, a aura-cell od cięcia K17.",
+  "comment": "Zmienne konfiguracji strażnika komórki (FW-306) i kto je ustawia: envelope to koperta w Cell.spec.guard (zmienne AURA_GUARD_* z env usługi w manifeście, a punkty łańcuchów, endpoints, wpisuje provider ze swojego ustawienia równego atrybutom attribute), required to zmienne bez wartości domyślnej w strażniku, addresses to zmienne z adresem IP:port w postaci kanonicznej (wektory w address_vectors), workload to zmienna ze skrótem programu (wpis usługi z manifestu bez koperty, SHA-256 małymi literami hex), operator to stałe operatora, cell ustawia sama aura-cell; inne ustawienia serwera strażnika to wartości domyślne korea. Sprawdzają go aura-chain-sdk (Go) i aura-guard, a aura-cell od cięcia K17.",
   "envelope": [
     "AURA_GUARD_AURA",
     "AURA_GUARD_AURA_RPC",
@@ -12,7 +12,6 @@
     "AURA_GUARD_CHECKPOINT_HASH",
     "AURA_GUARD_CHECKPOINT_HEIGHT",
     "AURA_GUARD_EPOCH",
-    "AURA_GUARD_IMAGE",
     "AURA_GUARD_INSTALLATION",
     "AURA_GUARD_LIGHT_TIMEOUT",
     "AURA_GUARD_MAX_CALLS",
@@ -22,7 +21,8 @@
     "AURA_GUARD_SERVICE_TYPE",
     "AURA_GUARD_STREAM_TIMEOUT",
     "AURA_GUARD_UNARY_TIMEOUT",
-    "AURA_GUARD_UPSTREAM"
+    "AURA_GUARD_UPSTREAM",
+    "AURA_GUARD_WORKLOAD_DIGEST"
   ],
   "required": [
     "AURA_GUARD_AURA",
@@ -33,12 +33,12 @@
     "AURA_GUARD_CHECKPOINT_HASH",
     "AURA_GUARD_CHECKPOINT_HEIGHT",
     "AURA_GUARD_EPOCH",
-    "AURA_GUARD_IMAGE",
     "AURA_GUARD_INSTALLATION",
     "AURA_GUARD_SENDER",
     "AURA_GUARD_SERVICE_IDENTITY",
     "AURA_GUARD_SERVICE_TYPE",
-    "AURA_GUARD_UPSTREAM"
+    "AURA_GUARD_UPSTREAM",
+    "AURA_GUARD_WORKLOAD_DIGEST"
   ],
   "addresses": [
     "AURA_GUARD_AURA",
@@ -46,7 +46,7 @@
     "AURA_GUARD_CHAIN",
     "AURA_GUARD_UPSTREAM"
   ],
-  "image": "AURA_GUARD_IMAGE",
+  "workload": "AURA_GUARD_WORKLOAD_DIGEST",
   "endpoints": [
     {
       "name": "AURA_GUARD_AURA",

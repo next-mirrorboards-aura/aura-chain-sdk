@@ -77,7 +77,7 @@ fn the_envelope_of_a_guard_is_that_of_the_vectors() {
             service_identity: text("service_identity"),
             service_type: text("service_type"),
             catalog_version: number("catalog_version"),
-            image: text("image"),
+            workload_digest: unhex(&guard["workload_digest"]),
             port: number("port").try_into().unwrap(),
             installation: text("installation"),
             mirrorboards_chain_id: text("mirrorboards_chain_id"),

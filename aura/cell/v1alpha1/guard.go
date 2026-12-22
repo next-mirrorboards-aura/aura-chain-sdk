@@ -45,10 +45,12 @@ const (
 	GuardValueLength = 512
 )
 
-// GuardImage to zmienna koperty z obrazem usługi z manifestu, przypiętym skrótem (FW-306, K18.7):
-// skrót konfiguracji strażnika obejmuje wtedy wszystko, co w manifeście może się zmienić. Provider
-// odrzuca manifest, w którym jej wartość różni się od obrazu usługi.
-const GuardImage = "AURA_GUARD_IMAGE"
+// GuardWorkloadDigest to zmienna koperty ze skrótem programu i jego ustawień: SHA-256 wpisu usługi
+// z manifestu bez zmiennych koperty (aura/cell/workload), małymi literami hex (FW-306, K18.7).
+// Skrót konfiguracji strażnika obejmuje wtedy wszystko, co w manifeście może się zmienić, więc
+// każda zmiana manifestu niesie nowe wiązanie. Provider liczy skrót sam i odrzuca manifest,
+// w którym ta wartość jest inna.
+const GuardWorkloadDigest = "AURA_GUARD_WORKLOAD_DIGEST"
 
 // GuardUpstream to zmienna koperty z adresem programu za strażnikiem (`127.0.0.1:port`).
 const GuardUpstream = "AURA_GUARD_UPSTREAM"
@@ -72,7 +74,6 @@ var GuardEnvelopeNames = []string{
 	"AURA_GUARD_CHECKPOINT_HASH",
 	"AURA_GUARD_CHECKPOINT_HEIGHT",
 	"AURA_GUARD_EPOCH",
-	"AURA_GUARD_IMAGE",
 	"AURA_GUARD_INSTALLATION",
 	"AURA_GUARD_LIGHT_TIMEOUT",
 	"AURA_GUARD_MAX_CALLS",
@@ -83,6 +84,7 @@ var GuardEnvelopeNames = []string{
 	"AURA_GUARD_STREAM_TIMEOUT",
 	"AURA_GUARD_UNARY_TIMEOUT",
 	"AURA_GUARD_UPSTREAM",
+	"AURA_GUARD_WORKLOAD_DIGEST",
 }
 
 // GuardRequired to zmienne koperty bez wartości domyślnej w strażniku: koperta bez którejkolwiek
@@ -96,12 +98,12 @@ var GuardRequired = []string{
 	"AURA_GUARD_CHECKPOINT_HASH",
 	"AURA_GUARD_CHECKPOINT_HEIGHT",
 	"AURA_GUARD_EPOCH",
-	"AURA_GUARD_IMAGE",
 	"AURA_GUARD_INSTALLATION",
 	"AURA_GUARD_SENDER",
 	"AURA_GUARD_SERVICE_IDENTITY",
 	"AURA_GUARD_SERVICE_TYPE",
 	"AURA_GUARD_UPSTREAM",
+	"AURA_GUARD_WORKLOAD_DIGEST",
 }
 
 // GuardAddresses to zmienne koperty, których wartość to adres `IP:port` w postaci kanonicznej
@@ -171,15 +173,15 @@ var (
 	ErrGuardAddress = errors.New("not an address IP:port in its canonical form")
 	// ErrGuardEndpoint to punkt łańcucha w env usługi: wpisuje go provider, nie najemca.
 	ErrGuardEndpoint = errors.New("a chain endpoint of the guard is the provider's")
-	// ErrGuardImage to obraz koperty, który nie jest przypięty skrótem (PinnedImage).
-	ErrGuardImage = errors.New("not an image pinned by digest, such as registry/name@sha256:<64 hex>")
+	// ErrGuardWorkload to skrót programu, który nie jest 32 bajtami małymi literami hex.
+	ErrGuardWorkload = errors.New("not a workload digest of 64 lowercase hex digits")
 	// ErrGuardEntry to wpis env usługi z przedrostkiem koperty, ale bez `=`.
 	ErrGuardEntry = errors.New("an entry of the guard envelope without a value")
 )
 
 // CheckGuard sprawdza kopertę strażnika: tylko zmienne z GuardEnvelopeNames, każda raz, wartości
 // niepuste, bez NUL i `$`, nie dłuższe niż GuardValueLength, adresy kanoniczne (GuardAddress),
-// obraz przypięty skrótem (PinnedImage) i każda zmienna z GuardRequired.
+// skrót programu z 64 małych cyfr hex i każda zmienna z GuardRequired.
 func CheckGuard(envelope []GuardVar) error {
 	seen := make(map[string]bool, len(envelope))
 	for _, variable := range envelope {
@@ -203,8 +205,8 @@ func CheckGuard(envelope []GuardVar) error {
 			}
 		}
 
-		if variable.Name == GuardImage && !PinnedImage(variable.Value) {
-			return fmt.Errorf("%w: %q", ErrGuardImage, variable.Value)
+		if variable.Name == GuardWorkloadDigest && !isDigest(variable.Value) {
+			return fmt.Errorf("%w: %q", ErrGuardWorkload, variable.Value)
 		}
 	}
 
@@ -286,4 +288,19 @@ func GuardEnvironment(envelope []GuardVar) []GuardVar {
 	slices.SortFunc(environment, func(a, b GuardVar) int { return strings.Compare(a.Name, b.Name) })
 
 	return environment
+}
+
+// isDigest mówi, czy value to 32 bajty zapisane 64 małymi cyframi hex.
+func isDigest(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+
+	for i := range len(value) {
+		if (value[i] < '0' || value[i] > '9') && (value[i] < 'a' || value[i] > 'f') {
+			return false
+		}
+	}
+
+	return true
 }

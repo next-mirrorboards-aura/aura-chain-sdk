@@ -1,5 +1,5 @@
 {
-  "description": "The order of a lease of one confidential cell: its group on the chain and the manifest of its provider. Go writes the file from the types of Akash (go test ./aura/class/akash -update) and checks that Akash takes the manifest for the group; Rust composes the same bytes from the same order. manifest is the JSON a provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex. limits are what an order may have before a provider or the chain refuses it, checked with the functions they refuse it with.",
+  "description": "The order of a lease of one confidential cell: its group on the chain and the manifest of its provider. Go writes the file from the types of Akash (go test ./aura/class/akash -update) and checks that Akash takes the manifest for the group; Rust composes the same bytes from the same order. manifest is the JSON a provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex; workload is the SHA-256 of its one service without the variables of the guard envelope, in the same form (AURA_GUARD_WORKLOAD_DIGEST). limits are what an order may have before a provider or the chain refuses it, checked with the functions they refuse it with; images are pinned by digest and refused_images not, for x (manifest::is_pinned) and the provider (workload.PinnedImage).",
   "limits": {
     "most_per_block": 10000000,
     "variables": [
@@ -28,6 +28,57 @@
       "aż",
       "a*",
       "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "images": [
+      "localhost:5000/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a/b-c/d.e__f@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "localhost/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r:80/a--b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r:65535/a@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "r-1.io/a_b@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "r.io/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "refused_images": [
+      "",
+      "ghcr.io/a",
+      "ghcr.io/a:tag",
+      "ghcr.io/a@sha256:",
+      "a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "a/b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/A@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a:tag@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io//a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a//b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a/@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a_@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/_a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a..b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a___b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a.-b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a b@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/ż@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "https://ghcr.io/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r:0/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r:080/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r:65536/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r:/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r:a/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "-r.io/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r-.io/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r..io/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      ".r.io/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "R.io/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "r.io/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a@sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "ghcr.io/a@sha256:gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+      "ghcr.io/a@sha256:sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ghcr.io/a:tag@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "
     ]
   },
   "cases": [
@@ -44,6 +95,7 @@
       },
       "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":1024,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"250\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"268435456\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"1073741824\"}}]}}]}]",
       "hash": "be553d0ffb1f0a8523be69a48df217d7c488a31dcb35281aad5d46dc997bd879",
+      "workload": "243f66b92a11db12772f799adfe7867602caa125841230023a47af8fb87cadff",
       "group": "0a046175726112410a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c783633120f0a087465652f7479706512036370751a5d0a3c080112070a050a033235301a0d0a0b0a0932363834333534353622170a0764656661756c74120c0a0a313037333734313832342a050a030a0130320010011a1b0a0475616374121331303030303030303030303030303030303030"
     },
     {
@@ -78,6 +130,7 @@
       },
       "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[\"Z_LAST=first\",\"A_1=\\u003ca href=\\\"x\\\"\\u003e\\u0026\\\\/'\\u003c/a\\u003e\",\"EMPTY=\",\"EQUALS=a=b=c \"],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":8091,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"2000\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"4294967296\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"4294967296\"}}]}}]}]",
       "hash": "c9cc9eb555d22381a56e7a3b2c241f84f68f4785e0fc254709e9db637949d4f6",
+      "workload": "e4211378b2e967ca8a64edff526aeca06c0ab7ddcedfb694a2b07255ba076ffa",
       "group": "0a046175726112550a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c78363312120a06726567696f6e12086c6f63616c6e6574120f0a087465652f7479706512036370751a630a3e080112080a060a04323030301a0e0a0c0a0a3432393439363732393622170a0764656661756c74120c0a0a343239343936373239362a050a030a0130320010011a1f0a047561637412173130303030303030303030303030303030303030303030"
     },
     {
@@ -102,6 +155,40 @@
       },
       "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[\"A=1\"],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":65535,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"16000\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"137438953472\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"34359738368\"}}]}}]}]",
       "hash": "82d0c6886f8dbea1c08eccc67cd40e4847b9814abbd65fd14b17666465f07752",
+      "workload": "26900fe7e2ca95be065904380b52d4fcbddca0cfa182cb11f9c89a12b10cebfb",
+      "group": "0a04617572611282010a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c78363312260a09636861696e2d727063121968747470733a2f2f7270632e6578616d706c653a3236363537120c0a06726567696f6e12026575120f0a087465652f74797065120363707512090a047a6f6e651201611a690a42080112090a070a0531363030301a100a0e0a0c31333734333839353334373222180a0764656661756c74120d0a0b33343335393733383336382a050a030a0130320010011a210a0475616374121939303030303030303030303030303030303030303030303030"
+    },
+    {
+      "name": "the envelope of a guard among the variables",
+      "order": {
+        "image": "ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "class": "m-16vcpu-128gb",
+        "port": 65535,
+        "environment": [
+          [
+            "AURA_GUARD_UPSTREAM",
+            "127.0.0.1:65535"
+          ],
+          [
+            "A",
+            "1"
+          ],
+          [
+            "AURA_GUARD_EPOCH",
+            "1"
+          ]
+        ],
+        "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
+        "attributes": {
+          "chain-rpc": "https://rpc.example:26657",
+          "region": "eu",
+          "zone": "a"
+        },
+        "most_per_block": 9000000
+      },
+      "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[\"AURA_GUARD_UPSTREAM=127.0.0.1:65535\",\"A=1\",\"AURA_GUARD_EPOCH=1\"],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":65535,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"16000\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"137438953472\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"34359738368\"}}]}}]}]",
+      "hash": "3e4107c0ea4a48c75f8fb800c0c57be7f904b88a4dceef2d2934f2efc26ec5de",
+      "workload": "26900fe7e2ca95be065904380b52d4fcbddca0cfa182cb11f9c89a12b10cebfb",
       "group": "0a04617572611282010a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c78363312260a09636861696e2d727063121968747470733a2f2f7270632e6578616d706c653a3236363537120c0a06726567696f6e12026575120f0a087465652f74797065120363707512090a047a6f6e651201611a690a42080112090a070a0531363030301a100a0e0a0c31333734333839353334373222180a0764656661756c74120d0a0b33343335393733383336382a050a030a0130320010011a210a0475616374121939303030303030303030303030303030303030303030303030"
     }
   ]

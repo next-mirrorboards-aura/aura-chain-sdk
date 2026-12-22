@@ -7,14 +7,14 @@
         "service_identity": "mania/echo",
         "service_type": "mania/echo",
         "catalog_version": 1,
-        "image": "localhost:5000/xboards-echo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "port": 8091,
         "installation": "aura-localnet",
         "mirrorboards_chain_id": "mirrorboards-localnet",
         "checkpoint_height": 12,
         "checkpoint_hash": "00000000000000000000000000000000000000000000000000000000000000ff",
         "sender": "abababababababababababababababababababababababababababababababab",
-        "epoch": 1
+        "epoch": 1,
+        "workload_digest": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
       },
       "envelope": [
         [
@@ -38,10 +38,6 @@
           "1"
         ],
         [
-          "AURA_GUARD_IMAGE",
-          "localhost:5000/xboards-echo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        ],
-        [
           "AURA_GUARD_INSTALLATION",
           "aura-localnet"
         ],
@@ -60,6 +56,10 @@
         [
           "AURA_GUARD_UPSTREAM",
           "127.0.0.1:8091"
+        ],
+        [
+          "AURA_GUARD_WORKLOAD_DIGEST",
+          "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
         ]
       ]
     },
@@ -69,14 +69,14 @@
         "service_identity": "a.b/c-d",
         "service_type": "x/y",
         "catalog_version": 18446744073709551615,
-        "image": "ghcr.io/a.b/c-d@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
         "port": 65535,
         "installation": "aura-1",
         "mirrorboards_chain_id": "mirrorboards-1",
         "checkpoint_height": 18446744073709551615,
         "checkpoint_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "sender": "fefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefe",
-        "epoch": 18446744073709551615
+        "epoch": 18446744073709551615,
+        "workload_digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
       },
       "envelope": [
         [
@@ -100,10 +100,6 @@
           "18446744073709551615"
         ],
         [
-          "AURA_GUARD_IMAGE",
-          "ghcr.io/a.b/c-d@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-        ],
-        [
           "AURA_GUARD_INSTALLATION",
           "aura-1"
         ],
@@ -122,6 +118,10 @@
         [
           "AURA_GUARD_UPSTREAM",
           "127.0.0.1:65535"
+        ],
+        [
+          "AURA_GUARD_WORKLOAD_DIGEST",
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         ]
       ]
     }

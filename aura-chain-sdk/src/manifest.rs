@@ -5,8 +5,9 @@
 //! rejestru.
 //!
 //! Skrót to SHA-256 z JSON-a, który z manifestu robi Go w kształcie i kolejności biblioteki Akasha
-//! (`manifest.Version`), więc te same bajty wychodzą tutaj i u providera. Wektory
-//! `testdata/manifest/vectors.json` zapisuje test Go z prawdziwych typów Akasha.
+//! (`manifest.Version`), więc te same bajty wychodzą tutaj i u providera. W tej samej postaci
+//! jest skrót programu ([`Service::workload_digest`]): sam wpis usługi bez koperty strażnika.
+//! Wektory `testdata/manifest/vectors.json` zapisuje test Go z prawdziwych typów Akasha.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
@@ -186,6 +187,26 @@ impl Service<'_> {
         }
         let hash = Sha256::digest(&json).into();
         Ok(Manifest { json, hash })
+    }
+
+    /// Skrót programu i jego ustawień (`AURA_GUARD_WORKLOAD_DIGEST`, FW-306): SHA-256 wpisu usługi
+    /// z manifestu bez zmiennych z przedrostkiem koperty strażnika
+    /// ([`crate::cell::guard_envelope::PREFIX`]), w postaci skrótu manifestu. Pozostałe zmienne
+    /// zostają w swojej kolejności. Ten sam skrót liczy provider (Go, `aura/cell/workload`)
+    /// z manifestu, który dostał.
+    pub fn workload_digest(&self) -> [u8; 32] {
+        let environment: Vec<(String, String)> = self
+            .environment
+            .iter()
+            .filter(|(name, _)| !name.starts_with(crate::cell::guard_envelope::PREFIX))
+            .cloned()
+            .collect();
+        let workload = Service {
+            environment: &environment,
+            ..*self
+        };
+        let service = &workload.document()[0]["services"][0];
+        Sha256::digest(escaped(&service.to_string())).into()
     }
 
     /// Dokument manifestu. Klucze stoją alfabetycznie, tak jak układa je `SortJSON` Cosmosa, więc
@@ -474,6 +495,8 @@ mod tests {
         refused_variables: Vec<String>,
         attributes: Vec<String>,
         refused_attributes: Vec<String>,
+        images: Vec<String>,
+        refused_images: Vec<String>,
     }
 
     fn vectors() -> Vectors {
@@ -492,6 +515,7 @@ mod tests {
         order: Asked,
         manifest: String,
         hash: String,
+        workload: String,
         group: String,
     }
 
@@ -517,20 +541,21 @@ mod tests {
             order,
             manifest,
             hash,
+            workload,
             group: encoded,
         } in vectors.cases
         {
             let class = class::parse(&order.class).unwrap();
-            let got = Service {
+            let service = Service {
                 image: &order.image,
                 class,
                 port: order.port,
                 environment: &order.environment,
-            }
-            .manifest()
-            .unwrap();
+            };
+            let got = service.manifest().unwrap();
             assert_eq!(got.json, manifest, "{name}");
             assert_eq!(hex::encode(got.hash), hash, "{name}");
+            assert_eq!(hex::encode(service.workload_digest()), workload, "{name}");
 
             let order = Order {
                 class,
@@ -544,50 +569,18 @@ mod tests {
         }
     }
 
+    /// The images Go takes and refuses as pinned (`workload.PinnedImage`, at the provider) are the
+    /// ones taken and refused here.
     #[test]
     fn an_image_is_pinned_by_its_digest() {
-        let digest = "a".repeat(64);
-        for good in [
-            "localhost:5000/a",
-            "ghcr.io/a/b-c/d.e__f",
-            "localhost/a",
-            "r:80/a--b",
-        ] {
-            assert!(is_pinned(&format!("{good}@sha256:{digest}")), "{good}");
+        let limits = vectors().limits;
+        assert!(limits.images.len() >= 5 && limits.refused_images.len() >= 30);
+        for image in &limits.images {
+            assert!(is_pinned(image), "{image:?}");
         }
-        for bad in [
-            "a",
-            "a/b",
-            "ghcr.io/",
-            "ghcr.io/A",
-            "ghcr.io/a:tag",
-            "ghcr.io//a",
-            "ghcr.io/a_",
-            "ghcr.io/a..b",
-            "ghcr.io/a___b",
-            "ghcr.io/a b",
-            "https://ghcr.io/a",
-            "r:0/a",
-            "r:080/a",
-            "r:65536/a",
-            "-r.io/a",
-            "r..io/a",
-            "",
-        ] {
-            assert!(!is_pinned(&format!("{bad}@sha256:{digest}")), "{bad}");
+        for image in &limits.refused_images {
+            assert!(!is_pinned(image), "{image:?}");
         }
-        let repository = |length: usize| format!("r.io/{}", "a".repeat(length - 5));
-        assert!(is_pinned(&format!("{}@sha256:{digest}", repository(255))));
-        assert!(!is_pinned(&format!("{}@sha256:{digest}", repository(256))));
-        for bad in [
-            "a".repeat(63),
-            "a".repeat(65),
-            "A".repeat(64),
-            "g".repeat(64),
-        ] {
-            assert!(!is_pinned(&format!("ghcr.io/a@sha256:{bad}")), "{bad}");
-        }
-        assert!(!is_pinned("ghcr.io/a"));
     }
 
     fn manifest(change: impl FnOnce(&mut Service<'_>)) -> Result<Manifest, ManifestError> {

@@ -66,7 +66,7 @@ e6473190c5ce9b6df65372834356929e4739564e8ddafe6d77b31bd90a87e529 github.com/akas
 2412846b6b869fc991c1e86fae65d758453e3eff19f73e63b766cd0417908100 core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/query.proto
 1a666c1dbd7709f55649d2e5e8dd58bf10bf9fe1300b8bcb0bfce06ea1ce4ae4 core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/tx.proto
 0c84c641a5182dde8af870c568a80bb8ec12225fec5b4eb36e666a7bfd89c632 core/aura/aura-chain/aura-chain-sdk/proto aura/deploy/v1/deploy.proto
-84fe4b30fde81565bef601021fcc23dba9e8e56c8ab71749b1a807e9992adc0b core/aura/aura-chain/aura-chain-sdk/proto aura/guard/v1/guard.proto
+a06371c335800b378e536533f3580dde6fc20b81da7fcc22b551760097f26eca core/aura/aura-chain/aura-chain-sdk/proto aura/guard/v1/guard.proto
 3499ac2c12bba351cb06aa2c5e059632663c4239d83a5ed82f48af94013ba960 core/aura/aura-chain/aura-chain-sdk/proto aura/mirrorlink/v1/mirrorlink.proto
 ca297686d3f24b51236208034e0a78d79278b33de438bcb3ea53f8557545cb00 core/aura/aura-chain/aura-chain-sdk/proto aura/mirrorlink/v1/genesis.proto
 230ce517e751930b5886d164d26dd0be1217911b4ae51b3839af8f7147d92973 core/aura/aura-chain/aura-chain-sdk/proto aura/mirrorlink/v1/query.proto
