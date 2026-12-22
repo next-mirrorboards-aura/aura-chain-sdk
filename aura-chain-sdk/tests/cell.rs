@@ -1,7 +1,9 @@
 //! Najem, `report_data` i sprawdzenie raportu komórki na wektorach
 //! `aura/attestation/testdata/report-data.json` (generator `testdata/gen/report_data.py`), tych
-//! samych, które sprawdzają aura-cell i pakiet Go `attestation`.
+//! samych, które sprawdzają aura-cell i pakiet Go `attestation`, oraz koperta strażnika na wektorach
+//! `testdata/cell/guard-envelope.json`, wspólnych z `ServiceGuard.Envelope` w Go.
 
+use aura_chain_sdk::cell::guard_envelope::Envelope;
 use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::cell::quote::{self, Isolation, Quote, QuoteError};
 use aura_chain_sdk::cell::report_data::{self, Service};
@@ -55,6 +57,39 @@ fn the_report_data_of_every_domain_is_that_of_the_vectors() {
             kind => panic!("a vector of kind {kind}"),
         };
         assert_eq!(got, unhex::<64>(&vector["report_data"]), "{vector}");
+    }
+}
+
+#[test]
+fn the_envelope_of_a_guard_is_that_of_the_vectors() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../testdata/cell/guard-envelope.json"
+    );
+    let vectors: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let cases = vectors["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        let guard = &case["guard"];
+        let text = |name: &str| guard[name].as_str().unwrap();
+        let number = |name: &str| guard[name].as_u64().unwrap();
+        let envelope = Envelope {
+            service_identity: text("service_identity"),
+            service_type: text("service_type"),
+            catalog_version: number("catalog_version"),
+            port: number("port").try_into().unwrap(),
+            installation: text("installation"),
+            mirrorboards_chain_id: text("mirrorboards_chain_id"),
+            checkpoint: (
+                number("checkpoint_height"),
+                unhex(&guard["checkpoint_hash"]),
+            ),
+            sender: unhex(&guard["sender"]),
+            epoch: number("epoch"),
+        };
+        let expected: Vec<(String, String)> =
+            serde_json::from_value(case["envelope"].clone()).unwrap();
+        assert_eq!(envelope.environment(), expected, "{}", case["name"]);
     }
 }
 

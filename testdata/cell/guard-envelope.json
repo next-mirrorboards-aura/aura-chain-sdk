@@ -1,5 +1,5 @@
 {
-  "description": "The envelope of the guard a tenant puts in the env of a confidential service: guard is what the guard knows of the service and the installation (numbers in decimal, the checkpoint hash and the sender key in lowercase hex), envelope its variables, in ascending order of name. Go (ServiceGuard.Envelope) gives it; the Rust envelope of x is to read the same file.",
+  "description": "The envelope of the guard a tenant puts in the env of a confidential service: guard is what the guard knows of the service and the installation (numbers in decimal, the checkpoint hash and the sender key in lowercase hex), envelope its variables, in ascending order of name. Go (ServiceGuard.Envelope) and Rust (guard_envelope::Envelope), which x uses, both give it.",
   "cases": [
     {
       "name": "echo on a localnet",
