@@ -1,5 +1,5 @@
 {
-  "description": "One value has one form in the envelope, so one hash of the configuration of the guard: a value trimmed, signed, padded or in capitals is refused, never set right. Go (CheckGuard of aura/cell/v1alpha1, at the provider and the operator) and Rust (cell::guard_envelope::check_values, in x before a transaction and in the guard at its start) take exactly the cases with no refusal. Run from the repository root: envelope is a whole envelope of a guard, endpoints included, in the one form of every value. A case sets each variable of set to its value, or drops it for null, and names in refused the variable the refusal names, or null when the envelope is taken.",
+  "description": "One value has one form in the envelope, so one hash of the configuration of the guard: a value trimmed, signed, padded, in capitals or in a smaller unit of time is refused, never set right. A time is at most a day, in the largest unit that divides it; a sender key is the one encoding of a point of edwards25519 outside its small subgroup. A variable left out and the same variable written with its default are two configurations, each with its own hash. Go (CheckGuard of aura/cell/v1alpha1, at the provider and the operator) and Rust (cell::guard_envelope::check_values, in x before a transaction and in the guard at its start) take exactly the cases with no refusal. envelope is a whole envelope of a guard, endpoints included, in the one form of every value. A case sets each variable of set to its value, or drops it for null, and names in refused the variable the refusal names, or null when the envelope is taken; write, when a case has it, is the one form of the same time, which the refusal gives to write instead.",
   "most_calls": 8191,
   "default_max_calls": 128,
   "default_calls_per_identity": 32,
@@ -103,6 +103,20 @@
       "refused": "AURA_GUARD_CHAIN_ID"
     },
     {
+      "name": "AURA_GUARD_CHAIN_ID of 512 bytes in 256 letters",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_ID of 513 bytes in 257 letters",
+      "set": {
+        "AURA_GUARD_CHAIN_ID": "\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017cx"
+      },
+      "refused": "AURA_GUARD_CHAIN_ID"
+    },
+    {
       "name": "AURA_GUARD_CHAIN_ID with $",
       "set": {
         "AURA_GUARD_CHAIN_ID": "a$b"
@@ -148,6 +162,20 @@
       "name": "AURA_GUARD_INSTALLATION of 513 bytes",
       "set": {
         "AURA_GUARD_INSTALLATION": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "refused": "AURA_GUARD_INSTALLATION"
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION of 512 bytes in 256 letters",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_INSTALLATION of 513 bytes in 257 letters",
+      "set": {
+        "AURA_GUARD_INSTALLATION": "\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017cx"
       },
       "refused": "AURA_GUARD_INSTALLATION"
     },
@@ -201,6 +229,20 @@
       "refused": "AURA_GUARD_SERVICE_IDENTITY"
     },
     {
+      "name": "AURA_GUARD_SERVICE_IDENTITY of 512 bytes in 256 letters",
+      "set": {
+        "AURA_GUARD_SERVICE_IDENTITY": "\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_IDENTITY of 513 bytes in 257 letters",
+      "set": {
+        "AURA_GUARD_SERVICE_IDENTITY": "\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017cx"
+      },
+      "refused": "AURA_GUARD_SERVICE_IDENTITY"
+    },
+    {
       "name": "AURA_GUARD_SERVICE_IDENTITY with $",
       "set": {
         "AURA_GUARD_SERVICE_IDENTITY": "a$b"
@@ -246,6 +288,20 @@
       "name": "AURA_GUARD_SERVICE_TYPE of 513 bytes",
       "set": {
         "AURA_GUARD_SERVICE_TYPE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "refused": "AURA_GUARD_SERVICE_TYPE"
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE of 512 bytes in 256 letters",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": "\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SERVICE_TYPE of 513 bytes in 257 letters",
+      "set": {
+        "AURA_GUARD_SERVICE_TYPE": "\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017c\u017cx"
       },
       "refused": "AURA_GUARD_SERVICE_TYPE"
     },
@@ -761,6 +817,90 @@
       "refused": "AURA_GUARD_WORKLOAD_DIGEST"
     },
     {
+      "name": "AURA_GUARD_SENDER of a point",
+      "set": {
+        "AURA_GUARD_SENDER": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SENDER of the base point",
+      "set": {
+        "AURA_GUARD_SENDER": "5866666666666666666666666666666666666666666666666666666666666666"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SENDER of twice the base point",
+      "set": {
+        "AURA_GUARD_SENDER": "c9a3f86aae465f0e56513864510f3997561fa2c9e85ea21dc2292309f3cd6022"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_SENDER of no point",
+      "set": {
+        "AURA_GUARD_SENDER": "abababababababababababababababababababababababababababababababab"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER of the neutral point",
+      "set": {
+        "AURA_GUARD_SENDER": "0100000000000000000000000000000000000000000000000000000000000000"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER of a point of order 4",
+      "set": {
+        "AURA_GUARD_SENDER": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER of the point of order 2",
+      "set": {
+        "AURA_GUARD_SENDER": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER of a point of order 8",
+      "set": {
+        "AURA_GUARD_SENDER": "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER with y = p",
+      "set": {
+        "AURA_GUARD_SENDER": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER with y = p + 1",
+      "set": {
+        "AURA_GUARD_SENDER": "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER of -0",
+      "set": {
+        "AURA_GUARD_SENDER": "0100000000000000000000000000000000000000000000000000000000000080"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER of a point with x even",
+      "set": {
+        "AURA_GUARD_SENDER": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd4d"
+      },
+      "refused": null
+    },
+    {
       "name": "AURA_GUARD_CATALOG_VERSION at its least",
       "set": {
         "AURA_GUARD_CATALOG_VERSION": "1"
@@ -1218,25 +1358,74 @@
       "refused": null
     },
     {
-      "name": "AURA_GUARD_BODY_TIMEOUT of the most seconds",
+      "name": "AURA_GUARD_BODY_TIMEOUT of the least",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "1ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of milliseconds no second divides",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "1001ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of seconds no minute divides",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "61s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of a day",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "1440m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of a day less a millisecond",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "86399999ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of a day less a second",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "86399s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of a day and a minute",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "1441m"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of a day and a second",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "86401s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of a day and a millisecond",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "86400001ms"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of the most seconds of 64 bits",
       "set": {
         "AURA_GUARD_BODY_TIMEOUT": "18446744073709551615s"
       },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_BODY_TIMEOUT of the most milliseconds",
-      "set": {
-        "AURA_GUARD_BODY_TIMEOUT": "18446744073709551615ms"
-      },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_BODY_TIMEOUT of the most minutes",
-      "set": {
-        "AURA_GUARD_BODY_TIMEOUT": "307445734561825860m"
-      },
-      "refused": null
+      "refused": "AURA_GUARD_BODY_TIMEOUT"
     },
     {
       "name": "AURA_GUARD_BODY_TIMEOUT of minutes beyond 64 bits of seconds",
@@ -1251,6 +1440,54 @@
         "AURA_GUARD_BODY_TIMEOUT": "18446744073709551616s"
       },
       "refused": "AURA_GUARD_BODY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of a second in milliseconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "1000ms"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT",
+      "write": "1s"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of a minute in seconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "60s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT",
+      "write": "1m"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of two minutes in milliseconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "120000ms"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT",
+      "write": "2m"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of 90 seconds in milliseconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "90000ms"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT",
+      "write": "90s"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of a day in seconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "86400s"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT",
+      "write": "1440m"
+    },
+    {
+      "name": "AURA_GUARD_BODY_TIMEOUT of a day in milliseconds",
+      "set": {
+        "AURA_GUARD_BODY_TIMEOUT": "86400000ms"
+      },
+      "refused": "AURA_GUARD_BODY_TIMEOUT",
+      "write": "1440m"
     },
     {
       "name": "AURA_GUARD_BODY_TIMEOUT of zero",
@@ -1365,25 +1602,74 @@
       "refused": null
     },
     {
-      "name": "AURA_GUARD_CHAIN_TIMEOUT of the most seconds",
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of the least",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "1ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of milliseconds no second divides",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "1001ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of seconds no minute divides",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "61s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of a day",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "1440m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of a day less a millisecond",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "86399999ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of a day less a second",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "86399s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of a day and a minute",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "1441m"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of a day and a second",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "86401s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of a day and a millisecond",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "86400001ms"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of the most seconds of 64 bits",
       "set": {
         "AURA_GUARD_CHAIN_TIMEOUT": "18446744073709551615s"
       },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_CHAIN_TIMEOUT of the most milliseconds",
-      "set": {
-        "AURA_GUARD_CHAIN_TIMEOUT": "18446744073709551615ms"
-      },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_CHAIN_TIMEOUT of the most minutes",
-      "set": {
-        "AURA_GUARD_CHAIN_TIMEOUT": "307445734561825860m"
-      },
-      "refused": null
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT"
     },
     {
       "name": "AURA_GUARD_CHAIN_TIMEOUT of minutes beyond 64 bits of seconds",
@@ -1398,6 +1684,54 @@
         "AURA_GUARD_CHAIN_TIMEOUT": "18446744073709551616s"
       },
       "refused": "AURA_GUARD_CHAIN_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of a second in milliseconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "1000ms"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT",
+      "write": "1s"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of a minute in seconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "60s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT",
+      "write": "1m"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of two minutes in milliseconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "120000ms"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT",
+      "write": "2m"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of 90 seconds in milliseconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "90000ms"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT",
+      "write": "90s"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of a day in seconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "86400s"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT",
+      "write": "1440m"
+    },
+    {
+      "name": "AURA_GUARD_CHAIN_TIMEOUT of a day in milliseconds",
+      "set": {
+        "AURA_GUARD_CHAIN_TIMEOUT": "86400000ms"
+      },
+      "refused": "AURA_GUARD_CHAIN_TIMEOUT",
+      "write": "1440m"
     },
     {
       "name": "AURA_GUARD_CHAIN_TIMEOUT of zero",
@@ -1512,25 +1846,74 @@
       "refused": null
     },
     {
-      "name": "AURA_GUARD_LIGHT_TIMEOUT of the most seconds",
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of the least",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "1ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of milliseconds no second divides",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "1001ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of seconds no minute divides",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "61s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of a day",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "1440m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of a day less a millisecond",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "86399999ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of a day less a second",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "86399s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of a day and a minute",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "1441m"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of a day and a second",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "86401s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of a day and a millisecond",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "86400001ms"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of the most seconds of 64 bits",
       "set": {
         "AURA_GUARD_LIGHT_TIMEOUT": "18446744073709551615s"
       },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_LIGHT_TIMEOUT of the most milliseconds",
-      "set": {
-        "AURA_GUARD_LIGHT_TIMEOUT": "18446744073709551615ms"
-      },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_LIGHT_TIMEOUT of the most minutes",
-      "set": {
-        "AURA_GUARD_LIGHT_TIMEOUT": "307445734561825860m"
-      },
-      "refused": null
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT"
     },
     {
       "name": "AURA_GUARD_LIGHT_TIMEOUT of minutes beyond 64 bits of seconds",
@@ -1545,6 +1928,54 @@
         "AURA_GUARD_LIGHT_TIMEOUT": "18446744073709551616s"
       },
       "refused": "AURA_GUARD_LIGHT_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of a second in milliseconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "1000ms"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT",
+      "write": "1s"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of a minute in seconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "60s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT",
+      "write": "1m"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of two minutes in milliseconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "120000ms"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT",
+      "write": "2m"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of 90 seconds in milliseconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "90000ms"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT",
+      "write": "90s"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of a day in seconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "86400s"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT",
+      "write": "1440m"
+    },
+    {
+      "name": "AURA_GUARD_LIGHT_TIMEOUT of a day in milliseconds",
+      "set": {
+        "AURA_GUARD_LIGHT_TIMEOUT": "86400000ms"
+      },
+      "refused": "AURA_GUARD_LIGHT_TIMEOUT",
+      "write": "1440m"
     },
     {
       "name": "AURA_GUARD_LIGHT_TIMEOUT of zero",
@@ -1659,25 +2090,74 @@
       "refused": null
     },
     {
-      "name": "AURA_GUARD_ROOT_REFRESH of the most seconds",
+      "name": "AURA_GUARD_ROOT_REFRESH of the least",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "1ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of milliseconds no second divides",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "1001ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of seconds no minute divides",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "61s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of a day",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "1440m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of a day less a millisecond",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "86399999ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of a day less a second",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "86399s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of a day and a minute",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "1441m"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of a day and a second",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "86401s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of a day and a millisecond",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "86400001ms"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of the most seconds of 64 bits",
       "set": {
         "AURA_GUARD_ROOT_REFRESH": "18446744073709551615s"
       },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_ROOT_REFRESH of the most milliseconds",
-      "set": {
-        "AURA_GUARD_ROOT_REFRESH": "18446744073709551615ms"
-      },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_ROOT_REFRESH of the most minutes",
-      "set": {
-        "AURA_GUARD_ROOT_REFRESH": "307445734561825860m"
-      },
-      "refused": null
+      "refused": "AURA_GUARD_ROOT_REFRESH"
     },
     {
       "name": "AURA_GUARD_ROOT_REFRESH of minutes beyond 64 bits of seconds",
@@ -1692,6 +2172,54 @@
         "AURA_GUARD_ROOT_REFRESH": "18446744073709551616s"
       },
       "refused": "AURA_GUARD_ROOT_REFRESH"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of a second in milliseconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "1000ms"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH",
+      "write": "1s"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of a minute in seconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "60s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH",
+      "write": "1m"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of two minutes in milliseconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "120000ms"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH",
+      "write": "2m"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of 90 seconds in milliseconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "90000ms"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH",
+      "write": "90s"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of a day in seconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "86400s"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH",
+      "write": "1440m"
+    },
+    {
+      "name": "AURA_GUARD_ROOT_REFRESH of a day in milliseconds",
+      "set": {
+        "AURA_GUARD_ROOT_REFRESH": "86400000ms"
+      },
+      "refused": "AURA_GUARD_ROOT_REFRESH",
+      "write": "1440m"
     },
     {
       "name": "AURA_GUARD_ROOT_REFRESH of zero",
@@ -1806,25 +2334,74 @@
       "refused": null
     },
     {
-      "name": "AURA_GUARD_STREAM_TIMEOUT of the most seconds",
+      "name": "AURA_GUARD_STREAM_TIMEOUT of the least",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "1ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of milliseconds no second divides",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "1001ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of seconds no minute divides",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "61s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of a day",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "1440m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of a day less a millisecond",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "86399999ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of a day less a second",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "86399s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of a day and a minute",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "1441m"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of a day and a second",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "86401s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of a day and a millisecond",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "86400001ms"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of the most seconds of 64 bits",
       "set": {
         "AURA_GUARD_STREAM_TIMEOUT": "18446744073709551615s"
       },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_STREAM_TIMEOUT of the most milliseconds",
-      "set": {
-        "AURA_GUARD_STREAM_TIMEOUT": "18446744073709551615ms"
-      },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_STREAM_TIMEOUT of the most minutes",
-      "set": {
-        "AURA_GUARD_STREAM_TIMEOUT": "307445734561825860m"
-      },
-      "refused": null
+      "refused": "AURA_GUARD_STREAM_TIMEOUT"
     },
     {
       "name": "AURA_GUARD_STREAM_TIMEOUT of minutes beyond 64 bits of seconds",
@@ -1839,6 +2416,54 @@
         "AURA_GUARD_STREAM_TIMEOUT": "18446744073709551616s"
       },
       "refused": "AURA_GUARD_STREAM_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of a second in milliseconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "1000ms"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT",
+      "write": "1s"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of a minute in seconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "60s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT",
+      "write": "1m"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of two minutes in milliseconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "120000ms"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT",
+      "write": "2m"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of 90 seconds in milliseconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "90000ms"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT",
+      "write": "90s"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of a day in seconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "86400s"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT",
+      "write": "1440m"
+    },
+    {
+      "name": "AURA_GUARD_STREAM_TIMEOUT of a day in milliseconds",
+      "set": {
+        "AURA_GUARD_STREAM_TIMEOUT": "86400000ms"
+      },
+      "refused": "AURA_GUARD_STREAM_TIMEOUT",
+      "write": "1440m"
     },
     {
       "name": "AURA_GUARD_STREAM_TIMEOUT of zero",
@@ -1953,25 +2578,74 @@
       "refused": null
     },
     {
-      "name": "AURA_GUARD_UNARY_TIMEOUT of the most seconds",
+      "name": "AURA_GUARD_UNARY_TIMEOUT of the least",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "1ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of milliseconds no second divides",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "1001ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of seconds no minute divides",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "61s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of a day",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "1440m"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of a day less a millisecond",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "86399999ms"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of a day less a second",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "86399s"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of a day and a minute",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "1441m"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of a day and a second",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "86401s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of a day and a millisecond",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "86400001ms"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of the most seconds of 64 bits",
       "set": {
         "AURA_GUARD_UNARY_TIMEOUT": "18446744073709551615s"
       },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_UNARY_TIMEOUT of the most milliseconds",
-      "set": {
-        "AURA_GUARD_UNARY_TIMEOUT": "18446744073709551615ms"
-      },
-      "refused": null
-    },
-    {
-      "name": "AURA_GUARD_UNARY_TIMEOUT of the most minutes",
-      "set": {
-        "AURA_GUARD_UNARY_TIMEOUT": "307445734561825860m"
-      },
-      "refused": null
+      "refused": "AURA_GUARD_UNARY_TIMEOUT"
     },
     {
       "name": "AURA_GUARD_UNARY_TIMEOUT of minutes beyond 64 bits of seconds",
@@ -1986,6 +2660,54 @@
         "AURA_GUARD_UNARY_TIMEOUT": "18446744073709551616s"
       },
       "refused": "AURA_GUARD_UNARY_TIMEOUT"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of a second in milliseconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "1000ms"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT",
+      "write": "1s"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of a minute in seconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "60s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT",
+      "write": "1m"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of two minutes in milliseconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "120000ms"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT",
+      "write": "2m"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of 90 seconds in milliseconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "90000ms"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT",
+      "write": "90s"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of a day in seconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "86400s"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT",
+      "write": "1440m"
+    },
+    {
+      "name": "AURA_GUARD_UNARY_TIMEOUT of a day in milliseconds",
+      "set": {
+        "AURA_GUARD_UNARY_TIMEOUT": "86400000ms"
+      },
+      "refused": "AURA_GUARD_UNARY_TIMEOUT",
+      "write": "1440m"
     },
     {
       "name": "AURA_GUARD_UNARY_TIMEOUT of zero",

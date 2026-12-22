@@ -609,6 +609,30 @@ mod tests {
         }
     }
 
+    /// The digest of a workload is only of a service whose manifest the provider takes: for any
+    /// other it is the refusal of the manifest, since Go computes it only for such a manifest.
+    #[test]
+    fn a_workload_digest_is_only_of_a_manifest_the_provider_takes() {
+        let case = vectors().cases.remove(0);
+        let class = class::parse(&case.order.class).unwrap();
+        for (image, environment) in [
+            ("localhost:5000/echo:1", case.order.environment.clone()),
+            (
+                case.order.image.as_str(),
+                vec![("AURA_CELL_LEASE".to_owned(), "a".to_owned())],
+            ),
+        ] {
+            let service = Service {
+                image,
+                class,
+                port: case.order.port,
+                environment: &environment,
+            };
+            let refused = service.manifest().unwrap_err();
+            assert_eq!(service.workload_digest(), Err(refused), "{image}");
+        }
+    }
+
     /// The images Go takes and refuses as pinned (`workload.PinnedImage`, at the provider) are the
     /// ones taken and refused here.
     #[derive(Deserialize)]

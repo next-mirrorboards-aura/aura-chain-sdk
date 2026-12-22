@@ -1,6 +1,7 @@
 package akash
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -195,7 +196,7 @@ func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
 	for _, variable := range (cell.ServiceGuard{
 		ServiceIdentity: "mania/echo", ServiceType: "xboards.echo.v1.Echo", CatalogVersion: 1, Port: 8091,
 		Installation: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", Epoch: 1,
-		CheckpointHeight: 7,
+		CheckpointHeight: 7, Sender: [32]byte(bytes.Repeat([]byte{0xcd}, 32)),
 	}).Envelope() {
 		envelope = append(envelope, variable.Name+"="+variable.Value)
 	}

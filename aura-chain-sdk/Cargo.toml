@@ -13,7 +13,7 @@ bytes = { workspace = true, optional = true }
 buffa = { workspace = true }
 buffa-types = { workspace = true, features = ["json"] }
 connectrpc = { workspace = true, optional = true }
-curve25519-dalek = { workspace = true, optional = true }
+curve25519-dalek = { workspace = true }
 ed25519-consensus = { workspace = true, optional = true }
 hex = { workspace = true }
 getrandom = { workspace = true, optional = true }
@@ -55,7 +55,7 @@ rpc = [
 ]
 # Pakiet sekretów komórki (`secrets`): HPKE i podpis nadawcy. hpke ciągnie AEAD z `getrandom`
 # 0.2, który nie buduje się do przeglądarki, więc to osobna cecha nadawcy i komórki.
-secrets = ["dep:curve25519-dalek", "dep:ed25519-consensus", "dep:getrandom", "dep:hmac", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
+secrets = ["dep:ed25519-consensus", "dep:getrandom", "dep:hmac", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
 
 [dev-dependencies]
 korea-build = { workspace = true }

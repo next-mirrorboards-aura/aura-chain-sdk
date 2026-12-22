@@ -1,6 +1,8 @@
 package v1alpha1
 
 import (
+	"bytes"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -8,8 +10,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"filippo.io/edwards25519"
 )
 
 // Strażnik komórki (K17, FW-306, FW-307): dziecko aura-cell, które przyjmuje wywołania usługi
@@ -217,7 +222,7 @@ func CheckGuard(envelope []GuardVar) error {
 				return fmt.Errorf("%s: %w", variable.Name, err)
 			}
 		} else if form := GuardForm(variable.Name); !form.takes(variable.Value) {
-			return fmt.Errorf("%w: %s is %q, not %s", ErrGuardForm, variable.Name, variable.Value, form.what)
+			return fmt.Errorf("%w: %s is %q, not %s", ErrGuardForm, variable.Name, variable.Value, form.refusal(variable.Value))
 		}
 	}
 
@@ -363,23 +368,42 @@ const (
 type Form struct {
 	what  string
 	takes func(string) bool
+	// one, gdy jest, daje jedyny zapis tej samej wartości w innym zapisie: odmowa podaje go do
+	// wpisania.
+	one func(string) (string, bool)
 }
 
 // What to opis zapisu, który podaje odmowa.
 func (f Form) What() string { return f.what }
 
+// refusal to opis zapisu w odmowie wartości value: jej jedyny zapis do wpisania, gdy ta sama
+// wartość ma go w innym zapisie, inaczej opis zapisu.
+func (f Form) refusal(value string) string {
+	if f.one != nil {
+		if one, ok := f.one(value); ok {
+			return "in the largest unit that divides it: write " + one
+		}
+	}
+
+	return f.what
+}
+
 // GuardForm to jedyny zapis wartości zmiennej koperty name (oprócz adresów, GuardAddress):
-//   - skróty (`CHECKPOINT_HASH`, `SENDER`, `WORKLOAD_DIGEST`): 64 małe cyfry hex;
+//   - skróty (`CHECKPOINT_HASH`, `WORKLOAD_DIGEST`): 64 małe cyfry hex;
+//   - klucz nadawcy (`SENDER`): 64 małe cyfry hex punktu edwards25519 w jego jedynym zapisie,
+//     spoza małej podgrupy (jak SenderKey w Rust);
 //   - liczby: zapis dziesiętny bez znaku i zer wiodących (`0` sam), w zakresie zmiennej;
 //   - czasy (`*_TIMEOUT`, `ROOT_REFRESH`): liczba od 1 bez zer wiodących i jednostka `ms`, `s`
-//     albo `m`, której sekundy mieszczą się w 64 bitach;
+//     albo `m`, najwyżej doba (GuardMostDuration), w największej jednostce, która ją dzieli;
 //   - tekst: UTF-8 bez białych znaków Unicode na brzegach; typ usługi inny niż GuardServiceName.
 //
 // Wartość przycięta albo przepisana przez czytającego miałaby drugi zapis i drugi skrót.
 func GuardForm(name string) Form {
 	switch name {
-	case "AURA_GUARD_CHECKPOINT_HASH", "AURA_GUARD_SENDER", GuardWorkloadDigest:
-		return Form{"64 lowercase hex digits", isDigest}
+	case "AURA_GUARD_CHECKPOINT_HASH", GuardWorkloadDigest:
+		return Form{what: "64 lowercase hex digits", takes: isDigest}
+	case "AURA_GUARD_SENDER":
+		return Form{what: "64 lowercase hex digits of a point of edwards25519 in its one encoding, outside its small subgroup", takes: isSenderKey}
 	case "AURA_GUARD_CATALOG_VERSION":
 		return integer(1, math.MaxUint64)
 	case "AURA_GUARD_EPOCH":
@@ -392,19 +416,19 @@ func GuardForm(name string) Form {
 		return integer(1, GuardMostCalls)
 	case "AURA_GUARD_BODY_TIMEOUT", "AURA_GUARD_CHAIN_TIMEOUT", "AURA_GUARD_LIGHT_TIMEOUT",
 		"AURA_GUARD_ROOT_REFRESH", "AURA_GUARD_STREAM_TIMEOUT", "AURA_GUARD_UNARY_TIMEOUT":
-		return Form{"a number from 1 without a leading zero and the unit ms, s or m", isDuration}
+		return Form{what: "a number from 1 without a leading zero and the unit ms, s or m, at most a day, in the largest unit that divides it", takes: isDuration, one: guardDuration}
 	case "AURA_GUARD_SERVICE_TYPE":
-		return Form{"text without white space at its ends, other than " + GuardServiceName, func(value string) bool {
+		return Form{what: "text without white space at its ends, other than " + GuardServiceName, takes: func(value string) bool {
 			return isText(value) && value != GuardServiceName
 		}}
 	default:
-		return Form{"text without white space at its ends", isText}
+		return Form{what: "text without white space at its ends", takes: isText}
 	}
 }
 
 // integer to zapis dziesiętny liczby od least do most.
 func integer(least, most uint64) Form {
-	return Form{fmt.Sprintf("a decimal number from %d to %d without a sign or a leading zero", least, most), func(value string) bool {
+	return Form{what: fmt.Sprintf("a decimal number from %d to %d without a sign or a leading zero", least, most), takes: func(value string) bool {
 		number, ok := decimal(value)
 
 		return ok && number >= least && number <= most
@@ -417,33 +441,57 @@ func decimal(value string) (uint64, bool) {
 		return 0, false
 	}
 
-	for i := range len(value) {
-		if value[i] < '0' || value[i] > '9' {
-			return 0, false
-		}
-	}
-
+	// ParseUint in base 10 takes digits alone: no sign, no underscore, no space.
 	number, err := strconv.ParseUint(value, 10, 64)
 
 	return number, err == nil
 }
 
-// isDuration mówi, czy value to czas w jedynym zapisie strażnika.
-func isDuration(value string) bool {
+// GuardMostDuration to najdłuższy czas koperty: żaden limit ani okres strażnika nie jest dłuższy,
+// a każda chwila strażnika go mieści.
+const GuardMostDuration = 24 * time.Hour
+
+// guardDuration czyta value jako czas strażnika: liczba od 1 bez zer wiodących i jednostka `ms`, `s`
+// albo `m`, najwyżej GuardMostDuration; daje jedyny zapis tego czasu, w największej jednostce, która
+// go dzieli.
+func guardDuration(value string) (string, bool) {
 	digits := strings.TrimRightFunc(value, func(r rune) bool { return r < '0' || r > '9' })
 	number, ok := decimal(digits)
 	if !ok || number == 0 {
-		return false
+		return "", false
 	}
 
+	var unit uint64
 	switch value[len(digits):] {
-	case "ms", "s":
-		return true
+	case "ms":
+		unit = 1
+	case "s":
+		unit = 1000
 	case "m":
-		return number <= math.MaxUint64/60
+		unit = 60_000
 	default:
-		return false
+		return "", false
 	}
+	if number > uint64(GuardMostDuration.Milliseconds())/unit {
+		return "", false
+	}
+
+	millis := number * unit
+	switch {
+	case millis%60_000 == 0:
+		return strconv.FormatUint(millis/60_000, 10) + "m", true
+	case millis%1000 == 0:
+		return strconv.FormatUint(millis/1000, 10) + "s", true
+	default:
+		return strconv.FormatUint(millis, 10) + "ms", true
+	}
+}
+
+// isDuration mówi, czy value to czas w jedynym zapisie strażnika.
+func isDuration(value string) bool {
+	one, ok := guardDuration(value)
+
+	return ok && one == value
 }
 
 // isText mówi, czy value to tekst UTF-8 bez białych znaków Unicode na brzegach.
@@ -456,6 +504,25 @@ func isText(value string) bool {
 	last, _ := utf8.DecodeLastRuneInString(value)
 
 	return value != "" && !unicode.IsSpace(first) && !unicode.IsSpace(last)
+}
+
+// isSenderKey mówi, czy value to klucz nadawcy w jedynym zapisie: 32 bajty punktu edwards25519,
+// którego zapis po ponownym zakodowaniu jest ten sam (bez y ≥ p i bez -0), spoza małej podgrupy.
+// Te same reguły ma SenderKey::from_bytes w Rust, którym strażnik czyta klucz przy starcie.
+func isSenderKey(value string) bool {
+	if !isDigest(value) {
+		return false
+	}
+	encoding, err := hex.DecodeString(value)
+	if err != nil {
+		return false
+	}
+	point, err := new(edwards25519.Point).SetBytes(encoding)
+	if err != nil || !bytes.Equal(point.Bytes(), encoding) {
+		return false
+	}
+
+	return new(edwards25519.Point).MultByCofactor(point).Equal(edwards25519.NewIdentityPoint()) == 0
 }
 
 func isDigest(value string) bool {

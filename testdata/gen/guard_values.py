@@ -1,9 +1,13 @@
 """Vectors of the one form of the values of the guard envelope: testdata/cell/guard-values.json.
 
 One value has one form in the envelope, so one hash of the configuration of the guard: a value
-trimmed, signed, padded or in capitals is refused, never set right. Go (CheckGuard of
+trimmed, signed, padded, in capitals or in a smaller unit of time is refused, never set right. A
+time is at most a day, in the largest unit that divides it; a sender key is the one encoding of a
+point of edwards25519 outside its small subgroup. A variable left out and the same variable written
+with its default are two configurations, each with its own hash. Go (CheckGuard of
 aura/cell/v1alpha1, at the provider and the operator) and Rust (cell::guard_envelope::check_values,
 in x before a transaction and in the guard at its start) take exactly the cases with no refusal.
+
 Run from the repository root:
 
     python3 -B testdata/gen/guard_values.py           # writes the vectors
@@ -11,7 +15,8 @@ Run from the repository root:
 
 envelope is a whole envelope of a guard, endpoints included, in the one form of every value. A
 case sets each variable of set to its value, or drops it for null, and names in refused the
-variable the refusal names, or null when the envelope is taken.
+variable the refusal names, or null when the envelope is taken; write, when a case has it, is the
+one form of the same time, which the refusal gives to write instead.
 """
 
 import json
@@ -47,6 +52,73 @@ SPACES = [" ", "\t", "\n", "\r", "\x0b", "\x0c", "\x85", "\xa0", "\u1680", "\u20
 TEXTS = ["AURA_GUARD_CHAIN_ID", "AURA_GUARD_INSTALLATION", "AURA_GUARD_SERVICE_IDENTITY",
          "AURA_GUARD_SERVICE_TYPE"]
 DIGESTS = ["AURA_GUARD_CHECKPOINT_HASH", "AURA_GUARD_SENDER", "AURA_GUARD_WORKLOAD_DIGEST"]
+
+# The point arithmetic of edwards25519 (RFC 8032), written apart from the code it checks: a sender
+# key is the one encoding of a point outside the small subgroup.
+P = 2**255 - 19
+D = (-121665 * pow(121666, P - 2, P)) % P
+SQRT_M1 = pow(2, (P - 1) // 4, P)
+
+
+def decode(encoding):
+    """The point of 32 bytes when they are the one encoding of a point, else None."""
+    y = int.from_bytes(encoding, "little") & ((1 << 255) - 1)
+    sign = encoding[31] >> 7
+    if y >= P:
+        return None
+    u, v = (y * y - 1) % P, (D * y * y + 1) % P
+    x = u * pow(v, 3, P) * pow(u * pow(v, 7, P), (P - 5) // 8, P) % P
+    if (v * x * x - u) % P:
+        x = x * SQRT_M1 % P
+        if (v * x * x - u) % P:
+            return None
+    if x == 0 and sign:
+        return None
+    return (P - x if x & 1 != sign else x, y)
+
+
+def add(p, q):
+    (x1, y1), (x2, y2) = p, q
+    t = D * x1 * x2 * y1 * y2 % P
+    return ((x1 * y2 + x2 * y1) * pow(1 + t, P - 2, P) % P,
+            (y1 * y2 + x1 * x2) * pow(1 - t, P - 2, P) % P)
+
+
+def is_sender_key(text):
+    point = decode(bytes.fromhex(text))
+    if point is None:
+        return False
+    for _ in range(3):
+        point = add(point, point)
+    return point != (0, 1)
+
+
+def encode(point):
+    x, y = point
+    return (y | (x & 1) << 255).to_bytes(32, "little").hex()
+
+
+BASE = decode(bytes.fromhex("58" + "66" * 31))
+# Keys of the vectors, each with whether it is a sender key and why: checked against the rule above.
+SENDER_KEYS = [
+    ("cd" * 32, True, "of a point"),
+    ("58" + "66" * 31, True, "of the base point"),
+    (encode(add(BASE, BASE)), True, "of twice the base point"),
+    ("ab" * 32, False, "of no point"),
+    ("01" + "00" * 31, False, "of the neutral point"),
+    ("00" * 32, False, "of a point of order 4"),
+    ("ec" + "ff" * 30 + "7f", False, "of the point of order 2"),
+    ("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a", False, "of a point of order 8"),
+    ("ed" + "ff" * 30 + "7f", False, "with y = p"),
+    ("ee" + "ff" * 30 + "7f", False, "with y = p + 1"),
+    ("01" + "00" * 30 + "80", False, "of -0"),
+    ("cd" * 31 + "4d", True, "of a point with x even"),
+]
+for key, taken, why in SENDER_KEYS:
+    if is_sender_key(key) != taken:
+        raise SystemExit(f"the sender key {key} {why}: the rule says {not taken}")
+
+DAY_MS = 24 * 60 * 60 * 1000
 DURATIONS = ["AURA_GUARD_BODY_TIMEOUT", "AURA_GUARD_CHAIN_TIMEOUT", "AURA_GUARD_LIGHT_TIMEOUT",
              "AURA_GUARD_ROOT_REFRESH", "AURA_GUARD_STREAM_TIMEOUT", "AURA_GUARD_UNARY_TIMEOUT"]
 INTEGERS = {
@@ -61,11 +133,14 @@ INTEGERS = {
 def cases():
     out = []
 
-    def case(name, set_, refused):
-        out.append({"name": name, "set": set_, "refused": refused})
+    def case(name, set_, refused, write=None):
+        entry = {"name": name, "set": set_, "refused": refused}
+        if write is not None:
+            entry["write"] = write
+        out.append(entry)
 
-    def one(variable, value, taken, why):
-        case(f"{variable} {why}", {variable: value}, None if taken else variable)
+    def one(variable, value, taken, why, write=None):
+        case(f"{variable} {why}", {variable: value}, None if taken else variable, write)
 
     case("the envelope as it is", {}, None)
 
@@ -75,6 +150,8 @@ def cases():
         one(variable, "ż", True, "of a letter beyond ASCII")
         one(variable, "", False, "empty")
         one(variable, "x" * 513, False, "of 513 bytes")
+        one(variable, "\u017c" * 256, True, "of 512 bytes in 256 letters")
+        one(variable, "\u017c" * 256 + "x", False, "of 513 bytes in 257 letters")
         one(variable, "a$b", False, "with $")
         one(variable, "a\x00b", False, "with NUL")
     for space in SPACES:
@@ -93,6 +170,8 @@ def cases():
         one(variable, "0x" + "ab" * 31, False, "with 0x")
         one(variable, " " + "ab" * 32, False, "after a space")
         one(variable, "ag" * 32, False, "not hex")
+    for key, taken, why in SENDER_KEYS:
+        one("AURA_GUARD_SENDER", key, taken, why)
 
     for variable, (least, most) in INTEGERS.items():
         if variable == "AURA_GUARD_MAX_CALLS":
@@ -123,11 +202,24 @@ def cases():
         one(variable, "10s", True, "in seconds")
         one(variable, "500ms", True, "in milliseconds")
         one(variable, "5m", True, "in minutes")
-        one(variable, f"{U64}s", True, "of the most seconds")
-        one(variable, f"{U64}ms", True, "of the most milliseconds")
-        one(variable, f"{U64 // 60}m", True, "of the most minutes")
+        one(variable, "1ms", True, "of the least")
+        one(variable, "1001ms", True, "of milliseconds no second divides")
+        one(variable, "61s", True, "of seconds no minute divides")
+        one(variable, f"{DAY_MS // 60000}m", True, "of a day")
+        one(variable, f"{DAY_MS - 1}ms", True, "of a day less a millisecond")
+        one(variable, f"{DAY_MS // 1000 - 1}s", True, "of a day less a second")
+        one(variable, f"{DAY_MS // 60000 + 1}m", False, "of a day and a minute")
+        one(variable, f"{DAY_MS // 1000 + 1}s", False, "of a day and a second")
+        one(variable, f"{DAY_MS + 1}ms", False, "of a day and a millisecond")
+        one(variable, f"{U64}s", False, "of the most seconds of 64 bits")
         one(variable, f"{U64 // 60 + 1}m", False, "of minutes beyond 64 bits of seconds")
         one(variable, f"{U64 + 1}s", False, "of seconds beyond 64 bits")
+        one(variable, "1000ms", False, "of a second in milliseconds", "1s")
+        one(variable, "60s", False, "of a minute in seconds", "1m")
+        one(variable, "120000ms", False, "of two minutes in milliseconds", "2m")
+        one(variable, "90000ms", False, "of 90 seconds in milliseconds", "90s")
+        one(variable, f"{DAY_MS // 1000}s", False, "of a day in seconds", "1440m")
+        one(variable, f"{DAY_MS}ms", False, "of a day in milliseconds", "1440m")
         one(variable, "0s", False, "of zero")
         one(variable, "0ms", False, "of zero milliseconds")
         one(variable, "010s", False, "with a leading zero")
@@ -157,7 +249,7 @@ def cases():
 
 def vectors():
     return {
-        "description": " ".join((__doc__.split("\n\n")[1] + " " + __doc__.split("\n\n")[3]).split()),
+        "description": " ".join((__doc__.split("\n\n")[1] + " " + __doc__.split("\n\n")[4]).split()),
         "most_calls": MOST_CALLS,
         "default_max_calls": 128,
         "default_calls_per_identity": 32,

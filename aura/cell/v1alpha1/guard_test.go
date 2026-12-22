@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -371,6 +372,20 @@ type guardValuesCase struct {
 	Name    string             `json:"name"`
 	Set     map[string]*string `json:"set"`
 	Refused *string            `json:"refused"`
+	Write   *string            `json:"write"`
+}
+
+// guardName is the first name of a variable of the envelope in a message, whole.
+var guardName = regexp.MustCompile(`AURA_GUARD_[A-Z_]+`)
+
+// refusedName is the variable a refusal of the envelope names: the calls of an identity for the
+// rule of the calls, else the first variable of its message.
+func refusedName(err error) string {
+	if errors.Is(err, v1alpha1.ErrGuardCalls) {
+		return "AURA_GUARD_CALLS_PER_IDENTITY"
+	}
+
+	return guardName.FindString(err.Error())
 }
 
 // The provider and the operator take exactly the envelopes whose values are in their one form,
@@ -417,8 +432,12 @@ func TestTheValuesOfTheEnvelopeHaveOneForm(t *testing.T) {
 			t.Errorf("%s: refused: %v", c.Name, err)
 		case c.Refused != nil && err == nil:
 			t.Errorf("%s: taken", c.Name)
-		case c.Refused != nil && !strings.Contains(err.Error(), *c.Refused):
+		case c.Refused != nil && refusedName(err) != *c.Refused:
 			t.Errorf("%s: refused for another variable: %v", c.Name, err)
+		case c.Write != nil && !strings.HasSuffix(err.Error(), "not in the largest unit that divides it: write "+*c.Write):
+			t.Errorf("%s: no form to write: %v", c.Name, err)
+		case c.Write == nil && err != nil && strings.Contains(err.Error(), "write"):
+			t.Errorf("%s: a form to write: %v", c.Name, err)
 		}
 	}
 }

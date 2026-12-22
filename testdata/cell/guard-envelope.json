@@ -12,7 +12,7 @@
         "mirrorboards_chain_id": "mirrorboards-localnet",
         "checkpoint_height": 12,
         "checkpoint_hash": "00000000000000000000000000000000000000000000000000000000000000ff",
-        "sender": "abababababababababababababababababababababababababababababababab",
+        "sender": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
         "epoch": 1,
         "workload_digest": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
       },
@@ -43,7 +43,7 @@
         ],
         [
           "AURA_GUARD_SENDER",
-          "abababababababababababababababababababababababababababababababab"
+          "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
         ],
         [
           "AURA_GUARD_SERVICE_IDENTITY",

@@ -8,6 +8,9 @@
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
+use std::time::Duration;
+
+use curve25519_dalek::edwards::CompressedEdwardsY;
 
 use super::guard_config::GuardConfig;
 
@@ -108,6 +111,20 @@ pub struct NotItsForm {
     pub form: String,
 }
 
+/// Zmienne koperty, które są czasem.
+const DURATIONS: [&str; 6] = [
+    "AURA_GUARD_BODY_TIMEOUT",
+    "AURA_GUARD_CHAIN_TIMEOUT",
+    "AURA_GUARD_LIGHT_TIMEOUT",
+    "AURA_GUARD_ROOT_REFRESH",
+    "AURA_GUARD_STREAM_TIMEOUT",
+    "AURA_GUARD_UNARY_TIMEOUT",
+];
+
+fn is_duration_name(name: &str) -> bool {
+    DURATIONS.contains(&name)
+}
+
 /// Jedyny zapis wartości zmiennej koperty `name` (`GuardForm` w Go): opis i sprawdzenie.
 fn form(name: &str) -> (String, fn(&str) -> bool) {
     fn integer(least: u64, most: u64) -> String {
@@ -118,9 +135,14 @@ fn form(name: &str) -> (String, fn(&str) -> bool) {
             "an address IP:port in its canonical form".to_owned(),
             |value| address(value).is_some(),
         ),
-        "AURA_GUARD_CHECKPOINT_HASH" | "AURA_GUARD_SENDER" | WORKLOAD_DIGEST => {
+        "AURA_GUARD_CHECKPOINT_HASH" | WORKLOAD_DIGEST => {
             ("64 lowercase hex digits".to_owned(), is_digest)
         }
+        "AURA_GUARD_SENDER" => (
+            "64 lowercase hex digits of a point of edwards25519 in its one encoding, outside its small subgroup"
+                .to_owned(),
+            is_sender_key,
+        ),
         CATALOG_VERSION => (integer(1, u64::MAX), |value| {
             decimal(value).is_some_and(|number| number >= 1)
         }),
@@ -131,13 +153,9 @@ fn form(name: &str) -> (String, fn(&str) -> bool) {
         MAX_CALLS | CALLS_PER_IDENTITY => (integer(1, MOST_CALLS), |value| {
             decimal(value).is_some_and(|number| (1..=MOST_CALLS).contains(&number))
         }),
-        "AURA_GUARD_BODY_TIMEOUT"
-        | "AURA_GUARD_CHAIN_TIMEOUT"
-        | "AURA_GUARD_LIGHT_TIMEOUT"
-        | "AURA_GUARD_ROOT_REFRESH"
-        | "AURA_GUARD_STREAM_TIMEOUT"
-        | "AURA_GUARD_UNARY_TIMEOUT" => (
-            "a number from 1 without a leading zero and the unit ms, s or m".to_owned(),
+        name if is_duration_name(name) => (
+            "a number from 1 without a leading zero and the unit ms, s or m, at most a day, in the largest unit that divides it"
+                .to_owned(),
             is_duration,
         ),
         "AURA_GUARD_SERVICE_TYPE" => (
@@ -148,26 +166,57 @@ fn form(name: &str) -> (String, fn(&str) -> bool) {
     }
 }
 
-/// Liczba w zapisie `0` albo od cyfry 1, bez znaku, mieszcząca się w 64 bitach.
+/// Liczba w zapisie `0` albo od cyfry 1, bez znaku, mieszcząca się w 64 bitach. Po pierwszej
+/// cyfrze `u64::from_str` przyjmuje już tylko cyfry (znak `+` przyjąłby tylko na początku).
 fn decimal(value: &str) -> Option<u64> {
-    let canonical = value == "0"
-        || (value.starts_with(|first: char| ('1'..='9').contains(&first))
-            && value.bytes().all(|byte| byte.is_ascii_digit()));
+    let canonical = value == "0" || value.starts_with(|first: char| ('1'..='9').contains(&first));
     canonical.then(|| value.parse().ok()).flatten()
 }
 
-/// Czas w jedynym zapisie strażnika: liczba od 1 bez zera wiodącego i jednostka `ms`, `s` albo
-/// `m`, której sekundy mieszczą się w 64 bitach.
-fn is_duration(value: &str) -> bool {
+/// Najdłuższy czas koperty (`GuardMostDuration` w Go): żaden limit ani okres strażnika nie jest
+/// dłuższy, a każda chwila strażnika go mieści.
+pub const MOST_DURATION: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Jedyny zapis czasu strażnika `value`: liczba od 1 bez zera wiodącego i jednostka `ms`, `s` albo
+/// `m`, najwyżej [`MOST_DURATION`], przepisana na największą jednostkę, która ją dzieli.
+fn one_duration(value: &str) -> Option<String> {
     let digits = value.trim_end_matches(|character: char| !character.is_ascii_digit());
-    let Some(number) = decimal(digits).filter(|number| *number > 0) else {
-        return false;
+    let number = decimal(digits).filter(|number| *number > 0)?;
+    let unit: u64 = match &value[digits.len()..] {
+        "ms" => 1,
+        "s" => 1000,
+        "m" => 60_000,
+        _ => return None,
     };
-    match &value[digits.len()..] {
-        "ms" | "s" => true,
-        "m" => number <= u64::MAX / 60,
-        _ => false,
+    let most = u64::try_from(MOST_DURATION.as_millis()).ok()?;
+    if number > most / unit {
+        return None;
     }
+    let millis = number * unit;
+    Some(if millis.is_multiple_of(60_000) {
+        format!("{}m", millis / 60_000)
+    } else if millis.is_multiple_of(1000) {
+        format!("{}s", millis / 1000)
+    } else {
+        format!("{millis}ms")
+    })
+}
+
+/// Czas w jedynym zapisie strażnika ([`one_duration`]).
+fn is_duration(value: &str) -> bool {
+    one_duration(value).is_some_and(|one| one == value)
+}
+
+/// Klucz nadawcy w jedynym zapisie: 64 małe cyfry hex punktu edwards25519, którego zapis po
+/// ponownym zakodowaniu jest ten sam (bez y ≥ p i bez -0), spoza małej podgrupy. Tak samo czyta go
+/// `secrets::SenderKey::from_bytes`, którym strażnik bierze klucz przy starcie.
+fn is_sender_key(value: &str) -> bool {
+    let mut bytes = [0u8; 32];
+    is_digest(value)
+        && hex::decode_to_slice(value, &mut bytes).is_ok()
+        && CompressedEdwardsY(bytes)
+            .decompress()
+            .is_some_and(|point| point.compress().0 == bytes && !point.is_small_order())
 }
 
 /// Tekst bez białych znaków Unicode na brzegach.
@@ -208,11 +257,14 @@ pub fn check_values<'a>(
         let fits =
             !value.is_empty() && value.len() <= MOST_VALUE_BYTES && !value.contains(['\0', '$']);
         if !fits || !takes(value) {
-            let form = if fits {
-                what
-            } else {
-                format!("a value of 1 to {MOST_VALUE_BYTES} bytes without NUL or $, {what}")
-            };
+            let form =
+                if let Some(one) = one_duration(value).filter(|_| fits && is_duration_name(name)) {
+                    format!("in the largest unit that divides it: write {one}")
+                } else if fits {
+                    what
+                } else {
+                    format!("a value of 1 to {MOST_VALUE_BYTES} bytes without NUL or $, {what}")
+                };
             return Err(NotItsForm {
                 name: name.to_owned(),
                 value: value.to_owned(),
@@ -635,6 +687,8 @@ mod tests {
         name: String,
         set: BTreeMap<String, Option<String>>,
         refused: Option<String>,
+        #[serde(default)]
+        write: Option<String>,
     }
 
     /// x and the guard take exactly the envelopes whose values are in their one form, the same
@@ -679,6 +733,17 @@ mod tests {
                 "{}: {got:?}",
                 case.name
             );
+            if let Some(write) = &case.write {
+                let form = &got.as_ref().unwrap_err().form;
+                assert_eq!(
+                    form,
+                    &format!("in the largest unit that divides it: write {write}"),
+                    "{}",
+                    case.name
+                );
+            } else if let Err(refusal) = &got {
+                assert!(!refusal.form.contains("write"), "{}: {refusal}", case.name);
+            }
         }
     }
 

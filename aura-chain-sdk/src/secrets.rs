@@ -529,17 +529,19 @@ pub struct SenderKey(VerificationKey);
 /// Bajty, które nie są kluczem nadawcy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum SenderKeyError {
-    #[error("the sender key is not a point of the curve")]
+    #[error("the sender key is not a point of the curve in its one encoding")]
     NotAPoint,
     #[error("the sender key is of small order, which would take the signature of anyone")]
     SmallOrder,
 }
 
 impl SenderKey {
-    /// Klucz nadawcy z 32 bajtów Ed25519.
+    /// Klucz nadawcy z 32 bajtów Ed25519: punkt w jedynym zapisie (bez y ≥ p i bez -0, jak
+    /// `isSenderKey` w Go), spoza małej podgrupy.
     pub fn from_bytes(bytes: [u8; 32]) -> Result<Self, SenderKeyError> {
         let point = CompressedEdwardsY(bytes)
             .decompress()
+            .filter(|point| point.compress().0 == bytes)
             .ok_or(SenderKeyError::NotAPoint)?;
         if point.is_small_order() {
             return Err(SenderKeyError::SmallOrder);
@@ -1003,8 +1005,8 @@ mod tests {
 
     #[test]
     fn a_sender_key_of_small_order_is_refused() {
-        // Punkt neutralny i punkt rzędu 2 (y = -1), jedno kodowanie niekanoniczne punktu
-        // neutralnego (y = p + 1) i bajty, które nie są punktem.
+        // Punkt neutralny i punkt rzędu 2 (y = -1); kodowania niekanoniczne (y = p + 1, czyli
+        // punkt neutralny, i -0) i bajty, które nie są punktem, to nie punkt w jedynym zapisie.
         let mut minus_one = [0xff; 32];
         minus_one[0] = 0xec;
         minus_one[31] = 0x7f;
@@ -1013,7 +1015,7 @@ mod tests {
         let mut noncanonical_identity = [0xff; 32];
         noncanonical_identity[0] = 0xee;
         noncanonical_identity[31] = 0x7f;
-        for small in [identity, minus_one, noncanonical_identity] {
+        for small in [identity, minus_one] {
             assert_eq!(
                 SenderKey::from_bytes(small),
                 Err(SenderKeyError::SmallOrder),
@@ -1022,10 +1024,15 @@ mod tests {
         }
         let mut not_a_point = [0; 32];
         not_a_point[0] = 2;
-        assert_eq!(
-            SenderKey::from_bytes(not_a_point),
-            Err(SenderKeyError::NotAPoint)
-        );
+        let mut minus_zero = identity;
+        minus_zero[31] = 0x80;
+        for not_one in [not_a_point, noncanonical_identity, minus_zero] {
+            assert_eq!(
+                SenderKey::from_bytes(not_one),
+                Err(SenderKeyError::NotAPoint),
+                "{not_one:?}"
+            );
+        }
         let good = SigningKey::from([9; 32]).verification_key().to_bytes();
         assert_eq!(
             SenderKey::from_bytes(good).map(|key| key.to_bytes()),
