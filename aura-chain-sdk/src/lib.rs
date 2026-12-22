@@ -5,7 +5,7 @@
 //! bloków z CometBFT RPC ([`comet`]), wynik transakcji z dowodem ([`outcome`]) i jej
 //! rozstrzygnięcie ([`settlement`]), klasy najmów
 //! ([`class`]), opłatę transakcji z ceny gazu ([`fee`]) i jedyny kształt grantu opłat, który
-//! podpisuje skarbiec ([`grant`]) oraz najem, `report_data` i sprawdzenie raportu komórki ([`cell`]) z pakietem jej sekretów (`secrets`,
+//! podpisuje skarbiec ([`grant`]), token do providera ([`provider_token`]) oraz najem, `report_data` i sprawdzenie raportu komórki ([`cell`]) z pakietem jej sekretów (`secrets`,
 //! cecha `secrets`). Te same reguły ma pakiet Go w tym repozytorium (opłatę sprawdza
 //! tylko na wektorach, grantu nie ma), a obie implementacje czytają wektory z `testdata/`.
 
@@ -26,6 +26,7 @@ pub mod mirrorlink;
 pub mod outcome;
 pub mod policy;
 pub mod proto;
+pub mod provider_token;
 #[cfg(feature = "secrets")]
 pub mod secrets;
 pub mod settlement;

@@ -261,6 +261,13 @@ Skrót to SHA-256 z JSON-a biblioteki Akasha (`manifest.Version`), więc liczy s
 (`go test ./aura/class/akash -update`), który sprawdza też, że Akash przyjmuje manifest do tej grupy,
 i granice (cena, nazwy zmiennych i atrybutów) funkcjami, którymi odmawia łańcuch i provider.
 
+## Token do providera
+
+`provider_token` (tylko Rust) podpisuje kluczem konta token, którym najemca wysyła manifest i czyta
+stan usługi (FW-317): jeden provider, jedno wdrożenie, `send-manifest` i `status`, godzina ważności
+liczona od minuty przed „teraz”. Wektory `testdata/provider/token.json` zapisuje test Go z typów
+Akasha (`go test ./aura/provider/client -update`) i sprawdza na nich uprawnienia funkcjami providera.
+
 ## Rynek najmów
 
 `market` (tylko Rust) czyta z dowodem względem zaufanego nagłówka (FW-296) to, na czym stoi
