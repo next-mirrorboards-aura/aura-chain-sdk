@@ -263,13 +263,13 @@ mod tests {
     /// such a cell after the lease.
     #[test]
     fn an_address_no_pod_finds_a_node_at_is_refused() {
-        let at = |address: &str| {
+        let at = |name: &str, address: &str| {
             let mut attributes = attributes();
-            attributes.insert(AURA_ATTRIBUTE.to_owned(), address.to_owned());
+            attributes.insert(name.to_owned(), address.to_owned());
             Endpoints::of(&attributes)
         };
         for good in ["10.0.0.1:1", "192.168.65.2:9090", "[fd00::1]:9090"] {
-            assert!(at(good).is_ok(), "{good}");
+            assert!(at(AURA_ATTRIBUTE, good).is_ok(), "{good}");
         }
         for bad in [
             "127.0.0.1:9090",
@@ -283,7 +283,9 @@ mod tests {
             "[ff02::1]:9090",
         ] {
             assert!(address(bad).is_some(), "{bad}");
-            assert_eq!(at(bad), Err(NotAnEndpoint(AURA_ATTRIBUTE)), "{bad}");
+            for name in [AURA_ATTRIBUTE, AURA_RPC_ATTRIBUTE, CHAIN_ATTRIBUTE] {
+                assert_eq!(at(name, bad), Err(NotAnEndpoint(name)), "{bad}");
+            }
         }
     }
 }
