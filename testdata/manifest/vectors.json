@@ -6,15 +6,15 @@
       "order": {
         "image": "ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "class": "s-0.25vcpu-256mb",
-        "port": 1,
+        "port": 1024,
         "environment": [],
         "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
         "attributes": {},
         "denom": "uact",
         "most_per_block": 1
       },
-      "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":1,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"250\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"268435456\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"1073741824\"}}]}}]}]",
-      "hash": "0bd8df55532fa0e48780397216f259b3bc3b11ff1ec8e159151f20070941f127",
+      "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":1024,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"250\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"268435456\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"1073741824\"}}]}}]}]",
+      "hash": "be553d0ffb1f0a8523be69a48df217d7c488a31dcb35281aad5d46dc997bd879",
       "group": "0a046175726112410a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c783633120f0a087465652f7479706512036370751a5d0a3c080112070a050a033235301a0d0a0b0a0932363834333534353622170a0764656661756c74120c0a0a313037333734313832342a050a030a0130320010011a1b0a0475616374121331303030303030303030303030303030303030"
     },
     {

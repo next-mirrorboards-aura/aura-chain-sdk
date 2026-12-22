@@ -9,6 +9,7 @@
 //! `testdata/manifest/vectors.json` zapisuje test Go z prawdziwych typów Akasha.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::RangeInclusive;
 
 use mirrorboards_chain_sdk::tx;
 use serde_json::{Value, json};
@@ -33,6 +34,12 @@ pub const TEE_ATTRIBUTE: &str = "tee/type";
 
 /// Rodzaj TEE komórki poufnej bez kart: to provider wybiera SNP albo TDX.
 const TEE: &str = "cpu";
+
+/// Porty usługi komórki poufnej, które przyjmuje provider: niższe wymagałyby uprawnień roota.
+pub const PORTS: RangeInclusive<u16> = 1024..=u16::MAX;
+
+/// Port usługi komórki (`aura/cell/v1alpha1`, `CellPort`): stoi obok usługi na tym samym adresie.
+pub const CELL_PORT: u16 = 8790;
 
 /// Numer jedynej jednostki zasobów, wspólny dla grupy i manifestu.
 const RESOURCES: u32 = 1;
@@ -84,9 +91,11 @@ pub enum ManifestError {
     /// Obrazu nie ma albo ma znak spoza drukowalnego ASCII.
     #[error("the image is not a reference")]
     Image,
-    /// Port 0.
-    #[error("the port of the service is 0")]
-    Port,
+    /// Port poza [`PORTS`] albo port usługi komórki ([`CELL_PORT`]).
+    #[error(
+        "the port {0} of the service is not from 1024 to 65535, or is {CELL_PORT}, which the cell takes"
+    )]
+    Port(u16),
     /// Nazwa zmiennej nie jest z liter, cyfr i `_` albo zaczyna się cyfrą.
     #[error("{0:?} is not a name of an environment variable")]
     Variable(String),
@@ -120,8 +129,8 @@ impl Service<'_> {
         if self.image.is_empty() || !self.image.bytes().all(|byte| byte.is_ascii_graphic()) {
             return Err(ManifestError::Image);
         }
-        if self.port == 0 {
-            return Err(ManifestError::Port);
+        if !PORTS.contains(&self.port) || self.port == CELL_PORT {
+            return Err(ManifestError::Port(self.port));
         }
         let mut names = BTreeSet::new();
         for (name, value) in self.environment {
@@ -414,10 +423,12 @@ mod tests {
                 "{image:?}"
             );
         }
-        assert_eq!(
-            manifest(|service| service.port = 0),
-            Err(ManifestError::Port)
-        );
+        for port in [0, 80, 1023, CELL_PORT] {
+            assert_eq!(
+                manifest(|service| service.port = port),
+                Err(ManifestError::Port(port))
+            );
+        }
 
         let environment = |variables: &[(&str, &str)]| {
             let variables: Vec<_> = variables

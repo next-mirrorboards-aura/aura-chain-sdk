@@ -60,7 +60,7 @@ const (
 
 var manifestOrders = []manifestCase{
 	{Name: "the smallest order", Order: manifestOrder{
-		Image: manifestImage, Class: "s-0.25vcpu-256mb", Port: 1, Environment: [][2]string{},
+		Image: manifestImage, Class: "s-0.25vcpu-256mb", Port: 1024, Environment: [][2]string{},
 		Auditor: manifestAuditor, Attributes: map[string]string{}, Denom: "uact", MostPrice: 1,
 	}},
 	{Name: "an environment in its order, with characters Go escapes", Order: manifestOrder{
