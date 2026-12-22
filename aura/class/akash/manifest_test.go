@@ -33,7 +33,8 @@ const manifestDescription = "The order of a lease of one confidential cell: its 
 	"SHA-256 of its one service without the variables of the guard envelope, in the same form (AURA_GUARD_WORKLOAD_DIGEST). " +
 	"limits are what an " +
 	"order may have before a provider or the chain refuses it, checked with the functions they refuse it with; " +
-	"not_the_tenants are variables only the operator or the provider sets, which a manifest refuses; images " +
+	"not_the_tenants are variables only the operator or the provider sets, which a manifest refuses; envelopes and " +
+	"refused_envelopes change one variable of a whole envelope of a tenant (a value, or null to drop it); images " +
 	"are pinned by digest and refused_images not, for x (manifest::is_pinned) and the provider (workload.PinnedImage)."
 
 type manifestVectors struct {
@@ -51,9 +52,42 @@ type manifestLimits struct {
 	Attributes        []string `json:"attributes"`
 	RefusedAttributes []string `json:"refused_attributes"`
 	NotTheTenants     []string `json:"not_the_tenants"`
-	Images            []string `json:"images"`
-	RefusedImages     []string `json:"refused_images"`
+	// Zmiany pełnej koperty najemcy: nazwa i nowa wartość, a bez wartości (null) usunięcie.
+	Envelopes        []envelopeChange `json:"envelopes"`
+	RefusedEnvelopes []envelopeChange `json:"refused_envelopes"`
+	Images           []string         `json:"images"`
+	RefusedImages    []string         `json:"refused_images"`
 }
+
+// envelopeChange to zmiana jednej zmiennej koperty najemcy: nowa wartość albo, bez niej, usunięcie.
+type envelopeChange struct {
+	Name  string  `json:"name"`
+	Value *string `json:"value"`
+}
+
+// changed to koperta z jedną zmianą.
+func (change envelopeChange) of(envelope []string) []string {
+	var out []string
+	found := false
+	for _, entry := range envelope {
+		if name, _, _ := strings.Cut(entry, "="); name == change.Name {
+			found = true
+			if change.Value == nil {
+				continue
+			}
+			entry = name + "=" + *change.Value
+		}
+		out = append(out, entry)
+	}
+	if !found && change.Value != nil {
+		out = append(out, change.Name+"="+*change.Value)
+	}
+
+	return out
+}
+
+// to to zmiana na wartość value.
+func to(name, value string) envelopeChange { return envelopeChange{Name: name, Value: &value} }
 
 // pinned to obraz repository przypięty skrótem digest.
 func pinned(repository, digest string) string { return repository + "@sha256:" + digest }
@@ -69,6 +103,31 @@ var limits = manifestLimits{
 	RefusedVariables:  []string{"NVIDIA_VISIBLE_DEVICES", "NVIDIA_"},
 	Attributes:        []string{"ab", "region", "aura-guard/aura", "a.b_c-d/9", "a" + strings.Repeat("b", 126)},
 	RefusedAttributes: []string{"", "a", "9a", "-a", "a b", "a:b", "aż", "a*", "a" + strings.Repeat("b", 127)},
+	Envelopes: []envelopeChange{
+		to("AURA_GUARD_MAX_CALLS", "64"), to("AURA_GUARD_BODY_TIMEOUT", "30s"),
+		to("AURA_GUARD_MAX_CALLS", strings.Repeat("9", 512)), to("AURA_GUARD_UPSTREAM", "[::1]:8080"),
+		to("AURA_GUARD_UPSTREAM", "10.0.2.2:65535"), to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("0f", 32)),
+		to("AURA_GUARD_SERVICE_TYPE", " "),
+	},
+	RefusedEnvelopes: []envelopeChange{
+		{Name: "AURA_GUARD_CATALOG_VERSION"},
+		{Name: "AURA_GUARD_CHAIN_ID"},
+		{Name: "AURA_GUARD_CHECKPOINT_HASH"},
+		{Name: "AURA_GUARD_CHECKPOINT_HEIGHT"},
+		{Name: "AURA_GUARD_EPOCH"},
+		{Name: "AURA_GUARD_INSTALLATION"},
+		{Name: "AURA_GUARD_SENDER"},
+		{Name: "AURA_GUARD_SERVICE_IDENTITY"},
+		{Name: "AURA_GUARD_SERVICE_TYPE"},
+		{Name: "AURA_GUARD_UPSTREAM"},
+		{Name: "AURA_GUARD_WORKLOAD_DIGEST"},
+		to("AURA_GUARD_MAX_CALLS", ""), to("AURA_GUARD_MAX_CALLS", strings.Repeat("9", 513)),
+		to("AURA_GUARD_CHAIN_ID", ""), to("AURA_GUARD_UPSTREAM", "127.0.0.1:08080"),
+		to("AURA_GUARD_UPSTREAM", "localhost:8080"), to("AURA_GUARD_UPSTREAM", "127.0.0.1"),
+		to("AURA_GUARD_UPSTREAM", "[2001:DB8::1]:9090"), to("AURA_GUARD_UPSTREAM", "127.0.0.1:0"),
+		to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("AB", 32)), to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("ab", 31)),
+		to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("ab", 33)), to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("ag", 32)),
+	},
 	NotTheTenants: []string{
 		"AURA_GUARD_FOO", "AURA_GUARD_", "AURA_GUARD_STATE", "AURA_GUARD_AURA", "AURA_GUARD_CHAIN", "AURA_CELL_LEASE",
 		"AURA_CELL_", "KOREA_CALLER_GUARD_TOKEN_FILE",
@@ -151,6 +210,21 @@ func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
 			t.Errorf("the provider takes the variable %s in the envelope of a tenant", name)
 		}
 	}
+	for _, change := range limits.Envelopes {
+		_, tenant, err := cell.SplitGuard(change.of(envelope))
+		if err == nil {
+			err = cell.CheckTenantGuard(tenant)
+		}
+		if err != nil {
+			t.Errorf("the provider refuses the envelope with %s: %v", change.Name, err)
+		}
+	}
+	for _, change := range limits.RefusedEnvelopes {
+		_, tenant, err := cell.SplitGuard(change.of(envelope))
+		if err == nil && cell.CheckTenantGuard(tenant) == nil {
+			t.Errorf("the provider takes the envelope with %s %v", change.Name, change.Value)
+		}
+	}
 	for _, image := range limits.Images {
 		if !workload.PinnedImage(image) {
 			t.Errorf("the image %q is not pinned", image)
@@ -207,10 +281,17 @@ var manifestOrders = []manifestCase{
 	// Ta sama usługa co wyżej z kopertą strażnika: skrót programu ten sam, skrót manifestu inny.
 	{Name: "the envelope of a guard among the variables", Order: manifestOrder{
 		Image: manifestImage, Class: "m-16vcpu-128gb", Port: 65535,
-		Environment: [][2]string{{"AURA_GUARD_UPSTREAM", "127.0.0.1:65535"}, {"A", "1"}, {"AURA_GUARD_EPOCH", "1"}},
-		Auditor:     manifestAuditor,
-		Attributes:  map[string]string{"zone": "a", "chain-rpc": "https://rpc.example:26657", "region": "eu"},
-		MostPrice:   9_000_000,
+		Environment: [][2]string{
+			{"AURA_GUARD_UPSTREAM", "127.0.0.1:65535"}, {"A", "1"}, {"AURA_GUARD_EPOCH", "1"},
+			{"AURA_GUARD_CATALOG_VERSION", "1"}, {"AURA_GUARD_CHAIN_ID", "mirrorboards-localnet"},
+			{"AURA_GUARD_CHECKPOINT_HASH", strings.Repeat("ab", 32)}, {"AURA_GUARD_CHECKPOINT_HEIGHT", "7"},
+			{"AURA_GUARD_INSTALLATION", "aura-localnet"}, {"AURA_GUARD_SENDER", strings.Repeat("cd", 32)},
+			{"AURA_GUARD_SERVICE_IDENTITY", "mania/echo"}, {"AURA_GUARD_SERVICE_TYPE", "xboards.echo.v1.Echo"},
+			{"AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5e", 32)},
+		},
+		Auditor:    manifestAuditor,
+		Attributes: map[string]string{"zone": "a", "chain-rpc": "https://rpc.example:26657", "region": "eu"},
+		MostPrice:  9_000_000,
 	}},
 }
 

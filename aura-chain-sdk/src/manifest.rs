@@ -133,6 +133,10 @@ pub enum ManifestError {
     /// Provider odmówiłby takiego manifestu dopiero po wpłacie depozytu.
     #[error("the environment variable {0} is not one a tenant sets")]
     NotTheTenants(String),
+    /// Wartość zmiennej koperty strażnika, której provider nie przyjmie, albo brak zmiennej, którą
+    /// koperta musi mieć ([`crate::cell::guard_envelope::check_tenant`]).
+    #[error("the guard envelope has no {0} the provider takes")]
+    Envelope(String),
     /// Zmienna stoi dwa razy.
     #[error("the environment variable {0} stands twice")]
     Repeated(String),
@@ -201,6 +205,9 @@ impl Service<'_> {
             }
         }
 
+        crate::cell::guard_envelope::check_tenant(self.environment)
+            .map_err(ManifestError::Envelope)?;
+
         let json = escaped(&self.document().to_string());
         if json.len() > MOST_BYTES {
             return Err(ManifestError::Long(json.len()));
@@ -214,7 +221,13 @@ impl Service<'_> {
     /// ([`crate::cell::guard_envelope::PREFIX`]), w postaci skrótu manifestu. Pozostałe zmienne
     /// zostają w swojej kolejności. Ten sam skrót liczy provider (Go, `aura/cell/workload`)
     /// z manifestu, który dostał.
-    pub fn workload_digest(&self) -> [u8; 32] {
+    ///
+    /// # Errors
+    ///
+    /// [`ManifestError`] usługi, której manifestu provider nie przyjmie: skrót zgadza się z Go
+    /// tylko dla manifestu, który przechodzi [`Service::manifest`].
+    pub fn workload_digest(&self) -> Result<[u8; 32], ManifestError> {
+        self.manifest()?;
         let environment: Vec<(String, String)> = self
             .environment
             .iter()
@@ -226,7 +239,7 @@ impl Service<'_> {
             ..*self
         };
         let service = &workload.document()[0]["services"][0];
-        Sha256::digest(escaped(&service.to_string())).into()
+        Ok(Sha256::digest(escaped(&service.to_string())).into())
     }
 
     /// Dokument manifestu. Klucze stoją alfabetycznie, tak jak układa je `SortJSON` Cosmosa, więc
@@ -516,6 +529,8 @@ mod tests {
         attributes: Vec<String>,
         refused_attributes: Vec<String>,
         not_the_tenants: Vec<String>,
+        envelopes: Vec<EnvelopeChange>,
+        refused_envelopes: Vec<EnvelopeChange>,
         images: Vec<String>,
         refused_images: Vec<String>,
     }
@@ -576,7 +591,11 @@ mod tests {
             let got = service.manifest().unwrap();
             assert_eq!(got.json, manifest, "{name}");
             assert_eq!(hex::encode(got.hash), hash, "{name}");
-            assert_eq!(hex::encode(service.workload_digest()), workload, "{name}");
+            assert_eq!(
+                hex::encode(service.workload_digest().unwrap()),
+                workload,
+                "{name}"
+            );
 
             let order = Order {
                 class,
@@ -592,6 +611,68 @@ mod tests {
 
     /// The images Go takes and refuses as pinned (`workload.PinnedImage`, at the provider) are the
     /// ones taken and refused here.
+    #[derive(Deserialize)]
+    struct EnvelopeChange {
+        name: String,
+        value: Option<String>,
+    }
+
+    /// A whole envelope of a tenant with one variable changed, which Go says the provider takes
+    /// or refuses: the manifest takes or refuses it the same, before any transaction.
+    #[test]
+    fn the_envelope_has_the_values_the_provider_takes() {
+        let limits = vectors().limits;
+        let envelope = crate::cell::guard_envelope::Envelope {
+            service_identity: "mania/echo",
+            service_type: "xboards.echo.v1.Echo",
+            catalog_version: 1,
+            workload_digest: [0x5e; 32],
+            port: 8091,
+            installation: "aura-localnet",
+            mirrorboards_chain_id: "mirrorboards-localnet",
+            checkpoint: (7, [0xab; 32]),
+            sender: [0xcd; 32],
+            epoch: 1,
+        }
+        .environment();
+        let changed = |change: &EnvelopeChange| -> Vec<(String, String)> {
+            let mut environment: Vec<_> = envelope
+                .iter()
+                .filter(|(name, _)| *name != change.name)
+                .cloned()
+                .collect();
+            if let Some(value) = &change.value {
+                environment.push((change.name.clone(), value.clone()));
+            }
+            environment
+        };
+        let manifest = |environment: &[(String, String)]| {
+            Service {
+                image: IMAGE,
+                class: class::parse("c-2vcpu-4gb").unwrap(),
+                port: 8091,
+                environment,
+            }
+            .manifest()
+        };
+
+        assert!(manifest(&envelope).is_ok());
+        assert!(limits.envelopes.len() >= 5 && limits.refused_envelopes.len() >= 15);
+        for change in &limits.envelopes {
+            let got = manifest(&changed(change));
+            assert!(got.is_ok(), "{} {:?}: {got:?}", change.name, change.value);
+        }
+        for change in &limits.refused_envelopes {
+            assert_eq!(
+                manifest(&changed(change)).err(),
+                Some(ManifestError::Envelope(change.name.clone())),
+                "{} {:?}",
+                change.name,
+                change.value
+            );
+        }
+    }
+
     /// A variable the provider takes only from the operator or from itself is refused before any
     /// transaction, as Go refuses it at the provider.
     #[test]

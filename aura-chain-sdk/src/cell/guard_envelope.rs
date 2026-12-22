@@ -59,6 +59,67 @@ pub fn is_tenant_name(name: &str) -> bool {
     NAMES.binary_search(&name).is_ok() && !ENDPOINTS.iter().any(|(endpoint, _)| *endpoint == name)
 }
 
+/// Zmienne koperty, które najemca podaje zawsze, rosnąco: [`NAMES`] wymagane przez strażnika bez
+/// punktów łańcuchów, które wpisuje provider.
+pub const TENANT_REQUIRED: [&str; 11] = [
+    "AURA_GUARD_CATALOG_VERSION",
+    "AURA_GUARD_CHAIN_ID",
+    "AURA_GUARD_CHECKPOINT_HASH",
+    "AURA_GUARD_CHECKPOINT_HEIGHT",
+    "AURA_GUARD_EPOCH",
+    "AURA_GUARD_INSTALLATION",
+    "AURA_GUARD_SENDER",
+    "AURA_GUARD_SERVICE_IDENTITY",
+    "AURA_GUARD_SERVICE_TYPE",
+    "AURA_GUARD_UPSTREAM",
+    "AURA_GUARD_WORKLOAD_DIGEST",
+];
+
+/// Najdłuższa wartość zmiennej koperty (`GuardValueLength`).
+pub const MOST_VALUE_BYTES: usize = 512;
+
+/// Zmienne koperty strażnika w `environment` usługi spełniają reguły, którymi provider sprawdza
+/// kopertę najemcy (`CheckTenantGuard`): każda z [`TENANT_REQUIRED`], wartości niepuste i nie
+/// dłuższe niż [`MOST_VALUE_BYTES`], [`UPSTREAM`] w jedynym zapisie `IP:port`, [`WORKLOAD_DIGEST`]
+/// z 64 małych cyfr hex. Usługa bez żadnej zmiennej koperty nie ma strażnika i przechodzi.
+/// Nazwy sprawdza [`is_tenant_name`], a powtórzenia, znaki wartości i `$` manifest.
+///
+/// # Errors
+///
+/// Nazwa pierwszej zmiennej koperty z wartością, której provider nie przyjmie, albo brakującej.
+pub fn check_tenant(environment: &[(String, String)]) -> Result<(), String> {
+    let envelope: Vec<_> = environment
+        .iter()
+        .filter(|(name, _)| name.starts_with(PREFIX))
+        .collect();
+    if envelope.is_empty() {
+        return Ok(());
+    }
+    for (name, value) in &envelope {
+        let fits = !value.is_empty() && value.len() <= MOST_VALUE_BYTES && !value.contains('\0');
+        let form = match name.as_str() {
+            UPSTREAM => address(value).is_some(),
+            WORKLOAD_DIGEST => {
+                value.len() == 64
+                    && value
+                        .bytes()
+                        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            }
+            _ => true,
+        };
+        if !fits || !form {
+            return Err(name.clone());
+        }
+    }
+    match TENANT_REQUIRED
+        .iter()
+        .find(|required| !envelope.iter().any(|(name, _)| name == *required))
+    {
+        Some(missing) => Err((*missing).to_owned()),
+        None => Ok(()),
+    }
+}
+
 /// Zmienna koperty ze skrótem programu i jego ustawień
 /// ([`crate::manifest::Service::workload_digest`]), małymi literami hex: skrót konfiguracji
 /// strażnika obejmuje wtedy wszystko, co w manifeście może się zmienić, a provider liczy go sam
@@ -342,7 +403,7 @@ mod tests {
             };
             service.manifest().map(|_| {
                 (
-                    service.workload_digest(),
+                    service.workload_digest().unwrap(),
                     endpoints.config_hash(environment),
                 )
             })
@@ -441,6 +502,13 @@ mod tests {
         assert!(NAMES.is_sorted());
         assert!(!is_tenant_name(AURA_ATTRIBUTE) && !is_tenant_name("AURA_GUARD_AURA"));
         assert!(is_tenant_name(WORKLOAD_DIGEST) && is_tenant_name("AURA_GUARD_MAX_CALLS"));
+        let endpoints: BTreeSet<String> = ENDPOINTS
+            .iter()
+            .map(|(name, _)| (*name).to_owned())
+            .collect();
+        let tenant: BTreeSet<String> = TENANT_REQUIRED.map(str::to_owned).into();
+        assert_eq!(tenant, &names("required") - &endpoints);
+        assert!(TENANT_REQUIRED.is_sorted());
         assert!(
             names("envelope")
                 .iter()

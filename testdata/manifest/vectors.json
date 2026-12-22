@@ -1,5 +1,5 @@
 {
-  "description": "The order of a lease of one confidential cell: its group on the chain and the manifest of its provider. Go writes the file from the types of Akash (go test ./aura/class/akash -update) and checks that Akash takes the manifest for the group; Rust composes the same bytes from the same order. manifest is the JSON a provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex; workload is the SHA-256 of its one service without the variables of the guard envelope, in the same form (AURA_GUARD_WORKLOAD_DIGEST). limits are what an order may have before a provider or the chain refuses it, checked with the functions they refuse it with; not_the_tenants are variables only the operator or the provider sets, which a manifest refuses; images are pinned by digest and refused_images not, for x (manifest::is_pinned) and the provider (workload.PinnedImage).",
+  "description": "The order of a lease of one confidential cell: its group on the chain and the manifest of its provider. Go writes the file from the types of Akash (go test ./aura/class/akash -update) and checks that Akash takes the manifest for the group; Rust composes the same bytes from the same order. manifest is the JSON a provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex; workload is the SHA-256 of its one service without the variables of the guard envelope, in the same form (AURA_GUARD_WORKLOAD_DIGEST). limits are what an order may have before a provider or the chain refuses it, checked with the functions they refuse it with; not_the_tenants are variables only the operator or the provider sets, which a manifest refuses; envelopes and refused_envelopes change one variable of a whole envelope of a tenant (a value, or null to drop it); images are pinned by digest and refused_images not, for x (manifest::is_pinned) and the provider (workload.PinnedImage).",
   "limits": {
     "most_per_block": 10000000,
     "variables": [
@@ -38,6 +38,130 @@
       "AURA_CELL_LEASE",
       "AURA_CELL_",
       "KOREA_CALLER_GUARD_TOKEN_FILE"
+    ],
+    "envelopes": [
+      {
+        "name": "AURA_GUARD_MAX_CALLS",
+        "value": "64"
+      },
+      {
+        "name": "AURA_GUARD_BODY_TIMEOUT",
+        "value": "30s"
+      },
+      {
+        "name": "AURA_GUARD_MAX_CALLS",
+        "value": "99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": "[::1]:8080"
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": "10.0.2.2:65535"
+      },
+      {
+        "name": "AURA_GUARD_WORKLOAD_DIGEST",
+        "value": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+      },
+      {
+        "name": "AURA_GUARD_SERVICE_TYPE",
+        "value": " "
+      }
+    ],
+    "refused_envelopes": [
+      {
+        "name": "AURA_GUARD_CATALOG_VERSION",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_CHAIN_ID",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_CHECKPOINT_HASH",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_CHECKPOINT_HEIGHT",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_EPOCH",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_INSTALLATION",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_SENDER",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_SERVICE_IDENTITY",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_SERVICE_TYPE",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_WORKLOAD_DIGEST",
+        "value": null
+      },
+      {
+        "name": "AURA_GUARD_MAX_CALLS",
+        "value": ""
+      },
+      {
+        "name": "AURA_GUARD_MAX_CALLS",
+        "value": "999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+      },
+      {
+        "name": "AURA_GUARD_CHAIN_ID",
+        "value": ""
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": "127.0.0.1:08080"
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": "localhost:8080"
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": "127.0.0.1"
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": "[2001:DB8::1]:9090"
+      },
+      {
+        "name": "AURA_GUARD_UPSTREAM",
+        "value": "127.0.0.1:0"
+      },
+      {
+        "name": "AURA_GUARD_WORKLOAD_DIGEST",
+        "value": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB"
+      },
+      {
+        "name": "AURA_GUARD_WORKLOAD_DIGEST",
+        "value": "ababababababababababababababababababababababababababababababab"
+      },
+      {
+        "name": "AURA_GUARD_WORKLOAD_DIGEST",
+        "value": "ababababababababababababababababababababababababababababababababab"
+      },
+      {
+        "name": "AURA_GUARD_WORKLOAD_DIGEST",
+        "value": "agagagagagagagagagagagagagagagagagagagagagagagagagagagagagagagag"
+      }
     ],
     "images": [
       "localhost:5000/a@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -186,6 +310,42 @@
           [
             "AURA_GUARD_EPOCH",
             "1"
+          ],
+          [
+            "AURA_GUARD_CATALOG_VERSION",
+            "1"
+          ],
+          [
+            "AURA_GUARD_CHAIN_ID",
+            "mirrorboards-localnet"
+          ],
+          [
+            "AURA_GUARD_CHECKPOINT_HASH",
+            "abababababababababababababababababababababababababababababababab"
+          ],
+          [
+            "AURA_GUARD_CHECKPOINT_HEIGHT",
+            "7"
+          ],
+          [
+            "AURA_GUARD_INSTALLATION",
+            "aura-localnet"
+          ],
+          [
+            "AURA_GUARD_SENDER",
+            "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+          ],
+          [
+            "AURA_GUARD_SERVICE_IDENTITY",
+            "mania/echo"
+          ],
+          [
+            "AURA_GUARD_SERVICE_TYPE",
+            "xboards.echo.v1.Echo"
+          ],
+          [
+            "AURA_GUARD_WORKLOAD_DIGEST",
+            "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
           ]
         ],
         "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
@@ -196,8 +356,8 @@
         },
         "most_per_block": 9000000
       },
-      "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[\"AURA_GUARD_UPSTREAM=127.0.0.1:65535\",\"A=1\",\"AURA_GUARD_EPOCH=1\"],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":65535,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"16000\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"137438953472\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"34359738368\"}}]}}]}]",
-      "hash": "3e4107c0ea4a48c75f8fb800c0c57be7f904b88a4dceef2d2934f2efc26ec5de",
+      "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[\"AURA_GUARD_UPSTREAM=127.0.0.1:65535\",\"A=1\",\"AURA_GUARD_EPOCH=1\",\"AURA_GUARD_CATALOG_VERSION=1\",\"AURA_GUARD_CHAIN_ID=mirrorboards-localnet\",\"AURA_GUARD_CHECKPOINT_HASH=abababababababababababababababababababababababababababababababab\",\"AURA_GUARD_CHECKPOINT_HEIGHT=7\",\"AURA_GUARD_INSTALLATION=aura-localnet\",\"AURA_GUARD_SENDER=cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"AURA_GUARD_SERVICE_IDENTITY=mania/echo\",\"AURA_GUARD_SERVICE_TYPE=xboards.echo.v1.Echo\",\"AURA_GUARD_WORKLOAD_DIGEST=5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\"],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":65535,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"16000\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"137438953472\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"34359738368\"}}]}}]}]",
+      "hash": "09fc77f72405718038dd8d440b8fcf66856bf5d03132992d9249b59632e3dae0",
       "workload": "26900fe7e2ca95be065904380b52d4fcbddca0cfa182cb11f9c89a12b10cebfb",
       "group": "0a04617572611282010a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c78363312260a09636861696e2d727063121968747470733a2f2f7270632e6578616d706c653a3236363537120c0a06726567696f6e12026575120f0a087465652f74797065120363707512090a047a6f6e651201611a690a42080112090a070a0531363030301a100a0e0a0c31333734333839353334373222180a0764656661756c74120d0a0b33343335393733383336382a050a030a0130320010011a210a0475616374121939303030303030303030303030303030303030303030303030"
     }
