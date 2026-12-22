@@ -3,7 +3,12 @@
 //! `/quote` z nonce, dostawa pakietu) robi ten, kto go uruchamia.
 //!
 //! - Argumenty mówią tylko to, co jawne: komórkę (najem, usługa, izolacja z zamówienia, łańcuch),
-//!   nonce żądania `/quote`, plik z odpowiedzią komórki, warunki pakietu i plik klucza nadawcy.
+//!   usługę manifestu, z której trasy przyszła odpowiedź, wiązanie usługi z łańcucha z bieżącym
+//!   kluczem jej tożsamości, nonce żądania `/quote`, plik z odpowiedzią komórki, warunki pakietu
+//!   i plik klucza nadawcy.
+//! - Pieczętuje tylko dla najmu, usługi manifestu i skrótu konfiguracji strażnika z wiązania
+//!   (FW-316). Wiązanie przychodzi bez dowodu, jak podał je węzeł nadawcy, więc tylko na localnecie
+//!   (K18.6 §5); poza nim dowód jest warunkiem wyjścia.
 //! - Sekrety przychodzą wyłącznie na stdin, po jednym w linii `nazwa=wartość w base64`; nigdy
 //!   w argumentach ani w zmiennych środowiska, które widać w `/proc/<pid>/cmdline` i `environ`.
 //! - Klucz nadawcy (ziarno Ed25519, 64 znaki szesnastkowe) przychodzi ze zwykłego pliku, którego
@@ -19,12 +24,12 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use aura_chain_sdk::binding::{self, ManifestService};
 use aura_chain_sdk::cell::lease::Lease;
-use aura_chain_sdk::cell::quote::{Isolation, Quote};
+use aura_chain_sdk::cell::quote::{Isolation, LOCALNET_CHAIN_ID, Quote};
 use aura_chain_sdk::cell::report_data::{HPKE_KEY_BYTES, Service};
 use aura_chain_sdk::secrets::{
-    self, Cell, Offer, STATE_KEY_BYTES, STATE_KEY_SECRET, SealError, Secrets, ServiceBinding,
-    SystemRandom, Terms,
+    self, Cell, Offer, STATE_KEY_BYTES, STATE_KEY_SECRET, SealError, Secrets, SystemRandom, Terms,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -48,7 +53,7 @@ const REFUSED: u8 = 3;
 #[command(about = "Seal a state key for a cell and check the proof that the cell holds it.")]
 enum Command {
     /// Seal the secrets on stdin for a cell whose report it checks; the package goes to stdout.
-    Seal(SealArgs),
+    Seal(Box<SealArgs>),
     /// Check the proof of the cell that it holds the state key on stdin.
     Held(HeldArgs),
 }
@@ -77,6 +82,22 @@ struct SealArgs {
     /// The chain id of aura as the sender's node reports it.
     #[arg(long)]
     chain_id: String,
+    /// The manifest service whose route of the gateway gave the offer.
+    #[arg(long)]
+    manifest_service: String,
+    /// The number of the identity of the service.
+    #[arg(long)]
+    binding_service: u64,
+    /// The binding of the service as the aura node stores it (`aura.catalog.v1.Binding`), in hex,
+    /// without a proof: only on the localnet.
+    #[arg(long)]
+    binding: String,
+    /// The chain id of Mirrorboards the identity of the service is proven on.
+    #[arg(long)]
+    mirrorboards_chain_id: String,
+    /// The current key of the identity of the service on Mirrorboards, 33 bytes in hex.
+    #[arg(long)]
+    identity_key: String,
     /// The nonce of the /quote request, 64 bytes in hex.
     #[arg(long)]
     nonce: String,
@@ -204,6 +225,20 @@ fn seal(args: &SealArgs) -> Result<Vec<u8>, Failure> {
         .ok()
         .and_then(|bytes| bytes.try_into().ok())
         .ok_or("--config-hash is not 32 bytes in hex")?;
+    let manifest_service =
+        ManifestService::parse(&args.manifest_service).map_err(|error| error.to_string())?;
+    // Wiązanie bez dowodu tylko tam, gdzie nadawca ufa swojemu węzłowi aury (K18.6 §5).
+    if args.chain_id != LOCALNET_CHAIN_ID {
+        return Err(Failure::Sender(format!(
+            "a binding without a proof only on the {LOCALNET_CHAIN_ID} chain"
+        )));
+    }
+    let entry = hex::decode(&args.binding).map_err(|_| "--binding is not hex")?;
+    let identity_key = hex::decode(&args.identity_key).map_err(|_| "--identity-key is not hex")?;
+    let serving = binding::unproven(args.binding_service, &entry)
+        .ok_or("--binding is not a binding the chain stores")?
+        .serving(&args.mirrorboards_chain_id, &identity_key)
+        .map_err(|error| error.to_string())?;
     let offer = offer(&args.offer)?;
     let sender = sender(&args.sender_key)?;
     let secrets = secrets_from_stdin()?;
@@ -225,17 +260,21 @@ fn seal(args: &SealArgs) -> Result<Vec<u8>, Failure> {
     };
     secrets::seal_for_cell(
         &cell,
+        &manifest_service,
+        &serving,
         &nonce,
         &offer,
-        ServiceBinding::NotCheckedDevOrNone,
         &terms,
         &secrets,
         &sender,
         &mut SystemRandom,
     )
     .map_err(|error| match error {
-        SealError::Quote(_) | SealError::Binding => Failure::Refused(error.to_string()),
-        SealError::Empty | SealError::Hpke(_) => Failure::Sender(error.to_string()),
+        // Wiązanie, najem i warunki daje nadawca, a nie komórka: niezgodność to jego błąd.
+        SealError::Quote(_) => Failure::Refused(error.to_string()),
+        SealError::Binding | SealError::Empty | SealError::Hpke(_) => {
+            Failure::Sender(error.to_string())
+        }
     })
 }
 

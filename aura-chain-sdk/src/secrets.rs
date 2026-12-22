@@ -62,6 +62,7 @@ use sha2::Sha256;
 use thiserror::Error;
 use zeroize::Zeroizing;
 
+use crate::binding::{ManifestService, Serving};
 use crate::cell::lease::Lease;
 use crate::cell::quote::{self, Isolation, Quote, QuoteError};
 use crate::cell::report_data::{self, HPKE_KEY_BYTES, Service};
@@ -402,15 +403,6 @@ pub struct Offer {
     pub hpke_key: [u8; HPKE_KEY_BYTES],
 }
 
-/// Sprawdzenie, że usługa najmu to ta, dla której nadawca ma sekrety (AF-Q270). Tego
-/// sprawdzenia jeszcze nie ma: jedyna wartość mówi to wprost i przechodzi tylko dla raportów
-/// `dev` i `none`, więc pierwszy raport sprzętowy nie przejdzie bez niego.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ServiceBinding {
-    /// Wiązania usługi z najmem nikt nie sprawdził (AF-Q270 czeka); tylko `dev` i `none`.
-    NotCheckedDevOrNone,
-}
-
 /// Warunki pakietu: epoka klucza (FW-208), czas podpisu i najmniejsza wysokość aury (FW-309)
 /// oraz skrót jawnej konfiguracji strażnika, którą nadawca zna (FW-306,
 /// [`crate::cell::guard_config::GuardConfig::hash`]). `issued_at` to dokładna chwila podpisu
@@ -430,7 +422,9 @@ pub struct Terms {
 pub enum SealError {
     #[error("the report of the cell: {0}")]
     Quote(#[from] QuoteError),
-    #[error("the binding of the service is not checked, so only dev and none reports pass")]
+    #[error(
+        "the binding of the service names another lease, manifest service or guard configuration"
+    )]
     Binding,
     #[error("there are no secrets to seal")]
     Empty,
@@ -438,28 +432,29 @@ pub enum SealError {
     Hpke(String),
 }
 
-/// Pieczętuje `secrets` dla komórki `cell`, która na żądanie z `nonce` dała `offer`, z warunkami
-/// `terms`, podpisane kluczem `sender`. Najpierw sprawdza raport ([`quote::verify`] z
-/// `report_data` domeny sekretów, które liczy sam) i wiązanie usługi, a dopiero potem szyfruje.
+/// Pieczętuje `secrets` dla komórki `cell` usługi manifestu `manifest_service`, która na żądanie
+/// z `nonce` dała `offer`, z warunkami `terms`, podpisane kluczem `sender`. Najpierw sprawdza, że
+/// wiązanie usługi `binding` wskazuje ten najem, tę usługę manifestu i ten skrót konfiguracji
+/// strażnika (FW-316), potem raport ([`quote::verify`] z `report_data` domeny sekretów, które liczy
+/// sam; raportu sprzętowego jeszcze nie przyjmuje), a dopiero potem szyfruje.
 #[allow(clippy::too_many_arguments)]
 pub fn seal_for_cell<R: CryptoRng + RngCore>(
     cell: &Cell<'_>,
+    manifest_service: &ManifestService,
+    binding: &Serving,
     nonce: &[u8; 64],
     offer: &Offer,
-    binding: ServiceBinding,
     terms: &Terms,
     secrets: &Secrets,
     sender: &SigningKey,
     rng: &mut R,
 ) -> Result<Vec<u8>, SealError> {
-    // Najpierw wiązanie usługi: bez niego raport sprzętowy nie przejdzie, także gdy
-    // `quote::verify` zacznie je sprawdzać.
-    match binding {
-        ServiceBinding::NotCheckedDevOrNone => {
-            if !matches!(offer.quote.tee_platform.as_str(), "dev" | "none") {
-                return Err(SealError::Binding);
-            }
-        }
+    let target = binding.target();
+    if target.lease != *cell.lease
+        || target.manifest_service != *manifest_service
+        || target.guard_config_hash != terms.config
+    {
+        return Err(SealError::Binding);
     }
     let want =
         report_data::secrets_data(cell.lease, cell.service, Suite::One, &offer.hpke_key, nonce);

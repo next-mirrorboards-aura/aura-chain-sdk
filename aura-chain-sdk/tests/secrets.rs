@@ -1,17 +1,20 @@
 //! Pakiet sekretów komórki: nadawca pieczętuje po sprawdzeniu raportu, komórka otwiera tylko
 //! własny pakiet i każdą odmowę nazywa.
 
+use aura_chain_sdk::binding::{self, ManifestService, Serving};
 use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::cell::quote::{
     DEV_MAGIC, Isolation, LOCALNET_CHAIN_ID, NONE_MAGIC, Quote, QuoteError,
 };
 use aura_chain_sdk::cell::report_data::{self, Service};
+use aura_chain_sdk::proto::aura::catalog::v1 as proto;
+use buffa::Message as _;
 use std::cell::RefCell;
 
 use aura_chain_sdk::secrets::{
     self, Cell, Delivered, FORMAT, HpkeSecret, MOST_SECRETS, MOST_VALUE_BYTES, Offer, OpenError,
-    OpenedFor, PACKAGE_TAG, Recipient, STATE_KEY_SECRET, SealError, Secrets, SenderKey,
-    ServiceBinding, Terms, held_proof, verify_held,
+    OpenedFor, PACKAGE_TAG, Recipient, STATE_KEY_SECRET, SealError, Secrets, SenderKey, Terms,
+    held_proof, verify_held,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -20,6 +23,34 @@ use hpke::rand_core::{CryptoRng, RngCore};
 use mirrorboards_chain_sdk::envelope::{self, EnvelopeError, Suite, cbor};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
+
+/// Usługa manifestu, dla której nadawca pieczętuje.
+fn echo() -> ManifestService {
+    ManifestService::parse("echo").unwrap()
+}
+
+/// Wiązanie usługi na najem `lease`, usługę manifestu `echo` i skrót konfiguracji `config`, jak je
+/// zapisuje łańcuch, przeczytane bez dowodu i podpisane bieżącym kluczem tożsamości.
+fn serving(lease: &str, config: [u8; 32]) -> Serving {
+    serving_for(lease, "echo", config)
+}
+
+fn serving_for(lease: &str, manifest_service: &str, config: [u8; 32]) -> Serving {
+    let entry = proto::Binding {
+        lease: lease.to_owned(),
+        manifest_service: manifest_service.to_owned(),
+        guard_config_hash: config.to_vec(),
+        sequence: 1,
+        mirrorboards_chain_id: "mirrorboards-localnet".to_owned(),
+        key: vec![2; 33],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    binding::unproven(12, &entry)
+        .unwrap()
+        .serving("mirrorboards-localnet", &[2; 33])
+        .unwrap()
+}
 
 /// Deterministyczne źródło tylko dla testów: SHA-256 ziarna i licznika.
 struct TestRng(u64);
@@ -145,9 +176,10 @@ fn seal_secrets(world: &mut World, secrets: &Secrets) -> Vec<u8> {
     };
     secrets::seal_for_cell(
         &cell,
+        &echo(),
+        &serving(LEASE, CONFIG),
         &NONCE,
         &offer,
-        ServiceBinding::NotCheckedDevOrNone,
         &TERMS,
         secrets,
         &world.sender,
@@ -212,9 +244,10 @@ fn a_plain_lease_takes_a_none_report_and_a_tee_lease_does_not() {
     let plain = cell(&world, Isolation::Plain);
     let package = secrets::seal_for_cell(
         &plain,
+        &echo(),
+        &serving(LEASE, CONFIG),
         &NONCE,
         &none,
-        ServiceBinding::NotCheckedDevOrNone,
         &TERMS,
         &state_key(),
         &world.sender,
@@ -227,9 +260,10 @@ fn a_plain_lease_takes_a_none_report_and_a_tee_lease_does_not() {
     assert!(matches!(
         secrets::seal_for_cell(
             &tee,
+            &echo(),
+            &serving(LEASE, CONFIG),
             &NONCE,
             &none,
-            ServiceBinding::NotCheckedDevOrNone,
             &TERMS,
             &state_key(),
             &world.sender,
@@ -253,9 +287,10 @@ fn a_sender_seals_nothing_for_a_report_it_did_not_ask_for() {
     let mut try_seal = |offer: &Offer, nonce: &[u8; 64], cell: &Cell<'_>| {
         secrets::seal_for_cell(
             cell,
+            &echo(),
+            &serving(&cell.lease.to_string(), CONFIG),
             nonce,
             offer,
-            ServiceBinding::NotCheckedDevOrNone,
             &TERMS,
             &state_key(),
             &world.sender,
@@ -312,13 +347,13 @@ fn a_sender_seals_nothing_for_a_report_it_did_not_ask_for() {
         Err(SealError::Quote(QuoteError::DevOffLocalnet(_)))
     ));
 
-    // SNP i TDX: bez sprawdzonego wiązania usługi (AF-Q270) odmowa, zanim ktokolwiek obejrzy
-    // raport, i zanim cokolwiek się zaszyfruje (H4).
+    // SNP i TDX: raportu sprzętowego nikt jeszcze nie sprawdza, więc odmowa, zanim cokolwiek się
+    // zaszyfruje (H4).
     for platform in ["snp", "tdx"] {
         let hardware = offer(&world, platform, b"");
         assert!(matches!(
             try_seal(&hardware, &NONCE, &tee),
-            Err(SealError::Binding)
+            Err(SealError::Quote(QuoteError::Unsupported(_)))
         ));
     }
 
@@ -327,9 +362,10 @@ fn a_sender_seals_nothing_for_a_report_it_did_not_ask_for() {
     assert_eq!(
         secrets::seal_for_cell(
             &tee,
+            &echo(),
+            &serving(LEASE, CONFIG),
             &NONCE,
             &good,
-            ServiceBinding::NotCheckedDevOrNone,
             &TERMS,
             &none,
             &world.sender,
@@ -617,5 +653,49 @@ fn the_state_key_is_the_only_secret_of_its_package() {
         assert_eq!(refused.names, names);
         let shown = refused.to_string();
         assert!(!shown.contains("94") && !shown.contains("5e"), "{shown}");
+    }
+}
+
+/// Nadawca pieczętuje tylko dla najmu, usługi manifestu i konfiguracji strażnika z wiązania usługi
+/// (FW-316): każde z nich inne w wiązaniu to odmowa przed raportem, choć raport jest dobry.
+#[test]
+fn a_sender_seals_only_for_the_lease_service_and_configuration_of_the_binding() {
+    let world = world();
+    let tee = cell(&world, Isolation::Tee);
+    let good = offer(&world, "dev", &DEV_MAGIC);
+    let seal = |binding: &Serving, manifest_service: &ManifestService| {
+        secrets::seal_for_cell(
+            &tee,
+            manifest_service,
+            binding,
+            &NONCE,
+            &good,
+            &TERMS,
+            &state_key(),
+            &world.sender,
+            &mut TestRng(5),
+        )
+    };
+
+    assert!(seal(&serving(LEASE, CONFIG), &echo()).is_ok());
+    for (name, binding, manifest_service) in [
+        ("another lease", serving(OTHER_LEASE, CONFIG), echo()),
+        (
+            "another manifest service",
+            serving_for(LEASE, "web", CONFIG),
+            echo(),
+        ),
+        ("another configuration", serving(LEASE, [5; 32]), echo()),
+        (
+            "the delivery for another manifest service",
+            serving(LEASE, CONFIG),
+            ManifestService::parse("web").unwrap(),
+        ),
+    ] {
+        assert_eq!(
+            seal(&binding, &manifest_service),
+            Err(SealError::Binding),
+            "{name}"
+        );
     }
 }

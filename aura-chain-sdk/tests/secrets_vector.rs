@@ -4,20 +4,51 @@
 //! (`AURA_SECRETS_UPDATE_VECTOR=1 cargo test -p aura-chain-sdk --test secrets_vector`), a każdy
 //! inny przebieg sprawdza, że daje dokładnie te bajty i że komórka je otwiera.
 
+use aura_chain_sdk::binding::{self, ManifestService, Serving};
 use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::cell::quote::{DEV_MAGIC, Isolation, LOCALNET_CHAIN_ID, Quote};
 use aura_chain_sdk::cell::report_data::{self, Service};
+use aura_chain_sdk::proto::aura::catalog::v1 as proto;
 use aura_chain_sdk::secrets::{
-    self, Cell, HpkeSecret, Offer, Recipient, Secrets, SenderKey, ServiceBinding, Terms,
+    self, Cell, HpkeSecret, Offer, Recipient, Secrets, SenderKey, Terms,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use buffa::Message as _;
 use ed25519_consensus::SigningKey;
 use hpke::rand_core::{RngCore, SeedableRng};
 use mirrorboards_chain_sdk::envelope::Suite;
 use rand_chacha::ChaCha20Rng;
 use serde::Serialize;
 use zeroize::Zeroizing;
+
+/// Usługa manifestu, dla której nadawca pieczętuje.
+fn echo() -> ManifestService {
+    ManifestService::parse("echo").unwrap()
+}
+
+/// Wiązanie usługi na najem `lease`, usługę manifestu `echo` i skrót konfiguracji `config`, jak je
+/// zapisuje łańcuch, przeczytane bez dowodu i podpisane bieżącym kluczem tożsamości.
+fn serving(lease: &str, config: [u8; 32]) -> Serving {
+    serving_for(lease, "echo", config)
+}
+
+fn serving_for(lease: &str, manifest_service: &str, config: [u8; 32]) -> Serving {
+    let entry = proto::Binding {
+        lease: lease.to_owned(),
+        manifest_service: manifest_service.to_owned(),
+        guard_config_hash: config.to_vec(),
+        sequence: 1,
+        mirrorboards_chain_id: "mirrorboards-localnet".to_owned(),
+        key: vec![2; 33],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    binding::unproven(12, &entry)
+        .unwrap()
+        .serving("mirrorboards-localnet", &[2; 33])
+        .unwrap()
+}
 
 const FILE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -116,9 +147,10 @@ fn vector() -> Vector {
     };
     let package = secrets::seal_for_cell(
         &cell,
+        &echo(),
+        &serving(LEASE, TERMS.config),
         &NONCE,
         &offer,
-        ServiceBinding::NotCheckedDevOrNone,
         &TERMS,
         &all,
         &sender,

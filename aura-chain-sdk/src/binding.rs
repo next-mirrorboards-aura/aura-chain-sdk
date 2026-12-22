@@ -3,8 +3,9 @@
 //! reguły ma Go (`catalogv1`), a obie strony czytają wektory `testdata/catalog/binding.json`.
 //!
 //! Adres, najem i skrót konfiguracji strażnika wychodzą z tego modułu tylko jako [`Serving`],
-//! którego nie da się zbudować bez dowodu wpisu i bez bieżącego klucza tożsamości usługi. Łańcuch
-//! aury nie sprawdza, czy najem jest aktywny: robi to każdy, kto czyta wiązanie.
+//! którego nie da się zbudować bez bieżącego klucza tożsamości usługi i bez dowodu wpisu; jedyny
+//! wyjątek to [`unproven`], wpis od węzła, któremu czytający ufa, tylko na localnecie (K18.6 §5).
+//! Łańcuch aury nie sprawdza, czy najem jest aktywny: robi to każdy, kto czyta wiązanie.
 
 use buffa::Message as _;
 use buffa_types::google::protobuf::Any;
@@ -328,6 +329,14 @@ pub fn proven(
     decode(service, &proven.value)
         .map(Some)
         .ok_or(BindingError::Undecodable)
+}
+
+/// Wiązanie usługi `service` z bajtów jej wpisu `entry` bez dowodu, tak jak podał je węzeł: tylko
+/// dla czytającego, który ufa swojemu węzłowi aury, czyli nadawcy sekretów na localnecie (K18.6 §5).
+/// Poza localnetem wiązanie przychodzi tylko z dowodem ([`proven`]). `None`, gdy bajty nie są
+/// wiązaniem, jakie zapisuje łańcuch.
+pub fn unproven(service: u64, entry: &[u8]) -> Option<Binding> {
+    decode(service, entry)
 }
 
 /// Wiązanie z bajtów wpisu, w kształcie, jaki zapisuje łańcuch: licznik od 1, łańcuch i klucz, które

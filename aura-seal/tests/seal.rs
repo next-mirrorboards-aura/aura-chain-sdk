@@ -7,9 +7,11 @@ use std::process::{Command, Output, Stdio};
 use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::cell::quote::DEV_MAGIC;
 use aura_chain_sdk::cell::report_data::{self, Service};
+use aura_chain_sdk::proto::aura::catalog::v1 as proto;
 use aura_chain_sdk::secrets::{self, HpkeSecret, Recipient, SenderKey};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use buffa::Message as _;
 use ed25519_consensus::SigningKey;
 use hpke::rand_core::{CryptoRng, RngCore};
 use mirrorboards_chain_sdk::envelope::Suite;
@@ -17,6 +19,24 @@ use mirrorboards_chain_sdk::envelope::Suite;
 const LEASE: &str = "akash1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnwduagr/1/1/1/akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f";
 const SECRET: &[u8] = b"the-state-key-of-the-guard-0123456789";
 const SEED: [u8; 32] = [9; 32];
+
+/// Bieżący klucz tożsamości usługi w testach.
+const IDENTITY_KEY: [u8; 33] = [2; 33];
+
+/// Wiązanie usługi, jak je zapisuje łańcuch, w hex, z polami `edit` zmienionymi.
+fn binding(edit: impl FnOnce(&mut proto::Binding)) -> String {
+    let mut entry = proto::Binding {
+        lease: LEASE.to_owned(),
+        manifest_service: "echo".to_owned(),
+        guard_config_hash: vec![4; 32],
+        sequence: 1,
+        mirrorboards_chain_id: "mirrorboards-localnet".to_owned(),
+        key: IDENTITY_KEY.to_vec(),
+        ..Default::default()
+    };
+    edit(&mut entry);
+    hex::encode(entry.encode_to_vec())
+}
 
 struct TestRng(u8);
 
@@ -80,6 +100,14 @@ fn seal(fixture: &Fixture, extra: &[(&str, &str)], stdin: &[u8]) -> Output {
         ("--service", "mania/echo".to_owned()),
         ("--isolation", "tee".to_owned()),
         ("--chain-id", "aura-localnet".to_owned()),
+        ("--manifest-service", "echo".to_owned()),
+        ("--binding-service", "12".to_owned()),
+        ("--binding", binding(|_| {})),
+        (
+            "--mirrorboards-chain-id",
+            "mirrorboards-localnet".to_owned(),
+        ),
+        ("--identity-key", hex::encode(IDENTITY_KEY)),
         ("--nonce", hex::encode([3; 64])),
         (
             "--offer",
@@ -169,6 +197,14 @@ fn every_refusal_is_named_and_never_shows_the_secret() {
     let fixture = fixture();
     let good = line("state-key", SECRET);
     let zeros = "00".repeat(64);
+    let other_config = hex::encode([5; 32]);
+    let other_lease = binding(|entry| entry.lease = LEASE.replace("/1/1/1/", "/2/1/1/"));
+    let revoked = binding(|entry| {
+        entry.lease.clear();
+        entry.manifest_service.clear();
+        entry.guard_config_hash.clear();
+    });
+    let other_key = hex::encode([3; 33]);
     let cases: Vec<Refusal> = vec![
         (
             vec![("--nonce", zeros.as_str())],
@@ -178,7 +214,7 @@ fn every_refusal_is_named_and_never_shows_the_secret() {
         (
             vec![("--chain-id", "aura-1")],
             good.clone(),
-            "only on the localnet chain",
+            "a binding without a proof only on the aura-localnet chain",
         ),
         (vec![("--isolation", "plain")], good.clone(), "isolation"),
         (
@@ -187,6 +223,47 @@ fn every_refusal_is_named_and_never_shows_the_secret() {
             "the report is not for what was asked",
         ),
         (vec![("--lease", "x")], good.clone(), "not a lease"),
+        // Wiązanie daje nadawca: każda niezgodność z tym, dla kogo pieczętuje, to jego błąd.
+        (
+            vec![("--manifest-service", "web")],
+            good.clone(),
+            "the binding of the service names another lease",
+        ),
+        (
+            vec![("--config-hash", other_config.as_str())],
+            good.clone(),
+            "the binding of the service names another lease",
+        ),
+        (
+            vec![("--binding", other_lease.as_str())],
+            good.clone(),
+            "the binding of the service names another lease",
+        ),
+        (
+            vec![("--binding", revoked.as_str())],
+            good.clone(),
+            "the binding of the service is revoked",
+        ),
+        (
+            vec![("--identity-key", other_key.as_str())],
+            good.clone(),
+            "signed by another key",
+        ),
+        (
+            vec![("--mirrorboards-chain-id", "mirrorboards-1")],
+            good.clone(),
+            "another Mirrorboards chain",
+        ),
+        (
+            vec![("--binding", "0a")],
+            good.clone(),
+            "--binding is not a binding the chain stores",
+        ),
+        (
+            vec![("--manifest-service", "Echo")],
+            good.clone(),
+            "manifest service",
+        ),
         (vec![("--config-hash", "zz")], good.clone(), "--config-hash"),
         (
             vec![],
@@ -217,11 +294,7 @@ fn every_refusal_is_named_and_never_shows_the_secret() {
         (vec![], vec![b'a'; 64 * 1024 + 1], "longer than"),
     ];
     // Raport, którego nadawca nie przyjmuje, ma swój kod wyjścia; reszta to błąd nadawcy.
-    let of_the_report = [
-        "the report is not for what was asked",
-        "only on the localnet chain",
-        "isolation",
-    ];
+    let of_the_report = ["the report is not for what was asked", "isolation"];
     for (extra, stdin, want) in cases {
         let output = seal(&fixture, &extra, &stdin);
         let stderr = String::from_utf8_lossy(&output.stderr);
