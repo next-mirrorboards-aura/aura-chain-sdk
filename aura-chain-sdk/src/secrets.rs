@@ -39,8 +39,10 @@
 //! tym kluczem; jego skrótu ani podpisu (ZIP-215 dopuszcza inne kodowania tego samego podpisu)
 //! nie wolno używać jako znacznika przeciw powtórkom.
 //!
-//! Klucz nadawcy podpisuje tylko pakiety ([`PACKAGE_TAG`]): rozdział domen podpisu stoi na tym, że
-//! nigdzie indziej nie podpisuje. Izolację najmu i łańcuch ([`Cell`]) nadawca bierze ze stanu
+//! Klucz nadawcy podpisuje dwie rzeczy, każdą z własnym znacznikiem na początku: pakiety
+//! ([`PACKAGE_TAG`]) i żądania do bramy providera (`SenderRequestTag` w Go, `aura/cell/v1alpha1`).
+//! Żaden znacznik nie jest początkiem innego, więc podpis jednej treści nigdy nie jest podpisem
+//! drugiej; pełną listę trzyma `testdata/cell/sender-request.json`. Izolację najmu i łańcuch ([`Cell`]) nadawca bierze ze stanu
 //! sprawdzonego lekkim klientem; aura-seal na localnecie dostaje je w argumentach.
 
 use std::collections::BTreeMap;

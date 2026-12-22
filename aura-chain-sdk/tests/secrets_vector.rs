@@ -179,3 +179,13 @@ fn the_package_of_the_golden_vector_holds_byte_for_byte() {
          needs a new vector on purpose (AURA_SECRETS_UPDATE_VECTOR=1)"
     );
 }
+
+/// Klucz nadawcy podpisuje też żądania do bramy (Go, `aura/cell/v1alpha1`). Plik tych wektorów trzyma
+/// wszystkie jego znaczniki; test Go sprawdza, że żaden nie jest początkiem innego.
+#[test]
+fn the_tag_of_a_package_is_one_of_the_tags_of_the_sender() {
+    let file: serde_json::Value =
+        serde_json::from_str(include_str!("../../testdata/cell/sender-request.json")).unwrap();
+    let package = std::str::from_utf8(secrets::PACKAGE_TAG).unwrap();
+    assert!(file["tags"].as_array().unwrap().contains(&package.into()));
+}
