@@ -125,7 +125,8 @@ pub struct Offer {
 }
 
 impl Offer {
-    /// Otwarta oferta `bid` na jedyne zlecenie wdrożenia `dseq` konta `owner`; `None`, gdy to inna.
+    /// Otwarta oferta `bid` na jedyne zlecenie wdrożenia `dseq` konta `owner`; `None`, gdy to inna
+    /// albo gdy łańcuch przyjął ją w zapisie, którego `Offer` nie ma, np. z adresem wielkimi literami.
     #[cfg(feature = "rpc")]
     pub(crate) fn of(
         bid: &crate::proto::akash::market::v1beta5::Bid,

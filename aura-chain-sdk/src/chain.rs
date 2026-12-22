@@ -311,8 +311,9 @@ where
     }
 
     /// Otwarte oferty na zlecenie wdrożenia `dseq` konta `owner`, najwyżej [`MAX_OFFERS`], bez dowodu:
-    /// węzeł może ofertę ukryć. Oferta na inne zlecenie albo nieczytelna to błąd.
-    pub async fn offers(&self, owner: &str, dseq: u64) -> Result<Vec<Offer>, ChainError> {
+    /// węzeł może ofertę ukryć. Druga liczba mówi, ile ofert pominięto, bo nie są na to zlecenie albo nie
+    /// dają się przeczytać: treść oferty pisze provider, więc jedna taka nie zabiera pozostałych.
+    pub async fn offers(&self, owner: &str, dseq: u64) -> Result<(Vec<Offer>, usize), ChainError> {
         let request = QueryBidsRequest {
             filters: BidFilters {
                 owner: owner.to_owned(),
@@ -324,20 +325,13 @@ where
             pagination: first(MAX_OFFERS).into(),
             ..Default::default()
         };
-        self.market
-            .bids(request)
-            .await?
-            .into_owned()
-            .bids
+        let bids = self.market.bids(request).await?.into_owned().bids;
+        let offers: Vec<Offer> = bids
             .iter()
-            .map(|answer| {
-                answer
-                    .bid
-                    .as_option()
-                    .and_then(|bid| Offer::of(bid, owner, dseq))
-                    .ok_or(ChainError::Unreadable("a bid on another order"))
-            })
-            .collect()
+            .filter_map(|answer| Offer::of(answer.bid.as_option()?, owner, dseq))
+            .collect();
+        let skipped = bids.len() - offers.len();
+        Ok((offers, skipped))
     }
 
     /// Numery otwartych wdrożeń konta `owner`, rosnąco, i czy węzeł ma ich więcej niż

@@ -67,7 +67,12 @@ impl market::Query for Fake {
         assert_eq!(filters.state, "open");
         assert_eq!(request.pagination.as_option().unwrap().limit, MAX_OFFERS);
         let bids = match filters.dseq {
-            7 => vec![bid(|_, _| ())],
+            // Adres wielkimi literami jest dla łańcucha tym samym adresem i zostaje w ofercie.
+            7 => vec![
+                bid(|id, _| id.provider = PROVIDER.to_uppercase()),
+                bid(|_, _| ()),
+                bid(|id, _| id.owner = id.owner.to_uppercase()),
+            ],
             // Kolejne zmiany jednej oferty: każda sprawia, że to nie jest oferta na to zlecenie.
             100 => vec![bid(|id, _| id.dseq = 8)],
             101 => vec![bid(|id, _| (id.dseq, id.gseq) = (101, 2))],
@@ -247,18 +252,21 @@ async fn the_node_lists_only_what_was_asked_for() {
 
     assert_eq!(
         chain.offers("akash1tenant", 7).await.unwrap(),
-        [Offer {
-            provider: PROVIDER.to_owned(),
-            price: Price {
-                denom: "uact".to_owned(),
-                amount: 1530 * DECIMAL,
-            },
-        }]
+        (
+            vec![Offer {
+                provider: PROVIDER.to_owned(),
+                price: Price {
+                    denom: "uact".to_owned(),
+                    amount: 1530 * DECIMAL,
+                },
+            }],
+            2
+        )
     );
-    assert_eq!(chain.offers("akash1tenant", 9).await.unwrap(), []);
+    assert_eq!(chain.offers("akash1tenant", 9).await.unwrap(), (vec![], 0));
     for dseq in 100..=108 {
-        let answer = chain.offers("akash1tenant", dseq).await;
-        assert!(matches!(answer, Err(ChainError::Unreadable(_))), "{dseq}");
+        let answer = chain.offers("akash1tenant", dseq).await.unwrap();
+        assert_eq!(answer, (vec![], 1), "{dseq}");
     }
 
     for (owner, expected) in [
