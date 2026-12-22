@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"sync/atomic"
 	"time"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -36,6 +37,14 @@ const LocalnetChainID = "aura-localnet"
 // senderCallTimeout bounds one call of a sender to the gateway, the handshake of the stream
 // included.
 const senderCallTimeout = 30 * time.Second
+
+// mostHeaderBytes bounds the header of an answer of the gateway, the answer to the handshake of the
+// stream of the cells included.
+const mostHeaderBytes = 16 << 10
+
+// errHeaderTooLarge is an answer to the handshake of the stream of the cells whose header does not
+// end within mostHeaderBytes.
+var errHeaderTooLarge = fmt.Errorf("the header of the answer of the gateway is above %d bytes", mostHeaderBytes)
 
 // ErrPrivateGateway is a gateway whose host resolves to an address no sender may call: loopback,
 // private, link-local, unspecified or multicast, outside the localnet.
@@ -254,7 +263,8 @@ func (g *SenderGateway) Cells(ctx context.Context, lease mtypes.LeaseID, service
 	}
 	endpoint := *req.URL
 	endpoint.Scheme = schemeWSS
-	conn, response, err := g.dialer().DialContext(handshake, endpoint.String(), http.Header{"Authorization": req.Header["Authorization"]})
+	var dialed *handshakeConn
+	conn, response, err := g.dialer(&dialed).DialContext(handshake, endpoint.String(), http.Header{"Authorization": req.Header["Authorization"]})
 	if err != nil {
 		if errors.Is(err, websocket.ErrBadHandshake) && response != nil {
 			_ = response.Body.Close()
@@ -263,6 +273,8 @@ func (g *SenderGateway) Cells(ctx context.Context, lease mtypes.LeaseID, service
 
 		return nil, err
 	}
+	// The handshake is over: from here the stream bounds each message, not the bytes in all.
+	dialed.handshakeDone()
 	conn.SetReadLimit(cell.MostCellsMessageBytes)
 	if err := conn.SetReadDeadline(time.Now().Add(PingWait)); err != nil {
 		_ = conn.Close()
@@ -331,13 +343,21 @@ func (g *SenderGateway) Cells(ctx context.Context, lease mtypes.LeaseID, service
 }
 
 // dialer is the WebSocket dialer of the stream of the cells: no proxy, the checked address, the
-// certificate of the provider on the chain.
-func (g *SenderGateway) dialer() *websocket.Dialer {
+// certificate of the provider on the chain, and a connection that reads at most mostHeaderBytes
+// until the handshake is done; it puts that connection in dialed.
+func (g *SenderGateway) dialer(dialed **handshakeConn) *websocket.Dialer {
 	return &websocket.Dialer{
-		Proxy:             nil,
-		NetDialTLSContext: g.dialTLS,
-		HandshakeTimeout:  senderCallTimeout,
-		ReadBufferSize:    cell.MostCellsMessageBytes,
+		Proxy: nil,
+		NetDialTLSContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			conn, err := g.dialTLS(ctx, network, address)
+			if err != nil {
+				return nil, err
+			}
+			*dialed = newHandshakeConn(conn, mostHeaderBytes)
+			return *dialed, nil
+		},
+		HandshakeTimeout: senderCallTimeout,
+		ReadBufferSize:   cell.MostCellsMessageBytes,
 	}
 }
 
@@ -350,7 +370,45 @@ func (g *SenderGateway) transport() *http.Transport {
 		DisableKeepAlives:  true,
 		ForceAttemptHTTP2:  false,
 		DisableCompression: true,
+		// The answers of the gateway are small; their header is never above this.
+		MaxResponseHeaderBytes: mostHeaderBytes,
 	}
+}
+
+// handshakeConn is a connection that reads at most a number of bytes until its handshake is done,
+// and without a bound after it. The reader of the handshake may take a little of the stream with
+// the header; the bound counts that too.
+type handshakeConn struct {
+	net.Conn
+	// left is what the connection may still read; below zero once the handshake is done.
+	left atomic.Int64
+}
+
+func newHandshakeConn(conn net.Conn, most int64) *handshakeConn {
+	c := &handshakeConn{Conn: conn}
+	c.left.Store(most)
+	return c
+}
+
+func (c *handshakeConn) Read(p []byte) (int, error) {
+	left := c.left.Load()
+	if left < 0 {
+		return c.Conn.Read(p)
+	}
+	if left == 0 {
+		return 0, errHeaderTooLarge
+	}
+	if int64(len(p)) > left {
+		p = p[:left]
+	}
+	n, err := c.Conn.Read(p)
+	c.left.Add(-int64(n))
+	return n, err
+}
+
+// handshakeDone lifts the bound: the stream bounds each of its messages.
+func (c *handshakeConn) handshakeDone() {
+	c.left.Store(-1)
 }
 
 // dialTLS connects to an address of the host of the gateway that passes the rules of an address

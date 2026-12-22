@@ -384,7 +384,7 @@ func TestTheSenderCallsNoPrivateAddressAndNoProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gateway.transport().Proxy != nil || gateway.dialer().Proxy != nil {
+	if gateway.transport().Proxy != nil || gateway.dialer(new(*handshakeConn)).Proxy != nil {
 		t.Fatal("a proxy stands between the sender and the gateway")
 	}
 }
@@ -398,5 +398,90 @@ func TestTheSenderFollowsNoRedirect(t *testing.T) {
 	answer, err := rig.gateway.Secrets(context.Background(), rig.lease, "echo", SenderTarget{Pod: "p", Run: senderRun}, []byte("package"))
 	if err != nil || answer.Status != http.StatusTemporaryRedirect || rig.reached.Load() != 1 {
 		t.Fatalf("%+v, %v, %d requests", answer, err, rig.reached.Load())
+	}
+}
+
+// The header of an answer of the gateway is bounded, at a call and at the handshake of the stream
+// of the cells: a header within the bound passes, one above it ends the call.
+func TestTheHeaderOfAnAnswerOfTheGatewayIsBounded(t *testing.T) {
+	upgrader := websocket.Upgrader{}
+	for _, c := range []struct {
+		name   string
+		header int
+		passes bool
+	}{
+		{"within the bound", mostHeaderBytes / 2, true},
+		{"above the bound", mostHeaderBytes + 1, false},
+	} {
+		rig := newSenderRig(t, func(w http.ResponseWriter, r *http.Request, request cell.SenderRequest) {
+			big := http.Header{"X-Long": {strings.Repeat("x", c.header)}}
+			if request.Route != cell.SenderCells {
+				w.Header()["X-Long"] = big["X-Long"]
+				_, _ = w.Write([]byte(`{}`))
+				return
+			}
+			conn, err := upgrader.Upgrade(w, r, big)
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"synced":true}`))
+			_, _, _ = conn.ReadMessage()
+		})
+
+		_, err := rig.gateway.Guard(context.Background(), rig.lease, "echo")
+		if called := err == nil || !strings.Contains(err.Error(), "header"); called != c.passes {
+			t.Errorf("%s: the call ended with %v", c.name, err)
+		}
+		cells, err := rig.gateway.Cells(context.Background(), rig.lease, "echo")
+		if (err == nil) != c.passes {
+			t.Fatalf("%s: the handshake of the stream ended with %v", c.name, err)
+		}
+		if err != nil {
+			if !errors.Is(err, errHeaderTooLarge) {
+				t.Errorf("%s: %v", c.name, err)
+			}
+			continue
+		}
+		if message := <-cells.Stream; !message.Synced {
+			t.Errorf("%s: %+v", c.name, message)
+		}
+	}
+}
+
+// The bound of the header ends with the handshake: the stream of the cells reads far more than it
+// in its messages, each within its own bound.
+func TestTheStreamOfTheCellsReadsBeyondTheBoundOfTheHeader(t *testing.T) {
+	upgrader := websocket.Upgrader{}
+	message := []byte(`{"cell":{"service":"echo","pod":"echo-0","uid":"u","run":"` + senderRun + `","started":true,"ready":false,"guard":"awaiting_secrets"}}`)
+	count := 4*mostHeaderBytes/len(message) + 1
+	rig := newSenderRig(t, func(w http.ResponseWriter, r *http.Request, _ cell.SenderRequest) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		for range count {
+			_ = conn.WriteMessage(websocket.TextMessage, message)
+		}
+		_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"synced":true}`))
+		_, _, _ = conn.ReadMessage()
+	})
+
+	cells, err := rig.gateway.Cells(context.Background(), rig.lease, "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for got := 0; ; got++ {
+		next, ok := <-cells.Stream
+		if !ok {
+			t.Fatalf("the stream ended after %d messages: %s", got, <-cells.OnClose)
+		}
+		if next.Synced {
+			if got != count {
+				t.Fatalf("%d messages before synced, want %d", got, count)
+			}
+			return
+		}
 	}
 }
