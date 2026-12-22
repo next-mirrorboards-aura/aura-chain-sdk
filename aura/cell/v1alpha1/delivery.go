@@ -3,6 +3,7 @@ package v1alpha1
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strings"
 )
 
@@ -76,10 +77,50 @@ type CellEvent struct {
 	// Started: aura-cell przeszła sondę startu w tym przebiegu, a pod działa (Running), więc brama
 	// może jej dostarczyć pakiet. Pod w Pending ma false, także gdy aura-cell już wstała.
 	Started bool `json:"started"`
-	// Ready: kontener aura-cell jest gotowy, czyli strażnik ma klucz stanu (nie gotowość poda).
+	// Ready: kontener aura-cell jest gotowy (nie gotowość poda). Niegotowy nie znaczy bez klucza:
+	// to mówi Guard.
 	Ready bool `json:"ready"`
+	// Guard to stan strażnika, który brama czyta z aura-cell przy każdej zmianie poda.
+	Guard GuardStage `json:"guard"`
 	// Gone: pod zniknął; pozostałe pola jak przy ostatniej zmianie.
 	Gone bool `json:"gone"`
+}
+
+// AwaitsKey mówi, czy tej komórce brama może teraz dostarczyć klucz stanu, a strażnik go nie ma. Tylko
+// wtedy nadawca prosi o raport.
+func (e CellEvent) AwaitsKey() bool {
+	return e.Started && !e.Gone && e.Guard == GuardAwaitingSecrets
+}
+
+// GuardStage to stan strażnika komórki, pod nazwą z `/info` aura-cell. Zbiór jest zamknięty: każdą inną
+// nazwę brama podaje jako [GuardUnknown].
+type GuardStage string
+
+const (
+	// GuardUnknown: brama nie odczytała jeszcze stanu; czyta go od nowa, dopóki go nie zna.
+	GuardUnknown GuardStage = "unknown"
+	// GuardAwaitingSecrets: strażnik czeka na klucz stanu.
+	GuardAwaitingSecrets GuardStage = "awaiting_secrets"
+	// GuardStarting: ma klucz i wstaje.
+	GuardStarting GuardStage = "starting"
+	// GuardUnbound: ma klucz, ale wiązanie usługi wskazuje inny najem albo inną konfigurację.
+	GuardUnbound GuardStage = "unbound"
+	// GuardServing: obsługuje.
+	GuardServing GuardStage = "serving"
+	// GuardRefusing: odmawia wszystkiego do końca procesu.
+	GuardRefusing GuardStage = "refusing"
+)
+
+// GuardStages to stany, które aura-cell podaje w `/info` (testdata/cell/delivery.json).
+var GuardStages = []GuardStage{GuardAwaitingSecrets, GuardStarting, GuardUnbound, GuardServing, GuardRefusing}
+
+// GuardStageOf to stan pod nazwą name z `/info`; nieznana nazwa to [GuardUnknown].
+func GuardStageOf(name string) GuardStage {
+	if stage := GuardStage(name); slices.Contains(GuardStages, stage) {
+		return stage
+	}
+
+	return GuardUnknown
 }
 
 // Outcome to przyjęcie pakietu (200, JSON `{"outcome", "held"}`).

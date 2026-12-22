@@ -3,6 +3,7 @@ package v1alpha1_test
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 
 	v1alpha1 "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1alpha1"
@@ -15,8 +16,9 @@ func TestTheRefusalsAndThePackageLimitAreThoseOfTheSharedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var file struct {
-		MostPackageBytes int               `json:"most_package_bytes"`
-		Refusals         map[string]string `json:"refusals"`
+		MostPackageBytes int                   `json:"most_package_bytes"`
+		GuardStages      []v1alpha1.GuardStage `json:"guard_stages"`
+		Refusals         map[string]string     `json:"refusals"`
 	}
 	if err := json.Unmarshal(data, &file); err != nil {
 		t.Fatal(err)
@@ -27,6 +29,9 @@ func TestTheRefusalsAndThePackageLimitAreThoseOfTheSharedFile(t *testing.T) {
 	}
 	if file.MostPackageBytes != v1alpha1.MostPackageBytes {
 		t.Fatalf("the file has packages up to %d bytes, Go %d", file.MostPackageBytes, v1alpha1.MostPackageBytes)
+	}
+	if !slices.Equal(file.GuardStages, v1alpha1.GuardStages) {
+		t.Fatalf("the file has the stages %v, Go %v", file.GuardStages, v1alpha1.GuardStages)
 	}
 	if len(file.Refusals) != len(v1alpha1.Refusals) {
 		t.Fatalf("the file has %d refusals, Go %d", len(file.Refusals), len(v1alpha1.Refusals))
@@ -79,5 +84,39 @@ func TestARunIsOnlyWhatRunOfGives(t *testing.T) {
 		if v1alpha1.IsRun(run) {
 			t.Errorf("%q is a run", run)
 		}
+	}
+}
+
+// Klucza czeka tylko działająca komórka, której strażnik sam to mówi; nieznany stan to nie prośba.
+func TestOnlyACellWhoseGuardAwaitsItsKeyTakesOne(t *testing.T) {
+	for _, stage := range append([]v1alpha1.GuardStage{v1alpha1.GuardUnknown, ""}, v1alpha1.GuardStages...) {
+		event := v1alpha1.CellEvent{Started: true, Guard: stage}
+		if event.AwaitsKey() != (stage == v1alpha1.GuardAwaitingSecrets) {
+			t.Errorf("%q: %v", stage, event.AwaitsKey())
+		}
+	}
+	for _, event := range []v1alpha1.CellEvent{{Guard: v1alpha1.GuardAwaitingSecrets}, {Started: true, Gone: true, Guard: v1alpha1.GuardAwaitingSecrets}} {
+		if event.AwaitsKey() {
+			t.Errorf("%+v takes a key", event)
+		}
+	}
+	if v1alpha1.GuardStageOf("unbound") != v1alpha1.GuardUnbound || v1alpha1.GuardStageOf("other") != v1alpha1.GuardUnknown || v1alpha1.GuardStageOf("") != v1alpha1.GuardUnknown {
+		t.Error("a name outside /info is not unknown")
+	}
+}
+
+// Wiadomość strumienia mówi jedno: stan poda albo koniec stanu otwarcia.
+func TestAMessageOfTheStreamOfCellsHasOneField(t *testing.T) {
+	event := v1alpha1.CellEvent{Pod: "p"}
+	for _, c := range []struct {
+		message v1alpha1.CellsMessage
+		want    bool
+	}{{v1alpha1.CellsMessage{Cell: &event}, true}, {v1alpha1.CellsMessage{Synced: true}, true}, {v1alpha1.CellsMessage{}, false}, {v1alpha1.CellsMessage{Cell: &event, Synced: true}, false}} {
+		if c.message.Valid() != c.want {
+			t.Errorf("%+v: %v", c.message, c.message.Valid())
+		}
+	}
+	if synced, err := json.Marshal(v1alpha1.CellsMessage{Synced: true}); err != nil || string(synced) != `{"synced":true}` {
+		t.Errorf("%s %v", synced, err)
 	}
 }

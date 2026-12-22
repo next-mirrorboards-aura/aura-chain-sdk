@@ -1,6 +1,7 @@
 {
-  "about": "The contract of a delivery of a state key to aura-cell: the closed set of refusals of a package by aura-cell and its guard with their kind for the sender, and the largest package. Go (aura/cell/v1alpha1) and aura-cell read the same file.",
+  "about": "The contract of a delivery of a state key to aura-cell: the closed set of refusals of a package by aura-cell and its guard with their kind for the sender, the stages of the guard in /info, and the largest package. Go (aura/cell/v1alpha1) and aura-cell read the same file.",
   "most_package_bytes": 4096,
+  "guard_stages": ["awaiting_secrets", "starting", "unbound", "serving", "refusing"],
   "refusals": {
     "no_offer": "transient",
     "recipient_key": "transient",

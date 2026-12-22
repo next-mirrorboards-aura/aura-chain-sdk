@@ -38,8 +38,12 @@ const (
 	SenderClockSkew = 30 * time.Second
 	// MostGuardAnswerBytes to największa odpowiedź trasy [SenderGuard].
 	MostGuardAnswerBytes = 32 << 10
-	// MostCellEventBytes to największa wiadomość strumienia [SenderCells].
-	MostCellEventBytes = 4 << 10
+	// MostCellsMessageBytes to największa wiadomość strumienia [SenderCells].
+	MostCellsMessageBytes = 4 << 10
+	// CellsLongest to najdłuższy czas strumienia [SenderCells]; brama skraca go losowo o najwyżej
+	// jedną dziesiątą. Otwarcie daje pełny stan, więc tyle najdłużej czeka komórka, której zmiany nie
+	// pokazało żadne zdarzenie poda.
+	CellsLongest = 5 * time.Minute
 )
 
 // SenderRoute to trasa bramy dla nadawcy.
@@ -48,7 +52,7 @@ type SenderRoute string
 const (
 	// SenderGuard: koperta strażnika usługi ([GuardAnswer]). GET.
 	SenderGuard SenderRoute = "guard"
-	// SenderCells: strumień stanu podów usługi ([CellEvent]). GET, WebSocket.
+	// SenderCells: strumień stanu podów usługi ([CellsMessage]). GET, WebSocket.
 	SenderCells SenderRoute = "cells"
 	// SenderQuote: raport przebiegu aura-cell w domenie sekretów. POST z celem.
 	SenderQuote SenderRoute = "quote"
@@ -71,7 +75,7 @@ const (
 // Powody, z którymi brama kończy strumień [SenderCells]. Nadawca otwiera go od nowa, z nowym
 // podpisem; żaden z nich nie jest porażką.
 const (
-	// CellsRenew: minął czas strumienia albo zajął jego miejsce nowszy.
+	// CellsRenew: minął czas strumienia ([CellsLongest]) albo zajął jego miejsce nowszy.
 	CellsRenew = "renew"
 	// CellsGuardChanged: koperta strażnika usługi się zmieniła albo komórka zniknęła.
 	CellsGuardChanged = "guard_changed"
@@ -83,6 +87,19 @@ const (
 type GuardAnswer struct {
 	Guard []GuardVar `json:"guard"`
 }
+
+// CellsMessage to jedna wiadomość strumienia [SenderCells], z dokładnie jednym polem. Po otwarciu brama
+// podaje każdy pod usługi, potem Synced, a potem każdą zmianę. Po Synced nadawca zapomina pody, których
+// w tym otwarciu nie było.
+//
+// +kubebuilder:object:generate=false
+type CellsMessage struct {
+	Cell   *CellEvent `json:"cell,omitempty"`
+	Synced bool       `json:"synced,omitempty"`
+}
+
+// Valid mówi, czy wiadomość ma dokładnie jedno pole.
+func (m CellsMessage) Valid() bool { return (m.Cell != nil) != m.Synced }
 
 // Błędy żądania nadawcy.
 var (
