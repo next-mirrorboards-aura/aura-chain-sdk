@@ -210,6 +210,42 @@ fn every_transaction_is_proven_through_the_node_with_its_result() {
     );
 }
 
+/// Dowód z bajtami transakcji bloku: bajty w kolejności bloku, ich skróty to lista skrótów
+/// dowodu zwięzłego, a to, co z niego wynika, jest tym samym, co daje pełny dowód.
+#[test]
+fn a_block_is_proven_with_the_bytes_of_its_transactions() {
+    let (chain, _) = comet();
+    let node = Node::new();
+    let source = Source::new(&node);
+    let mut proven = 0;
+    // Bloki z transakcjami wektora; w każdym także skrót, którego blok nie ma.
+    for height in (1..8_u64).filter(|height| !chain[*height as usize].txs.is_empty()) {
+        let comet = &chain[height as usize];
+        let next = linked_at(&chain[height as usize + 1].block);
+        for tx in comet.tx_hashes.iter().chain([&[0xee; 32]]) {
+            proven += 1;
+            let evidence = block_on(source.in_block(&next, tx)).unwrap();
+            assert_eq!(evidence.transactions, comet.txs);
+            assert_eq!(evidence.compact.tx_hashes, comet.tx_hashes);
+            assert_eq!(
+                evidence.compact,
+                outcome::Compact::of_block(height, &comet.tx_hashes, &comet.outcomes, tx).unwrap()
+            );
+            assert_eq!(
+                Ok(evidence.found),
+                outcome::prove(
+                    &comet.block.signed_header.header,
+                    &next,
+                    &comet.tx_hashes,
+                    &comet.outcomes,
+                    tx,
+                )
+            );
+        }
+    }
+    assert!(proven > 2 + 3 + 4 + 6, "{proven}");
+}
+
 #[test]
 fn fields_outside_the_results_hash_do_not_matter_and_the_others_do() {
     let (chain, _) = comet();

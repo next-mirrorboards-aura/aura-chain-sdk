@@ -100,6 +100,18 @@ pub enum InBlock {
     },
 }
 
+/// Co blok mówi o transakcji, z dowodem zwięzłym i bajtami transakcji bloku: sprawdzający bez
+/// węzła ocenia z nich sam, co jeszcze zrobiły transakcje bloku.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evidence {
+    /// Co blok mówi o transakcji, sprawdzone ze zwięzłego dowodu.
+    pub found: InBlock,
+    /// Zwięzły dowód, z którego to wynika.
+    pub compact: Compact,
+    /// Bajty transakcji bloku w kolejności bloku; ich skróty SHA-256 to `compact.tx_hashes`.
+    pub transactions: Vec<Vec<u8>>,
+}
+
 /// Zwięzły dowód wyniku transakcji T w bloku (opis modułu).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Compact {

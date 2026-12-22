@@ -30,7 +30,7 @@ use crate::light::{
     self, Anchor, BLOCK_MAX_BYTES, BLOCK_MAX_TXS, Checkpoint, LightError, Linked, MAX_BACK,
     MAX_VALIDATORS, Step, TrustPeriod, Trusted, Update,
 };
-use crate::outcome::{self, InBlock, Outcome, OutcomeError};
+use crate::outcome::{self, Compact, Evidence, InBlock, Outcome, OutcomeError};
 
 #[cfg(feature = "rpc")]
 mod http;
@@ -328,7 +328,7 @@ impl<F: Fetch> Source<F> {
 
     /// Co blok wysokości `height` mówi o transakcji o skrócie `tx` (FW-296): blok i wyniki od
     /// węzła, nagłówek h+1 to `top` albo nagłówek związany z nim (`top` co najmniej na h+1,
-    /// najwyżej [`MAX_BACK`] wyżej).
+    /// najwyżej [`MAX_BACK`] wyżej). Dowód z bajtami transakcji bloku daje [`Self::in_block`].
     pub async fn prove(
         &self,
         top: &Linked,
@@ -342,11 +342,13 @@ impl<F: Fetch> Source<F> {
             Some(linked) => linked,
             None => top.clone(),
         };
-        self.in_block(&next, tx).await
+        Ok(self.in_block(&next, tx).await?.found)
     }
 
-    /// Co blok o 1 niższy od `next` mówi o transakcji o skrócie `tx`: blok i wyniki od węzła.
-    pub async fn in_block(&self, next: &Linked, tx: &[u8; 32]) -> Result<InBlock, CometError> {
+    /// Co blok o 1 niższy od `next` mówi o transakcji o skrócie `tx`: blok i wyniki od węzła,
+    /// z dowodem zwięzłym i bajtami transakcji bloku, które sprawdzający bez węzła (demon skarbca)
+    /// czyta sam.
+    pub async fn in_block(&self, next: &Linked, tx: &[u8; 32]) -> Result<Evidence, CometError> {
         let height = next.height().saturating_sub(1);
         if height == 0 {
             return Err(invalid("/block", "no block below the first header"));
@@ -355,12 +357,16 @@ impl<F: Fetch> Source<F> {
         let answer = self
             .get(&path, BLOCK_LIMIT, &mut Meter::new(UPDATE_BUDGET))
             .await?;
-        let (header, tx_hashes) = parse(&path, &answer, PhantomData::<BlockResult>)?
+        let (header, transactions) = parse(&path, &answer, PhantomData::<BlockResult>)?
             .and_then(|result| result.block)
-            .map(|block| (block.header, block.tx_hashes))
+            .map(|block| (block.header, block.transactions))
             .ok_or_else(|| unavailable(&path, "no block"))?;
-        // Ciało bloku nie jest już potrzebne, zanim przyjdą wyniki.
+        // Odpowiedź z blokiem nie jest już potrzebna, zanim przyjdą wyniki.
         drop(answer);
+        let tx_hashes: Vec<[u8; 32]> = transactions
+            .iter()
+            .map(|transaction| Sha256::digest(transaction).into())
+            .collect();
         if header.height.value() != height {
             return Err(invalid(&path, format!("the height {}", header.height)));
         }
@@ -381,13 +387,13 @@ impl<F: Fetch> Source<F> {
             return Err(invalid(&path, format!("the height {}", results.height)));
         }
 
-        Ok(outcome::prove(
-            &header,
-            next,
-            &tx_hashes,
-            &results.outcomes,
-            tx,
-        )?)
+        let compact = Compact::of_block(height, &tx_hashes, &results.outcomes, tx)?;
+        let found = outcome::verify(&header, next, &compact, tx)?;
+        Ok(Evidence {
+            found,
+            compact,
+            transactions,
+        })
     }
 
     /// Nagłówek z `/header` (od węzła, bez sprawdzenia).
@@ -722,8 +728,9 @@ struct ValidatorsResult {
     total: usize,
 }
 
-/// `/block` bez tego, czego dowód nie używa: nagłówek i skróty transakcji liczone przy czytaniu,
-/// bez trzymania bajtów transakcji, dowodów nadużyć i `last_commit` (M1 planu kroku 3).
+/// `/block` bez tego, czego dowód nie używa: nagłówek i bajty transakcji, bez dowodów nadużyć
+/// i `last_commit` (M1 planu kroku 3). Bajty transakcji czytanie ogranicza do
+/// [`BLOCK_MAX_BYTES`].
 #[derive(Deserialize)]
 struct BlockResult {
     block: Option<Block>,
@@ -732,25 +739,25 @@ struct BlockResult {
 #[derive(Deserialize)]
 struct Block {
     header: Header,
-    #[serde(rename = "data", deserialize_with = "hashes")]
-    tx_hashes: Vec<[u8; 32]>,
+    #[serde(rename = "data", deserialize_with = "transactions")]
+    transactions: Vec<Vec<u8>>,
 }
 
-/// Skróty SHA-256 transakcji z `data.txs` (base64), bez trzymania bajtów.
-fn hashes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 32]>, D::Error> {
+/// Bajty transakcji z `data.txs` (base64).
+fn transactions<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Vec<u8>>, D::Error> {
     #[derive(Deserialize)]
     struct Data {
         #[serde(default, deserialize_with = "txs")]
-        txs: Vec<[u8; 32]>,
+        txs: Vec<Vec<u8>>,
     }
     Ok(Data::deserialize(deserializer)?.txs)
 }
 
-fn txs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 32]>, D::Error> {
+fn txs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Vec<u8>>, D::Error> {
     struct Txs;
 
     impl<'de> Visitor<'de> for Txs {
-        type Value = Vec<[u8; 32]>;
+        type Value = Vec<Vec<u8>>;
 
         fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
             formatter.write_str("transactions in base64 or null")
@@ -772,16 +779,15 @@ fn txs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 32]>, D::E
         }
 
         fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            let mut hashes = Vec::new();
-            let mut bytes = Vec::new();
+            let mut transactions = Vec::new();
             // Bajty, które transakcje zajmują w protobufie bloku: tag, długość i treść.
             let mut encoded: u64 = 0;
             while let Some(tx) = seq.next_element::<std::borrow::Cow<'de, str>>()? {
-                bytes.clear();
+                let mut bytes = Vec::new();
                 base64::engine::general_purpose::STANDARD
                     .decode_vec(tx.as_bytes(), &mut bytes)
                     .map_err(|_| de::Error::custom("a transaction is not base64"))?;
-                if hashes.len() == BLOCK_MAX_TXS {
+                if transactions.len() == BLOCK_MAX_TXS {
                     return Err(de::Error::custom(format!(
                         "the block has more than the {BLOCK_MAX_TXS} transactions of a block"
                     )));
@@ -792,9 +798,9 @@ fn txs<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<[u8; 32]>, D::E
                         "the transactions take more than the {BLOCK_MAX_BYTES} bytes of a block"
                     )));
                 }
-                hashes.push(Sha256::digest(&bytes).into());
+                transactions.push(bytes);
             }
-            Ok(hashes)
+            Ok(transactions)
         }
     }
 
