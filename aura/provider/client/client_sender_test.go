@@ -282,6 +282,9 @@ func TestTheSenderCallsOnlyTheProviderOnTheChain(t *testing.T) {
 	provider, other := account(1), account(2)
 	own := selfIssued(t, provider.String(), 7)
 	others := selfIssued(t, other.String(), 7)
+	// impostor has the name and the serial of the certificate of the provider on the chain, but a key
+	// of its own: a gateway that poses as the provider.
+	impostor := selfIssued(t, provider.String(), 7)
 	_, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -300,6 +303,9 @@ func TestTheSenderCallsOnlyTheProviderOnTheChain(t *testing.T) {
 		// A chain (or a node) that gives the certificate of another provider for this one: only the
 		// check of the common name refuses it.
 		{"another provider's certificate the chain gives for it", others, onChain{provider.String() + "/7": others.Leaf}, false},
+		// The name and the serial of its certificate on the chain with another key: only the check of
+		// the signature against the certificate on the chain refuses it.
+		{"its name and serial with another key", impostor, onChain{provider.String() + "/7": own.Leaf}, false},
 	} {
 		server, reached := quoteServer(t, c.cert, func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"guard":[]}`))
