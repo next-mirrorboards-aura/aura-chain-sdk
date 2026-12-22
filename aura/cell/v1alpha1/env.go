@@ -18,22 +18,37 @@ var cellEnvPrefixes = []string{"AURA_CELL_", "AURA_GUARD_"}
 // ErrGPUEnv to zmienna runtime'u GPU w kontenerze komórki.
 var ErrGPUEnv = errors.New("a variable of the GPU runtime")
 
-// ErrCellEnv to zmienna aura-cell, strażnika albo ścieżka tokenu strażnika w kontenerze najemcy.
+// ErrCellEnv to zmienna aura-cell albo strażnika w kontenerze najemcy, albo ścieżka tokenu
+// strażnika w kontenerze najemcy komórki ze strażnikiem.
 var ErrCellEnv = errors.New("a variable the operator sets")
 
-// CheckEnv mówi, czy kontener komórki może ustawić zmienną name. Zmienne runtime'u GPU (NVIDIA_*)
-// dałyby mu karty węzła, a komórka dostaje karty tylko jako zasoby swojej klasy. Izolację kart
-// i tak zapewnia węzeł (CDI, bez zmiennej w kontenerach nieuprzywilejowanych), bo zmienną może
-// ustawić też obraz; sprawdzenie mówi najemcy od razu, że jej nie dostanie. Zmienne aura-cell
-// i strażnika (AURA_CELL_*, AURA_GUARD_*) oraz ścieżkę tokenu strażnika (GuardTokenEnv) ustawia
-// tylko operator: koperta strażnika idzie w Cell.spec.guard, a nie w env najemcy. Sprawdza je
+// Guarded mówi, czy komórka ma strażnika: aura-cell z kopertą strażnika, wolumen tokenu i ścieżkę
+// tokenu (GuardTokenEnv) w kontenerze najemcy, które daje jej operator. Z niego biorą warunek
+// wstrzyknięcie w operatorze, podział env usługi na kopertę i env najemcy w providerze i CheckEnv,
+// żeby się nie rozeszły. Dziś strażnika ma komórka poufna (FW-241), a na poufności stoją jeszcze
+// reguła CEL CellSpec, usługa portu strażnika i polityki sieci providera; zwykłe komórki
+// z aura-cell (S5.7) przeprowadzą i je przez tę funkcję.
+func Guarded(confidential bool) bool {
+	return confidential
+}
+
+// CheckEnv mówi, czy kontener komórki może ustawić zmienną name; guarded to Guarded komórki.
+// Zmienne runtime'u GPU (NVIDIA_*) dałyby mu karty węzła, a komórka dostaje karty tylko jako zasoby
+// swojej klasy. Izolację kart i tak zapewnia węzeł (CDI, bez zmiennej w kontenerach
+// nieuprzywilejowanych), bo zmienną może ustawić też obraz; sprawdzenie mówi najemcy od razu, że
+// jej nie dostanie. Zmienne aura-cell i strażnika (AURA_CELL_*, AURA_GUARD_*) ustawia tylko
+// operator, w każdej komórce: koperta strażnika idzie w Cell.spec.guard, a nie w env najemcy.
+// Ścieżkę tokenu strażnika (GuardTokenEnv) operator ustawia tylko w komórce ze strażnikiem, więc
+// tylko tam najemca jej nie ustawia; w komórce bez strażnika wskazuje plik w kontenerze samego
+// najemcy, który ten wybiera sam, i nie sięga niczego poza nim. Nagłówkom dzwoniącego w takiej
+// usłudze ufa tylko najemca, na własne ryzyko: bez strażnika nikt ich nie usuwa. Sprawdza je
 // operator w szablonie komórki i provider w manifeście, zanim cokolwiek zapisze.
-func CheckEnv(name string) error {
+func CheckEnv(name string, guarded bool) error {
 	if strings.HasPrefix(name, gpuEnvPrefix) {
 		return fmt.Errorf("%w: %s", ErrGPUEnv, name)
 	}
 
-	if name == GuardTokenEnv || slices.ContainsFunc(cellEnvPrefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) {
+	if (guarded && name == GuardTokenEnv) || slices.ContainsFunc(cellEnvPrefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) {
 		return fmt.Errorf("%w: %s", ErrCellEnv, name)
 	}
 

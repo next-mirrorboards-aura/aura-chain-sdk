@@ -77,12 +77,12 @@ func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
 		}
 	}
 	for _, name := range limits.Variables {
-		if err := cell.CheckEnv(name); err != nil {
+		if err := cell.CheckEnv(name, cell.Guarded(true)); err != nil {
 			t.Errorf("the provider refuses the variable %s: %v", name, err)
 		}
 	}
 	for _, name := range limits.RefusedVariables {
-		if err := cell.CheckEnv(name); err == nil {
+		if err := cell.CheckEnv(name, cell.Guarded(true)); err == nil {
 			t.Errorf("the provider takes the variable %s", name)
 		}
 	}

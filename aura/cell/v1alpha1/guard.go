@@ -38,7 +38,7 @@ const (
 	GuardTokenSize   int64 = 1 << 20
 
 	// GuardTokenEnv to zmienna, z której usługa najmu bierze ścieżkę tokenu strażnika (koperta
-	// `korea_caller`); ustawia ją operator, najemca nie.
+	// `korea_caller`); w komórce ze strażnikiem (Guarded) ustawia ją operator, najemca nie.
 	GuardTokenEnv = "KOREA_CALLER_GUARD_TOKEN_FILE"
 
 	// GuardValueLength to najdłuższa wartość zmiennej koperty strażnika.
