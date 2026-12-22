@@ -2,6 +2,10 @@
 //! z faktami strażnika. Strażnik odmawia nimi, a `x` rozpoznaje je po nazwie na początku
 //! komunikatu (`<powód>: <szczegół>`), nigdy po reszcie tekstu. Wektor
 //! `testdata/guard/refusals.json` niesie tę samą tabelę dla innych implementacji.
+//!
+//! Odmowę rozpoznaje się tylko po nazwie, bez kodu, a usługa za strażnikiem albo provider, który
+//! kończy TLS, może ją podrobić. Dlatego odmowa jest tylko komunikatem dla człowieka: żadna decyzja
+//! o pieniądzach, najmie ani ponownym podpisie wywołania od niej nie zależy (K18.7, decyzja leada).
 
 /// Powód odmowy strażnika.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

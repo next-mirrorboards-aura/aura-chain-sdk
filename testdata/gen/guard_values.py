@@ -112,6 +112,8 @@ SENDER_KEYS = [
     ("ed" + "ff" * 30 + "7f", False, "with y = p"),
     ("ee" + "ff" * 30 + "7f", False, "with y = p + 1"),
     ("01" + "00" * 30 + "80", False, "of -0"),
+    ("f0" + "ff" * 30 + "7f", False, "with y = p + 3, a point of a large order written a second way"),
+    ("03" + "00" * 31, True, "of the point with y = 3, written its one way"),
     ("cd" * 31 + "4d", True, "of a point with x even"),
 ]
 for key, taken, why in SENDER_KEYS:

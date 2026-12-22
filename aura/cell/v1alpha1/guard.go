@@ -507,7 +507,8 @@ func isText(value string) bool {
 }
 
 // isSenderKey mówi, czy value to klucz nadawcy w jedynym zapisie: 32 bajty punktu edwards25519,
-// którego zapis po ponownym zakodowaniu jest ten sam (bez y ≥ p i bez -0), spoza małej podgrupy.
+// którego zapis po ponownym zakodowaniu jest ten sam (bez y ≥ p i bez -0; SetBytes przyjmuje je
+// jak większość implementacji), spoza małej podgrupy.
 // Te same reguły ma SenderKey::from_bytes w Rust, którym strażnik czyta klucz przy starcie.
 func isSenderKey(value string) bool {
 	if !isDigest(value) {

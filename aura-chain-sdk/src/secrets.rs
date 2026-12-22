@@ -1026,7 +1026,16 @@ mod tests {
         not_a_point[0] = 2;
         let mut minus_zero = identity;
         minus_zero[31] = 0x80;
-        for not_one in [not_a_point, noncanonical_identity, minus_zero] {
+        // y = p + 3: the point with y = 3 is of a large order, written a second way.
+        let mut noncanonical_large = [0xff; 32];
+        noncanonical_large[0] = 0xf0;
+        noncanonical_large[31] = 0x7f;
+        for not_one in [
+            not_a_point,
+            noncanonical_identity,
+            minus_zero,
+            noncanonical_large,
+        ] {
             assert_eq!(
                 SenderKey::from_bytes(not_one),
                 Err(SenderKeyError::NotAPoint),

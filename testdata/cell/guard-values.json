@@ -894,6 +894,20 @@
       "refused": "AURA_GUARD_SENDER"
     },
     {
+      "name": "AURA_GUARD_SENDER with y = p + 3, a point of a large order written a second way",
+      "set": {
+        "AURA_GUARD_SENDER": "f0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+      },
+      "refused": "AURA_GUARD_SENDER"
+    },
+    {
+      "name": "AURA_GUARD_SENDER of the point with y = 3, written its one way",
+      "set": {
+        "AURA_GUARD_SENDER": "0300000000000000000000000000000000000000000000000000000000000000"
+      },
+      "refused": null
+    },
+    {
       "name": "AURA_GUARD_SENDER of a point with x even",
       "set": {
         "AURA_GUARD_SENDER": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd4d"
