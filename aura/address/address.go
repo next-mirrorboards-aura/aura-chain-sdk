@@ -1,0 +1,185 @@
+// Package address holds the rules of the address of a provider a caller connects to (K18.7 §4):
+// x calls a service at the ingress host of its lease, the sender of the secrets calls the gateway
+// of a provider, and both take the host and its addresses only through Dial. The same rules are
+// aura_chain_sdk::address in Rust; both read testdata/address from an independent generator.
+//
+// Asking DNS and connecting stay with the caller: it asks DNS only when Reach.Resolves, and
+// connects to exactly the addresses Dial gives, with no proxy of the environment and no redirect.
+package address
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"strings"
+)
+
+// Reach is where the provider is: the caller names it from the aura it works with, never guesses it
+// from a host.
+type Reach int
+
+const (
+	// Public is every aura but aura-localnet: a DNS name whose addresses are all public.
+	Public Reach = iota
+	// Localnet is aura-localnet: localhost or a name under it, at 127.0.0.1, with no DNS.
+	Localnet
+)
+
+// Resolves says whether the caller asks DNS for the addresses of a host: never on aura-localnet.
+func (reach Reach) Resolves() bool { return reach == Public }
+
+var (
+	// ErrHost is a host that is not a DNS name in its one form, or not one of its reach.
+	ErrHost = errors.New("the host is not a name a caller connects to")
+	// ErrNoAddress is a host DNS gave no address for.
+	ErrNoAddress = errors.New("the host has no address")
+	// ErrResolved is an address given for a host on aura-localnet, where no DNS is asked.
+	ErrResolved = errors.New("an address of a host on aura-localnet, where the caller asks no DNS")
+	// ErrAddress is an address of a host that is not public.
+	ErrAddress = errors.New("an address of the host is not public")
+)
+
+// loopback is the address of every host on aura-localnet.
+var loopback = netip.AddrFrom4([4]byte{127, 0, 0, 1})
+
+// mostNameBytes and mostLabelBytes bound a DNS name and its label.
+const (
+	mostNameBytes  = 253
+	mostLabelBytes = 63
+)
+
+// notPublic4 are the blocks of IPv4 no caller connects to: this network, private, shared (CGNAT),
+// loopback, link-local, IETF protocol assignments, documentation, the 6to4 relay, benchmarking,
+// multicast, reserved and broadcast.
+var notPublic4 = prefixes(
+	"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+	"192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15",
+	"198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4",
+)
+
+// notPublic6 are the blocks of 2000::/3 no caller connects to: IETF protocol assignments (Teredo
+// among them), documentation, 6to4 and the second documentation block.
+var notPublic6 = prefixes("2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20")
+
+var (
+	global6 = netip.MustParsePrefix("2000::/3")
+	nat64   = netip.MustParsePrefix("64:ff9b::/96")
+)
+
+func prefixes(texts ...string) []netip.Prefix {
+	blocks := make([]netip.Prefix, len(texts))
+	for i, text := range texts {
+		blocks[i] = netip.MustParsePrefix(text)
+	}
+
+	return blocks
+}
+
+// CheckHost says whether host is a DNS name in small letters a caller connects to at reach: labels
+// of letters, digits and hyphens, no hyphen at an edge, at most 63 bytes each and 253 in all, no dot
+// at the end, a last label that begins with a letter (so never an address in any form); localhost
+// or a name under it on aura-localnet, any other name elsewhere.
+func CheckHost(host string, reach Reach) error {
+	if len(host) == 0 || len(host) > mostNameBytes {
+		return fmt.Errorf("%w: %q", ErrHost, host)
+	}
+	labels := strings.Split(host, ".")
+	for _, label := range labels {
+		if !isLabel(label) {
+			return fmt.Errorf("%w: %q", ErrHost, host)
+		}
+	}
+	if last := labels[len(labels)-1]; last[0] < 'a' || last[0] > 'z' {
+		return fmt.Errorf("%w: %q is an address, not a name", ErrHost, host)
+	}
+	local := host == "localhost" || strings.HasSuffix(host, ".localhost")
+	if local != (reach == Localnet) {
+		return fmt.Errorf("%w: %q is not a host of this aura", ErrHost, host)
+	}
+
+	return nil
+}
+
+func isLabel(label string) bool {
+	if len(label) == 0 || len(label) > mostLabelBytes || label[0] == '-' || label[len(label)-1] == '-' {
+		return false
+	}
+	for i := range len(label) {
+		c := label[i]
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+			return false
+		}
+	}
+
+	return true
+}
+
+// Dial gives the addresses a caller connects to for host at reach, resolved being what DNS gave for
+// it: 127.0.0.1 on aura-localnet, where resolved must be empty, and elsewhere every address of
+// resolved, in its order and in the form to dial (an IPv4 address mapped into IPv6 as IPv4), when
+// each one is public. One address that is not public refuses them all.
+func Dial(host string, reach Reach, resolved []netip.Addr) ([]netip.Addr, error) {
+	if err := CheckHost(host, reach); err != nil {
+		return nil, err
+	}
+	if reach == Localnet {
+		if len(resolved) != 0 {
+			return nil, ErrResolved
+		}
+
+		return []netip.Addr{loopback}, nil
+	}
+	if len(resolved) == 0 {
+		return nil, fmt.Errorf("%w: %q", ErrNoAddress, host)
+	}
+	dial := make([]netip.Addr, len(resolved))
+	for i, addr := range resolved {
+		public, ok := PublicAddr(addr)
+		if !ok {
+			return nil, fmt.Errorf("%w: %s of %q", ErrAddress, addr, host)
+		}
+		dial[i] = public
+	}
+
+	return dial, nil
+}
+
+// PublicAddr gives addr in the form to dial when it is public: an IPv4 address outside notPublic4, an
+// IPv6 address in 2000::/3 outside notPublic6, or an IPv4 address written in IPv6, mapped (dialled
+// as IPv4) or under the NAT64 prefix 64:ff9b::/96 (dialled as it is), whose IPv4 address is public.
+// An address with a zone is never public.
+func PublicAddr(addr netip.Addr) (netip.Addr, bool) {
+	if !addr.IsValid() || addr.Zone() != "" {
+		return netip.Addr{}, false
+	}
+	if addr.Is4In6() {
+		addr = addr.Unmap()
+	}
+	if addr.Is4() {
+		for _, block := range notPublic4 {
+			if block.Contains(addr) {
+				return netip.Addr{}, false
+			}
+		}
+
+		return addr, true
+	}
+	if nat64.Contains(addr) {
+		inside := addr.As16()
+		if _, ok := PublicAddr(netip.AddrFrom4([4]byte(inside[12:]))); !ok {
+			return netip.Addr{}, false
+		}
+
+		return addr, true
+	}
+	if !global6.Contains(addr) {
+		return netip.Addr{}, false
+	}
+	for _, block := range notPublic6 {
+		if block.Contains(addr) {
+			return netip.Addr{}, false
+		}
+	}
+
+	return addr, true
+}

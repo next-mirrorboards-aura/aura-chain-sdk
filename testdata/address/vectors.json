@@ -1,0 +1,904 @@
+{
+  "description": "x calls a service at the ingress host of its lease and the sender of the secrets calls the gateway of a provider; both take the host and its addresses only by these rules (K18.7 section 4). Go (package aura/address) and Rust (aura_chain_sdk::address) take exactly the cases with no refusal. Run from the repository root: A host is a DNS name in small letters, never an address: labels of letters, digits and hyphens, no hyphen at an edge, at most 63 bytes each and 253 in all, no dot at the end, and a last label that begins with a letter. On aura-localnet, a reach the caller names, never one it guesses from a name, the host is localhost or under it, the caller asks no DNS and connects to 127.0.0.1. On every other aura the caller connects to the addresses of the host from DNS, exactly those, and only when every one is public: an IPv4 address outside the blocks below, an IPv6 address in 2000::/3 outside the blocks below, or an IPv4 address written in IPv6 (mapped ::ffff:0:0/96, which the caller dials as IPv4, or the NAT64 prefix 64:ff9b::/96) whose IPv4 address is public. A refusal names host, no_address (DNS gave none), resolved (an address given on aura-localnet) or address (the first address that is not public).",
+  "addresses": [
+    {
+      "address": "1.1.1.1",
+      "dial": "1.1.1.1"
+    },
+    {
+      "address": "8.8.8.8",
+      "dial": "8.8.8.8"
+    },
+    {
+      "address": "93.184.216.34",
+      "dial": "93.184.216.34"
+    },
+    {
+      "address": "100.63.255.255",
+      "dial": "100.63.255.255"
+    },
+    {
+      "address": "100.128.0.0",
+      "dial": "100.128.0.0"
+    },
+    {
+      "address": "172.15.255.255",
+      "dial": "172.15.255.255"
+    },
+    {
+      "address": "172.32.0.0",
+      "dial": "172.32.0.0"
+    },
+    {
+      "address": "192.0.1.255",
+      "dial": "192.0.1.255"
+    },
+    {
+      "address": "192.0.3.0",
+      "dial": "192.0.3.0"
+    },
+    {
+      "address": "192.88.98.255",
+      "dial": "192.88.98.255"
+    },
+    {
+      "address": "192.88.100.0",
+      "dial": "192.88.100.0"
+    },
+    {
+      "address": "192.167.255.255",
+      "dial": "192.167.255.255"
+    },
+    {
+      "address": "192.169.0.0",
+      "dial": "192.169.0.0"
+    },
+    {
+      "address": "198.17.255.255",
+      "dial": "198.17.255.255"
+    },
+    {
+      "address": "198.20.0.0",
+      "dial": "198.20.0.0"
+    },
+    {
+      "address": "198.51.99.255",
+      "dial": "198.51.99.255"
+    },
+    {
+      "address": "198.51.101.0",
+      "dial": "198.51.101.0"
+    },
+    {
+      "address": "203.0.112.255",
+      "dial": "203.0.112.255"
+    },
+    {
+      "address": "203.0.114.0",
+      "dial": "203.0.114.0"
+    },
+    {
+      "address": "223.255.255.255",
+      "dial": "223.255.255.255"
+    },
+    {
+      "address": "1.0.0.0",
+      "dial": "1.0.0.0"
+    },
+    {
+      "address": "9.255.255.255",
+      "dial": "9.255.255.255"
+    },
+    {
+      "address": "11.0.0.0",
+      "dial": "11.0.0.0"
+    },
+    {
+      "address": "126.255.255.255",
+      "dial": "126.255.255.255"
+    },
+    {
+      "address": "128.0.0.0",
+      "dial": "128.0.0.0"
+    },
+    {
+      "address": "169.253.255.255",
+      "dial": "169.253.255.255"
+    },
+    {
+      "address": "169.255.0.0",
+      "dial": "169.255.0.0"
+    },
+    {
+      "address": "0.0.0.0",
+      "dial": null
+    },
+    {
+      "address": "0.255.255.255",
+      "dial": null
+    },
+    {
+      "address": "10.0.0.0",
+      "dial": null
+    },
+    {
+      "address": "10.255.255.255",
+      "dial": null
+    },
+    {
+      "address": "100.64.0.0",
+      "dial": null
+    },
+    {
+      "address": "100.127.255.255",
+      "dial": null
+    },
+    {
+      "address": "127.0.0.1",
+      "dial": null
+    },
+    {
+      "address": "127.255.255.255",
+      "dial": null
+    },
+    {
+      "address": "169.254.0.0",
+      "dial": null
+    },
+    {
+      "address": "169.254.169.254",
+      "dial": null
+    },
+    {
+      "address": "169.254.255.255",
+      "dial": null
+    },
+    {
+      "address": "172.16.0.0",
+      "dial": null
+    },
+    {
+      "address": "172.31.255.255",
+      "dial": null
+    },
+    {
+      "address": "192.0.0.0",
+      "dial": null
+    },
+    {
+      "address": "192.0.0.9",
+      "dial": null
+    },
+    {
+      "address": "192.0.0.255",
+      "dial": null
+    },
+    {
+      "address": "192.0.2.0",
+      "dial": null
+    },
+    {
+      "address": "192.0.2.255",
+      "dial": null
+    },
+    {
+      "address": "192.88.99.0",
+      "dial": null
+    },
+    {
+      "address": "192.88.99.255",
+      "dial": null
+    },
+    {
+      "address": "192.168.0.0",
+      "dial": null
+    },
+    {
+      "address": "192.168.255.255",
+      "dial": null
+    },
+    {
+      "address": "198.18.0.0",
+      "dial": null
+    },
+    {
+      "address": "198.19.255.255",
+      "dial": null
+    },
+    {
+      "address": "198.51.100.0",
+      "dial": null
+    },
+    {
+      "address": "198.51.100.255",
+      "dial": null
+    },
+    {
+      "address": "203.0.113.0",
+      "dial": null
+    },
+    {
+      "address": "203.0.113.255",
+      "dial": null
+    },
+    {
+      "address": "224.0.0.0",
+      "dial": null
+    },
+    {
+      "address": "239.255.255.255",
+      "dial": null
+    },
+    {
+      "address": "240.0.0.0",
+      "dial": null
+    },
+    {
+      "address": "255.255.255.254",
+      "dial": null
+    },
+    {
+      "address": "255.255.255.255",
+      "dial": null
+    },
+    {
+      "address": "2606:4700:4700::1111",
+      "dial": "2606:4700:4700::1111"
+    },
+    {
+      "address": "2a00:1450:4001:80b::200e",
+      "dial": "2a00:1450:4001:80b::200e"
+    },
+    {
+      "address": "2000::",
+      "dial": "2000::"
+    },
+    {
+      "address": "2001:200::",
+      "dial": "2001:200::"
+    },
+    {
+      "address": "2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": null
+    },
+    {
+      "address": "2001:db7:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": "2001:db7:ffff:ffff:ffff:ffff:ffff:ffff"
+    },
+    {
+      "address": "2001:db9::",
+      "dial": "2001:db9::"
+    },
+    {
+      "address": "2001:4860:4860::8888",
+      "dial": "2001:4860:4860::8888"
+    },
+    {
+      "address": "2003::",
+      "dial": "2003::"
+    },
+    {
+      "address": "2001:ffff::",
+      "dial": "2001:ffff::"
+    },
+    {
+      "address": "3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": "3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+    },
+    {
+      "address": "3fff:1000::",
+      "dial": "3fff:1000::"
+    },
+    {
+      "address": "3fff:fff::",
+      "dial": null
+    },
+    {
+      "address": "3fff::",
+      "dial": null
+    },
+    {
+      "address": "3fff:0fff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": null
+    },
+    {
+      "address": "3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": "3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+    },
+    {
+      "address": "::",
+      "dial": null
+    },
+    {
+      "address": "::1",
+      "dial": null
+    },
+    {
+      "address": "::2",
+      "dial": null
+    },
+    {
+      "address": "::7f00:1",
+      "dial": null
+    },
+    {
+      "address": "::808:808",
+      "dial": null
+    },
+    {
+      "address": "::ffff:0:808:808",
+      "dial": null
+    },
+    {
+      "address": "64:ff9b:1::808:808",
+      "dial": null
+    },
+    {
+      "address": "100::",
+      "dial": null
+    },
+    {
+      "address": "100::1",
+      "dial": null
+    },
+    {
+      "address": "1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": null
+    },
+    {
+      "address": "2001::",
+      "dial": null
+    },
+    {
+      "address": "2001::1",
+      "dial": null
+    },
+    {
+      "address": "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+      "dial": null
+    },
+    {
+      "address": "2001:2::",
+      "dial": null
+    },
+    {
+      "address": "2001:10::",
+      "dial": null
+    },
+    {
+      "address": "2001:20::",
+      "dial": null
+    },
+    {
+      "address": "2001:db8::",
+      "dial": null
+    },
+    {
+      "address": "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": null
+    },
+    {
+      "address": "2002::",
+      "dial": null
+    },
+    {
+      "address": "2002:c000:204::1",
+      "dial": null
+    },
+    {
+      "address": "2002:808:808::1",
+      "dial": null
+    },
+    {
+      "address": "2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": null
+    },
+    {
+      "address": "4000::",
+      "dial": null
+    },
+    {
+      "address": "5f00::1",
+      "dial": null
+    },
+    {
+      "address": "fc00::",
+      "dial": null
+    },
+    {
+      "address": "fd00::1",
+      "dial": null
+    },
+    {
+      "address": "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": null
+    },
+    {
+      "address": "fe80::",
+      "dial": null
+    },
+    {
+      "address": "fe80::1",
+      "dial": null
+    },
+    {
+      "address": "febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": null
+    },
+    {
+      "address": "fec0::",
+      "dial": null
+    },
+    {
+      "address": "fec0::1",
+      "dial": null
+    },
+    {
+      "address": "feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": null
+    },
+    {
+      "address": "ff00::",
+      "dial": null
+    },
+    {
+      "address": "ff02::1",
+      "dial": null
+    },
+    {
+      "address": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "dial": null
+    },
+    {
+      "address": "::ffff:8.8.8.8",
+      "dial": "8.8.8.8"
+    },
+    {
+      "address": "::ffff:1.1.1.1",
+      "dial": "1.1.1.1"
+    },
+    {
+      "address": "::ffff:127.0.0.1",
+      "dial": null
+    },
+    {
+      "address": "::ffff:10.0.0.1",
+      "dial": null
+    },
+    {
+      "address": "::ffff:192.168.1.1",
+      "dial": null
+    },
+    {
+      "address": "::ffff:169.254.169.254",
+      "dial": null
+    },
+    {
+      "address": "::ffff:100.64.0.1",
+      "dial": null
+    },
+    {
+      "address": "::ffff:0.0.0.0",
+      "dial": null
+    },
+    {
+      "address": "::ffff:255.255.255.255",
+      "dial": null
+    },
+    {
+      "address": "64:ff9b::808:808",
+      "dial": "64:ff9b::808:808"
+    },
+    {
+      "address": "64:ff9b::101:101",
+      "dial": "64:ff9b::101:101"
+    },
+    {
+      "address": "64:ff9b::7f00:1",
+      "dial": null
+    },
+    {
+      "address": "64:ff9b::a00:1",
+      "dial": null
+    },
+    {
+      "address": "64:ff9b::c0a8:101",
+      "dial": null
+    },
+    {
+      "address": "64:ff9b::a9fe:a9fe",
+      "dial": null
+    },
+    {
+      "address": "64:ff9b::6440:1",
+      "dial": null
+    },
+    {
+      "address": "64:ff9b::",
+      "dial": null
+    },
+    {
+      "address": "64:ff9b::ffff:ffff",
+      "dial": null
+    },
+    {
+      "address": "64:ff9b::1:808:808",
+      "dial": null
+    }
+  ],
+  "hosts": [
+    {
+      "host": "localhost",
+      "localnet": true,
+      "public": false
+    },
+    {
+      "host": "dtbcvh3b0ubccmda3r4q32bbi6vn6epif2qnlueamd9fv1ghh4h0.localhost",
+      "localnet": true,
+      "public": false
+    },
+    {
+      "host": "a.b.localhost",
+      "localnet": true,
+      "public": false
+    },
+    {
+      "host": "provider.example",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "dtbcvh3b0ubccmda3r4q32bbi6vn6epif2qnlueamd9fv1ghh4h0.provider.example",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "xn--bcher-kva.example",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "a-b.example",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "example",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "0a.example",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "a.b0",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": ".",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "example.",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "localhost.",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": ".example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "a..example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "-a.example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "a-.example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "Provider.example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "LOCALHOST",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "a_b.example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "a b.example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "provider.example:443",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "user@provider.example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "provider.example/",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "127.0.0.1",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "1.2.3.4",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "127.1",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "2130706433",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "0x7f000001",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "0x7f.0.0.1",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "a.0x7f",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "a.1",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "a.1a",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "::1",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "[::1]",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "localhost.example",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "localhostx",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "xlocalhost",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "a.xlocalhost",
+      "localnet": false,
+      "public": true
+    },
+    {
+      "host": "b\u00fccher.example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "provider.example\u0000",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "provider\u3002example",
+      "localnet": false,
+      "public": false
+    }
+  ],
+  "dials": [
+    {
+      "host": "localhost",
+      "reach": "localnet",
+      "resolved": [],
+      "refused": null,
+      "dial": [
+        "127.0.0.1"
+      ]
+    },
+    {
+      "host": "dtbcvh3b0ubccmda3r4q32bbi6vn6epif2qnlueamd9fv1ghh4h0.localhost",
+      "reach": "localnet",
+      "resolved": [],
+      "refused": null,
+      "dial": [
+        "127.0.0.1"
+      ]
+    },
+    {
+      "host": "localhost",
+      "reach": "localnet",
+      "resolved": [
+        "127.0.0.1"
+      ],
+      "refused": "resolved",
+      "dial": null
+    },
+    {
+      "host": "localhost",
+      "reach": "public",
+      "resolved": [
+        "127.0.0.1"
+      ],
+      "refused": "host",
+      "dial": null
+    },
+    {
+      "host": "provider.example",
+      "reach": "localnet",
+      "resolved": [],
+      "refused": "host",
+      "dial": null
+    },
+    {
+      "host": "provider.example",
+      "reach": "public",
+      "resolved": [],
+      "refused": "no_address",
+      "dial": null
+    },
+    {
+      "host": "provider.example",
+      "reach": "public",
+      "resolved": [
+        "8.8.8.8"
+      ],
+      "refused": null,
+      "dial": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "host": "provider.example",
+      "reach": "public",
+      "resolved": [
+        "8.8.8.8",
+        "2606:4700:4700::1111",
+        "::ffff:1.1.1.1",
+        "64:ff9b::808:808"
+      ],
+      "refused": null,
+      "dial": [
+        "8.8.8.8",
+        "2606:4700:4700::1111",
+        "1.1.1.1",
+        "64:ff9b::808:808"
+      ]
+    },
+    {
+      "host": "provider.example",
+      "reach": "public",
+      "resolved": [
+        "8.8.8.8",
+        "10.0.0.1"
+      ],
+      "refused": "address",
+      "dial": null
+    },
+    {
+      "host": "provider.example",
+      "reach": "public",
+      "resolved": [
+        "::ffff:10.0.0.1",
+        "8.8.8.8"
+      ],
+      "refused": "address",
+      "dial": null
+    },
+    {
+      "host": "provider.example",
+      "reach": "public",
+      "resolved": [
+        "8.8.8.8",
+        "64:ff9b::a00:1"
+      ],
+      "refused": "address",
+      "dial": null
+    },
+    {
+      "host": "provider.example",
+      "reach": "public",
+      "resolved": [
+        "2606:4700:4700::1111",
+        "fe80::1"
+      ],
+      "refused": "address",
+      "dial": null
+    },
+    {
+      "host": "Provider.example",
+      "reach": "public",
+      "resolved": [
+        "8.8.8.8"
+      ],
+      "refused": "host",
+      "dial": null
+    },
+    {
+      "host": "8.8.8.8",
+      "reach": "public",
+      "resolved": [
+        "8.8.8.8"
+      ],
+      "refused": "host",
+      "dial": null
+    }
+  ]
+}

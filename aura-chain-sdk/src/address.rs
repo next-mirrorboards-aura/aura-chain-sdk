@@ -1,0 +1,293 @@
+//! Adres providera, z którym łączy się dzwoniący (K18.7 §4): `x` woła usługę pod hostem wejścia jej
+//! najmu, a nadawca sekretów bramę providera; oba biorą host i jego adresy tylko przez [`dial`].
+//! Te same reguły ma pakiet Go `aura/address`; oba czytają `testdata/address` z niezależnego
+//! generatora.
+//!
+//! Pytanie DNS i samo połączenie zostają u wołającego: pyta DNS tylko, gdy [`Reach::resolves`],
+//! i łączy się dokładnie z adresami, które da [`dial`], bez proxy ze środowiska i bez przekierowań.
+
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+/// Gdzie jest provider: wołający podaje to z aury, z którą pracuje, nigdy nie zgaduje z hosta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// Każda aura poza `aura-localnet`: nazwa DNS, której wszystkie adresy są publiczne.
+    Public,
+    /// `aura-localnet`: `localhost` albo nazwa pod nim, pod 127.0.0.1, bez DNS.
+    Localnet,
+}
+
+impl Reach {
+    /// Czy wołający pyta DNS o adresy hosta: nigdy na `aura-localnet`.
+    pub fn resolves(self) -> bool {
+        self == Self::Public
+    }
+}
+
+/// Odmowa adresu.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refused {
+    /// Host nie jest nazwą DNS w jedynym zapisie albo nie jest hostem tej aury.
+    #[error("the host {0:?} is not a name a caller connects to on this aura")]
+    Host(String),
+    /// DNS nie dał hostowi żadnego adresu.
+    #[error("the host {0:?} has no address")]
+    NoAddress(String),
+    /// Adres podany dla hosta na `aura-localnet`, gdzie nikt nie pyta DNS.
+    #[error("an address of a host on aura-localnet, where the caller asks no DNS")]
+    Resolved,
+    /// Adres hosta nie jest publiczny.
+    #[error("the address {address} of the host {host:?} is not public")]
+    Address {
+        /// Host.
+        host: String,
+        /// Pierwszy adres, który nie jest publiczny.
+        address: IpAddr,
+    },
+}
+
+/// Najdłuższa nazwa DNS i jej etykieta.
+const MOST_NAME_BYTES: usize = 253;
+const MOST_LABEL_BYTES: usize = 63;
+
+/// Bloki IPv4, z którymi nie łączy się żaden wołający: ta sieć, prywatne, wspólne (CGNAT), pętla
+/// zwrotna, lokalne łącza, przydziały protokołów IETF, dokumentacja, przekaźnik 6to4, testy
+/// wydajności, multicast, zarezerwowane i rozgłoszeniowy.
+const NOT_PUBLIC_V4: [(Ipv4Addr, u8); 15] = [
+    (Ipv4Addr::new(0, 0, 0, 0), 8),
+    (Ipv4Addr::new(10, 0, 0, 0), 8),
+    (Ipv4Addr::new(100, 64, 0, 0), 10),
+    (Ipv4Addr::new(127, 0, 0, 0), 8),
+    (Ipv4Addr::new(169, 254, 0, 0), 16),
+    (Ipv4Addr::new(172, 16, 0, 0), 12),
+    (Ipv4Addr::new(192, 0, 0, 0), 24),
+    (Ipv4Addr::new(192, 0, 2, 0), 24),
+    (Ipv4Addr::new(192, 88, 99, 0), 24),
+    (Ipv4Addr::new(192, 168, 0, 0), 16),
+    (Ipv4Addr::new(198, 18, 0, 0), 15),
+    (Ipv4Addr::new(198, 51, 100, 0), 24),
+    (Ipv4Addr::new(203, 0, 113, 0), 24),
+    (Ipv4Addr::new(224, 0, 0, 0), 4),
+    (Ipv4Addr::new(240, 0, 0, 0), 4),
+];
+
+/// Bloki 2000::/3, z którymi nie łączy się żaden wołający: przydziały protokołów IETF (w nich
+/// Teredo), dokumentacja, 6to4 i drugi blok dokumentacji.
+const NOT_PUBLIC_V6: [(Ipv6Addr, u8); 4] = [
+    (Ipv6Addr::new(0x2001, 0, 0, 0, 0, 0, 0, 0), 23),
+    (Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0), 32),
+    (Ipv6Addr::new(0x2002, 0, 0, 0, 0, 0, 0, 0), 16),
+    (Ipv6Addr::new(0x3fff, 0, 0, 0, 0, 0, 0, 0), 20),
+];
+
+const GLOBAL_V6: (Ipv6Addr, u8) = (Ipv6Addr::new(0x2000, 0, 0, 0, 0, 0, 0, 0), 3);
+const NAT64: (Ipv6Addr, u8) = (Ipv6Addr::new(0x64, 0xff9b, 0, 0, 0, 0, 0, 0), 96);
+
+/// Adres pod 127.0.0.1, jedyny adres każdego hosta na `aura-localnet`.
+const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+
+fn in_v4(address: Ipv4Addr, (block, length): (Ipv4Addr, u8)) -> bool {
+    let mask = u32::MAX.checked_shl(32 - u32::from(length)).unwrap_or(0);
+    u32::from(address) & mask == u32::from(block)
+}
+
+fn in_v6(address: Ipv6Addr, (block, length): (Ipv6Addr, u8)) -> bool {
+    let mask = u128::MAX.checked_shl(128 - u32::from(length)).unwrap_or(0);
+    u128::from(address) & mask == u128::from(block)
+}
+
+/// Czy `host` jest nazwą DNS małymi literami, z którą wołający łączy się przy `reach`: etykiety
+/// z liter, cyfr i łączników, bez łącznika na brzegu, najwyżej 63 bajty każda i 253 razem, bez
+/// kropki na końcu, ostatnia etykieta zaczyna się od litery (więc nigdy adres w żadnym zapisie);
+/// na `aura-localnet` `localhost` albo nazwa pod nim, gdzie indziej każda inna nazwa.
+///
+/// # Errors
+///
+/// [`Refused::Host`].
+pub fn check_host(host: &str, reach: Reach) -> Result<(), Refused> {
+    let refused = || Refused::Host(host.to_owned());
+    if host.is_empty() || host.len() > MOST_NAME_BYTES {
+        return Err(refused());
+    }
+    if !host.split('.').all(is_label) {
+        return Err(refused());
+    }
+    let last = host.rsplit('.').next().unwrap_or_default();
+    if !last.starts_with(|first: char| first.is_ascii_lowercase()) {
+        return Err(refused());
+    }
+    let local = host == "localhost" || host.ends_with(".localhost");
+    if local != (reach == Reach::Localnet) {
+        return Err(refused());
+    }
+    Ok(())
+}
+
+fn is_label(label: &str) -> bool {
+    !label.is_empty()
+        && label.len() <= MOST_LABEL_BYTES
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// Adresy, z którymi wołający łączy się dla `host` przy `reach`, gdy `resolved` to odpowiedź DNS:
+/// 127.0.0.1 na `aura-localnet`, gdzie `resolved` musi być puste, a gdzie indziej każdy adres
+/// z `resolved`, w jego kolejności i w zapisie do połączenia (IPv4 mapowany w IPv6 jako IPv4), gdy
+/// każdy jest publiczny. Jeden adres, który nie jest publiczny, odrzuca wszystkie.
+///
+/// # Errors
+///
+/// [`Refused`] z pierwszą regułą, której host albo adres nie spełnia.
+pub fn dial(host: &str, reach: Reach, resolved: &[IpAddr]) -> Result<Vec<IpAddr>, Refused> {
+    check_host(host, reach)?;
+    if reach == Reach::Localnet {
+        if !resolved.is_empty() {
+            return Err(Refused::Resolved);
+        }
+        return Ok(vec![LOOPBACK]);
+    }
+    if resolved.is_empty() {
+        return Err(Refused::NoAddress(host.to_owned()));
+    }
+    resolved
+        .iter()
+        .map(|address| {
+            public_address(*address).ok_or_else(|| Refused::Address {
+                host: host.to_owned(),
+                address: *address,
+            })
+        })
+        .collect()
+}
+
+/// `address` w zapisie do połączenia, gdy jest publiczny: IPv4 spoza [`NOT_PUBLIC_V4`], IPv6
+/// w 2000::/3 spoza [`NOT_PUBLIC_V6`] albo IPv4 zapisany w IPv6, mapowany (łączy się jako IPv4)
+/// lub pod przedrostkiem NAT64 64:ff9b::/96 (łączy się tak, jak jest), którego IPv4 jest publiczny.
+pub fn public_address(address: IpAddr) -> Option<IpAddr> {
+    match address {
+        IpAddr::V4(v4) => {
+            (!NOT_PUBLIC_V4.iter().any(|block| in_v4(v4, *block))).then_some(IpAddr::V4(v4))
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return public_address(IpAddr::V4(v4));
+            }
+            if in_v6(v6, NAT64) {
+                let inside = Ipv4Addr::from(u128::from(v6) as u32);
+                return public_address(IpAddr::V4(inside)).map(|_| address);
+            }
+            (in_v6(v6, GLOBAL_V6) && !NOT_PUBLIC_V6.iter().any(|block| in_v6(v6, *block)))
+                .then_some(address)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(serde::Deserialize)]
+    struct Vectors {
+        addresses: Vec<AddressCase>,
+        hosts: Vec<HostCase>,
+        dials: Vec<DialCase>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct AddressCase {
+        address: IpAddr,
+        dial: Option<IpAddr>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct HostCase {
+        host: String,
+        localnet: bool,
+        public: bool,
+    }
+
+    #[derive(serde::Deserialize, Debug)]
+    struct DialCase {
+        host: String,
+        reach: String,
+        resolved: Vec<IpAddr>,
+        refused: Option<String>,
+        dial: Option<Vec<IpAddr>>,
+    }
+
+    fn vectors() -> Vectors {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../testdata/address/vectors.json"
+        );
+        let vectors: Vectors =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        assert!(!vectors.addresses.is_empty() && !vectors.hosts.is_empty());
+        assert!(!vectors.dials.is_empty());
+        vectors
+    }
+
+    /// Each address of the vectors is public, in its form to dial, or not, as the generator says.
+    #[test]
+    fn the_addresses_of_the_vectors() {
+        for case in vectors().addresses {
+            assert_eq!(public_address(case.address), case.dial, "{}", case.address);
+        }
+    }
+
+    /// Each host of the vectors is a host of the localnet, of every other aura, or of neither.
+    #[test]
+    fn the_hosts_of_the_vectors() {
+        for case in vectors().hosts {
+            for (reach, want) in [
+                (Reach::Localnet, case.localnet),
+                (Reach::Public, case.public),
+            ] {
+                let got = check_host(&case.host, reach);
+                assert_eq!(got.is_ok(), want, "{:?} {reach:?}", case.host);
+                if let Err(refused) = got {
+                    assert_eq!(refused, Refused::Host(case.host.clone()));
+                }
+            }
+        }
+    }
+
+    /// [`dial`] gives the addresses of the vectors, or refuses with the refusal they name.
+    #[test]
+    fn the_dials_of_the_vectors() {
+        for case in vectors().dials {
+            let reach = match case.reach.as_str() {
+                "localnet" => Reach::Localnet,
+                "public" => Reach::Public,
+                other => panic!("reach {other}"),
+            };
+            let got = dial(&case.host, reach, &case.resolved);
+            let name = got.as_ref().err().map(|refused| match refused {
+                Refused::Host(_) => "host",
+                Refused::NoAddress(_) => "no_address",
+                Refused::Resolved => "resolved",
+                Refused::Address { .. } => "address",
+            });
+            assert_eq!(name, case.refused.as_deref(), "{case:?}");
+            assert_eq!(got.ok(), case.dial, "{case:?}");
+        }
+    }
+
+    /// Only the localnet keeps DNS out, and a refused address is the first one that is not public.
+    #[test]
+    fn the_reach_and_the_first_address_refused() {
+        assert!(Reach::Public.resolves());
+        assert!(!Reach::Localnet.resolves());
+        let resolved = ["8.8.8.8", "10.0.0.1", "127.0.0.1"].map(|text| text.parse().unwrap());
+        assert_eq!(
+            dial("provider.example", Reach::Public, &resolved),
+            Err(Refused::Address {
+                host: "provider.example".to_owned(),
+                address: resolved[1],
+            })
+        );
+    }
+}

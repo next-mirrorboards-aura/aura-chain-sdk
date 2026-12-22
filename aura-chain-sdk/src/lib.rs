@@ -1,4 +1,4 @@
-//! Reguły aura chaina dla Rust (FW-71): typy katalogu `aura.catalog.v1` i kopii nagłówków
+//! Reguły aura chaina dla Rust (FW-71): adres providera, z którym łączy się dzwoniący ([`address`]), typy katalogu `aura.catalog.v1` i kopii nagłówków
 //! Mirrorboards `aura.mirrorlink.v1` z klientami connectrpc, limity katalogu i klient węzła
 //! (`chain::Chain` z cechą `rpc`: także transakcje), adres i konto aury z dowodem ([`account`]),
 //! bieżący korzeń mirrorlink z dowodem ([`mirrorlink`]), lekki klient ([`light`]) z dostawcą
@@ -10,6 +10,7 @@
 //! tylko na wektorach, grantu nie ma), a obie implementacje czytają wektory z `testdata/`.
 
 pub mod account;
+pub mod address;
 pub mod binding;
 pub mod catalog;
 pub mod cell;
