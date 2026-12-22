@@ -139,6 +139,7 @@ func fullGuard() []v1alpha1.GuardVar {
 	return []v1alpha1.GuardVar{
 		{Name: "AURA_GUARD_AURA", Value: "10.0.2.2:9090"},
 		{Name: "AURA_GUARD_AURA_RPC", Value: "10.0.2.2:26657"},
+		{Name: "AURA_GUARD_CATALOG_VERSION", Value: "1"},
 		{Name: "AURA_GUARD_CHAIN", Value: "10.0.2.2:9190"},
 		{Name: "AURA_GUARD_CHAIN_ID", Value: "mirrorboards-localnet"},
 		{Name: "AURA_GUARD_CHECKPOINT_HASH", Value: strings.Repeat("ab", 32)},
