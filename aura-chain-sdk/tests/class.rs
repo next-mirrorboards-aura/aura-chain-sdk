@@ -36,6 +36,7 @@ struct VectorClass {
     ephemeral: u64,
     dedicated_cpu: bool,
     gpu: Option<VectorGpu>,
+    localnet_price: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +66,7 @@ fn the_classes_are_the_vectors_in_order() {
             memory: c.memory,
             ephemeral: c.ephemeral,
             dedicated_cpu: c.dedicated_cpu,
+            localnet_price: c.localnet_price,
             gpu: c.gpu.map(|g| Gpu {
                 model: g.model,
                 cards: g.cards,
@@ -132,4 +134,18 @@ fn matching_gives_the_class_of_exactly_its_resources() {
             assert_eq!(got.map(|c| c.name.as_str()), Ok(m.class.as_str()));
         }
     }
+}
+
+/// The smallest class costs 250 milli-vCPU, 256 MiB of memory and 1024 MiB of disk a block, and a
+/// localnet has no card.
+#[test]
+fn the_localnet_price_is_the_resources_of_the_class() {
+    let price = |name| class::parse(name).unwrap().localnet_price;
+    assert_eq!(price("s-0.25vcpu-256mb"), Some(1530));
+    assert_eq!(price("m-16vcpu-128gb"), Some(16_000 + 131_072 + 32_768));
+    assert!(
+        class::all()
+            .iter()
+            .all(|c| c.gpu.is_none() == c.localnet_price.is_some())
+    );
 }

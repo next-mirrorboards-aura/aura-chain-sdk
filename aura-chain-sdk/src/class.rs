@@ -93,6 +93,9 @@ pub struct Class {
     pub dedicated_cpu: bool,
     /// Karty klasy GPU, `None` w klasie CPU.
     pub gpu: Option<Gpu>,
+    /// Najwyższa cena najmu klasy na localnecie, w uact za blok: tyle, ile bierze jego provider.
+    /// `None` w klasie GPU, której localnet nie ma. Cennika innych sieci tu nie ma.
+    pub localnet_price: Option<u64>,
 }
 
 /// Karty klasy GPU.
@@ -169,14 +172,17 @@ fn build() -> Vec<Class> {
     for f in FAMILIES {
         for &milli in f.milli_cpu {
             let memory = milli * f.memory_per_cpu / 1000;
+            let ephemeral = (milli * EPHEMERAL_PER_CPU / 1000).max(MIN_EPHEMERAL);
             classes.push(Class {
                 name: format!("{}-{}vcpu-{}", f.family, cpus(milli), size(memory)),
                 family: f.family.to_owned(),
                 milli_cpu: milli,
                 memory,
-                ephemeral: (milli * EPHEMERAL_PER_CPU / 1000).max(MIN_EPHEMERAL),
+                ephemeral,
                 dedicated_cpu: f.dedicated_cpu,
                 gpu: None,
+                // Provider localnetu bierze 1 uact za milicpu i za każdy MiB pamięci i dysku.
+                localnet_price: Some(milli + (memory + ephemeral) / MIB),
             });
         }
     }
@@ -195,6 +201,7 @@ fn build() -> Vec<Class> {
                     cards,
                     card_memory: g.card_memory,
                 }),
+                localnet_price: None,
             });
         }
     }

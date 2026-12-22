@@ -31,6 +31,9 @@ type Class struct {
 	DedicatedCPU bool `json:"dedicated_cpu"`
 	// GPU to karty klasy GPU, nil w klasie CPU.
 	GPU *GPU `json:"gpu,omitempty"`
+	// LocalnetPrice to najwyższa cena najmu klasy na localnecie, w uact za blok: tyle, ile bierze
+	// jego provider. Zero w klasie GPU, której localnet nie ma. Cennika innych sieci tu nie ma.
+	LocalnetPrice int64 `json:"localnet_price,omitempty"`
 }
 
 // GPU to karty klasy GPU.
@@ -79,13 +82,16 @@ func build() []Class {
 	for _, f := range families {
 		for _, milli := range f.MilliCPU {
 			memory := milli * f.MemoryPerCPU / 1000
+			ephemeral := max(milli*ephemeralPerCPU/1000, minEphemeral)
 			classes = append(classes, Class{
 				Name:         fmt.Sprintf("%s-%svcpu-%s", f.Family, cpus(milli), size(memory)),
 				Family:       f.Family,
 				MilliCPU:     milli,
 				Memory:       memory,
-				Ephemeral:    max(milli*ephemeralPerCPU/1000, minEphemeral),
+				Ephemeral:    ephemeral,
 				DedicatedCPU: f.DedicatedCPU,
+				// Provider localnetu bierze 1 uact za milicpu i za każdy MiB pamięci i dysku.
+				LocalnetPrice: milli + (memory+ephemeral)/mib,
 			})
 		}
 	}
