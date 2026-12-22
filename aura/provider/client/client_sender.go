@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	mtypes "pkg.akt.dev/go/node/market/v1"
 	atls "pkg.akt.dev/go/util/tls"
 
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/address"
 	cell "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1alpha1"
 )
 
@@ -30,8 +32,8 @@ import (
 // Every answer is the provider's to forge: the sender trusts only a report it checks and an accepted
 // package with a proof of the key it holds.
 
-// LocalnetChainID is the only aura chain on which the gateway of a provider may be at a private
-// address: the localnet runs every provider on loopback.
+// LocalnetChainID is the only aura chain on which the gateway of a provider is at localhost
+// (address.Localnet): the localnet runs every provider on loopback.
 const LocalnetChainID = "aura-localnet"
 
 // senderCallTimeout bounds one call of a sender to the gateway, the handshake of the stream
@@ -46,9 +48,14 @@ const mostHeaderBytes = 16 << 10
 // end within mostHeaderBytes.
 var errHeaderTooLarge = fmt.Errorf("the header of the answer of the gateway is above %d bytes", mostHeaderBytes)
 
-// ErrPrivateGateway is a gateway whose host resolves to an address no sender may call: loopback,
-// private, link-local, unspecified or multicast, outside the localnet.
+// ErrPrivateGateway is a gateway whose host resolves to an address the rules of an address
+// (package address) keep a sender from: one not public outside the localnet, any from DNS on it.
 var ErrPrivateGateway = errors.New("the gateway of the provider is at a private address")
+
+// ErrGatewaySilent is every failure to reach the gateway at an address it passed: a closed port,
+// a silent one and one that answers with no certificate of the provider look the same to whoever
+// reads the error, or a provider would scan the network of the sender with its host URI.
+var ErrGatewaySilent = errors.New("the gateway of the provider does not answer as the provider")
 
 // SenderGateway is the gateway of one provider as a sender calls it.
 type SenderGateway struct {
@@ -57,23 +64,34 @@ type SenderGateway struct {
 	certs    atls.CertificateQuerier
 	chainID  string
 	key      ed25519.PrivateKey
-	local    bool
+	reach    address.Reach
 	// now is the clock of the terms of requests; time.Now outside tests.
 	now func() time.Time
-	// resolve gives the addresses of a host; net.DefaultResolver outside tests.
+	// resolve gives the addresses of a host, which dialTLS gives with a dot at its end;
+	// net.DefaultResolver outside tests. The localnet never asks it.
 	resolve func(ctx context.Context, host string) ([]netip.Addr, error)
 }
 
 // NewSenderGateway is the gateway at gateway (the host URI of provider on the chain) of provider,
-// for the sender with key on the aura chain chainID. Its certificate passes only as the provider's
-// on the chain (certs), never through WebPKI; no proxy of the environment stands between them.
+// for the sender with key on the aura chain chainID. The host passes the rules of an address
+// (address.CheckHost) at the reach of the chain; its certificate passes only as the provider's on
+// the chain (certs), never through WebPKI; no proxy of the environment stands between them.
 func NewSenderGateway(provider sdk.AccAddress, gateway string, certs atls.CertificateQuerier, chainID string, key ed25519.PrivateKey) (*SenderGateway, error) {
 	uri, err := url.Parse(gateway)
 	if err != nil {
 		return nil, err
 	}
-	if uri.Scheme != schemeHTTPS || uri.Hostname() == "" || uri.User != nil || (uri.Path != "" && uri.Path != "/") || uri.RawQuery != "" {
+	// The one form: the URI is the scheme and the host as they are written, so no percent-encoding,
+	// user, path, query or fragment, and a port from 1 without a leading zero after a colon.
+	if uri.Scheme != schemeHTTPS || (gateway != schemeHTTPS+"://"+uri.Host && gateway != schemeHTTPS+"://"+uri.Host+"/") || !onePort(uri) {
 		return nil, fmt.Errorf("the gateway %q: want https://<host>[:<port>]", gateway)
+	}
+	reach := address.Public
+	if chainID == LocalnetChainID {
+		reach = address.Localnet
+	}
+	if err := address.CheckHost(uri.Hostname(), reach); err != nil {
+		return nil, fmt.Errorf("the gateway %q: %w", gateway, err)
 	}
 	if provider.Empty() || certs == nil || chainID == "" || len(key) != ed25519.PrivateKeySize {
 		return nil, errors.New("a sender gateway needs a provider, its certificates, a chain and a key")
@@ -85,12 +103,24 @@ func NewSenderGateway(provider sdk.AccAddress, gateway string, certs atls.Certif
 		certs:    certs,
 		chainID:  chainID,
 		key:      key,
-		local:    chainID == LocalnetChainID,
+		reach:    reach,
 		now:      time.Now,
 		resolve: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		},
 	}, nil
+}
+
+// onePort says whether uri has no port (443) or one from 1 to 65535 in its one form, after a colon
+// that is there for it alone.
+func onePort(uri *url.URL) bool {
+	port := uri.Port()
+	if port == "" {
+		return uri.Host == uri.Hostname()
+	}
+	number, err := strconv.ParseUint(port, 10, 16)
+
+	return err == nil && number != 0 && port == strconv.FormatUint(number, 10)
 }
 
 // SenderTarget is the run of aura-cell a report and a package are for.
@@ -411,44 +441,45 @@ func (c *handshakeConn) handshakeDone() {
 	c.left.Store(-1)
 }
 
-// dialTLS connects to an address of the host of the gateway that passes the rules of an address
-// (never private outside the localnet), to that very address, and checks the certificate of the
-// provider on the chain.
-func (g *SenderGateway) dialTLS(ctx context.Context, network, address string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(address)
+// dialTLS connects to exactly the addresses of the host of the gateway the rules of an address give
+// (address.Dial: 127.0.0.1 on the localnet with no DNS, elsewhere every address from DNS, all
+// public), and checks the certificate of the provider on the chain in the handshake, before a byte
+// of the request: no resumption of a session, no early data. Whatever fails past the rules is
+// ErrGatewaySilent alone.
+func (g *SenderGateway) dialTLS(ctx context.Context, network, hostPort string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(hostPort)
 	if err != nil {
 		return nil, err
 	}
 	if host != g.host.Hostname() {
 		return nil, fmt.Errorf("a connection to %q, not to the gateway", host)
 	}
-	addrs, err := g.resolve(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	if len(addrs) == 0 {
-		return nil, fmt.Errorf("the gateway %q has no address", host)
-	}
-	for _, addr := range addrs {
-		if !g.local && !public(addr) {
-			return nil, ErrPrivateGateway
+	var resolved []netip.Addr
+	if g.reach.Resolves() {
+		if resolved, err = g.resolve(ctx, host+"."); err != nil {
+			return nil, fmt.Errorf("the gateway %q has no address in DNS", host)
 		}
+	}
+	addrs, err := address.Dial(host, g.reach, resolved)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrPrivateGateway, err)
 	}
 
 	raw, err := dialFirst(ctx, network, addrs, port)
 	if err != nil {
-		return nil, err
+		return nil, ErrGatewaySilent
 	}
 	conn := tls.Client(raw, &tls.Config{
-		MinVersion:            tls.VersionTLS13,
-		ServerName:            host,
-		InsecureSkipVerify:    true, // nolint: gosec // verifyOnChain checks the certificate
-		VerifyPeerCertificate: func(certificates [][]byte, _ [][]*x509.Certificate) error { return g.verifyOnChain(ctx, certificates) },
-		NextProtos:            []string{"http/1.1"},
+		MinVersion:             tls.VersionTLS13,
+		ServerName:             host,
+		InsecureSkipVerify:     true, // nolint: gosec // verifyOnChain checks the certificate
+		VerifyPeerCertificate:  func(certificates [][]byte, _ [][]*x509.Certificate) error { return g.verifyOnChain(ctx, certificates) },
+		NextProtos:             []string{"http/1.1"},
+		SessionTicketsDisabled: true,
 	})
 	if err := conn.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
-		return nil, err
+		return nil, ErrGatewaySilent
 	}
 
 	return conn, nil
@@ -461,7 +492,7 @@ func dialFirst(ctx context.Context, network string, addrs []netip.Addr, port str
 	dialer := net.Dialer{Timeout: senderCallTimeout / time.Duration(len(addrs)+1)}
 	var failed []error
 	for _, addr := range addrs {
-		raw, err := dialer.DialContext(ctx, network, net.JoinHostPort(addr.Unmap().String(), port))
+		raw, err := dialer.DialContext(ctx, network, net.JoinHostPort(addr.String(), port))
 		if err == nil {
 			return raw, nil
 		}
@@ -469,13 +500,6 @@ func dialFirst(ctx context.Context, network string, addrs []netip.Addr, port str
 	}
 
 	return nil, errors.Join(failed...)
-}
-
-// public says whether addr is an address a sender may call outside the localnet.
-func public(addr netip.Addr) bool {
-	addr = addr.Unmap()
-
-	return addr.IsGlobalUnicast() && !addr.IsPrivate() && !addr.IsLoopback() && !addr.IsLinkLocalUnicast()
 }
 
 // verifyOnChain passes only one self-signed certificate of the provider of the gateway that is its

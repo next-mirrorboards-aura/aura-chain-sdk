@@ -9,9 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -20,6 +22,7 @@ import (
 	"github.com/gorilla/websocket"
 	mtypes "pkg.akt.dev/go/node/market/v1"
 
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/address"
 	cell "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1alpha1"
 )
 
@@ -66,7 +69,7 @@ func newSenderRig(t *testing.T, handle func(w http.ResponseWriter, r *http.Reque
 		}
 		handle(w, r, request)
 	})
-	rig.gateway, err = NewSenderGateway(provider, rig.server.URL, onChain{provider.String() + "/7": own.Leaf}, LocalnetChainID, key)
+	rig.gateway, err = NewSenderGateway(provider, localGateway(rig.server), onChain{provider.String() + "/7": own.Leaf}, LocalnetChainID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +313,7 @@ func TestTheSenderCallsOnlyTheProviderOnTheChain(t *testing.T) {
 		server, reached := quoteServer(t, c.cert, func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"guard":[]}`))
 		})
-		gateway, err := NewSenderGateway(provider, server.URL, c.chain, LocalnetChainID, key)
+		gateway, err := NewSenderGateway(provider, localGateway(server), c.chain, LocalnetChainID, key)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -322,7 +325,7 @@ func TestTheSenderCallsOnlyTheProviderOnTheChain(t *testing.T) {
 	}
 
 	server, reached := quoteServer(t, own, func(w http.ResponseWriter, _ *http.Request) {})
-	gateway, err := NewSenderGateway(provider, server.URL, onChain{provider.String() + "/7": own.Leaf}, LocalnetChainID, key)
+	gateway, err := NewSenderGateway(provider, localGateway(server), onChain{provider.String() + "/7": own.Leaf}, LocalnetChainID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,9 +336,16 @@ func TestTheSenderCallsOnlyTheProviderOnTheChain(t *testing.T) {
 	}
 }
 
-// Outside the localnet the sender calls no private address the host of a gateway resolves to,
-// whatever the provider wrote; only https gateways exist; a proxy of the environment never stands
-// between the sender and the gateway.
+// localGateway is the gateway of server as the localnet writes it on the chain: at localhost.
+func localGateway(server *httptest.Server) string {
+	return "https://localhost" + server.URL[strings.LastIndex(server.URL, ":"):]
+}
+
+// Outside the localnet the sender calls no address the rules of an address refuse (package
+// address), whatever the provider wrote: every address of the host from DNS is public, or none is
+// called; the host URI is a name in its one form; only https gateways exist; a proxy of the
+// environment never stands between the sender and the gateway. On the localnet it calls
+// localhost at 127.0.0.1 and asks no DNS.
 func TestTheSenderCallsNoPrivateAddressAndNoProxy(t *testing.T) {
 	provider := account(1)
 	own := selfIssued(t, provider.String(), 7)
@@ -350,48 +360,172 @@ func TestTheSenderCallsNoPrivateAddressAndNoProxy(t *testing.T) {
 		_, _ = w.Write([]byte(`{"guard":[]}`))
 	})
 	port := server.URL[strings.LastIndex(server.URL, ":"):]
-	for _, address := range []string{"127.0.0.1", "10.1.2.3", "192.168.1.1", "169.254.1.1", "::1", "fd00::1", "0.0.0.0", "::ffff:10.0.0.1"} {
+	for _, private := range []string{
+		"127.0.0.1", "10.1.2.3", "192.168.1.1", "169.254.1.1", "::1", "fd00::1", "0.0.0.0", "::ffff:10.0.0.1",
+		"100.64.0.1", "198.18.0.1", "240.0.0.1", "64:ff9b::a00:1", "64:ff9b:1::1", "2002:a00:1::1",
+	} {
 		gateway, err := NewSenderGateway(provider, "https://gateway.example"+port, chain, "aura-mainnet", key)
 		if err != nil {
 			t.Fatal(err)
 		}
-		gateway.resolve = func(context.Context, string) ([]netip.Addr, error) {
-			return []netip.Addr{netip.MustParseAddr("93.184.215.14"), netip.MustParseAddr(address)}, nil
+		var asked []string
+		gateway.resolve = func(_ context.Context, host string) ([]netip.Addr, error) {
+			asked = append(asked, host)
+			return []netip.Addr{netip.MustParseAddr("93.184.215.14"), netip.MustParseAddr(private)}, nil
 		}
-		if _, err := gateway.Guard(context.Background(), lease, "echo"); !errors.Is(err, ErrPrivateGateway) {
-			t.Errorf("%s: %v", address, err)
+		_, err = gateway.Guard(context.Background(), lease, "echo")
+		if !errors.Is(err, ErrPrivateGateway) || !errors.Is(err, address.ErrAddress) {
+			t.Errorf("%s: %v", private, err)
+		}
+		if len(asked) != 1 || asked[0] != "gateway.example." {
+			t.Errorf("%s: DNS asked for %q", private, asked)
 		}
 	}
 	if reached.Load() != 0 {
 		t.Fatalf("%d requests reached a private address", reached.Load())
 	}
 
-	for _, url := range []string{"http://gateway.example", "https://", "https://user@gateway.example", "https://gateway.example/path", "https://gateway.example?q=1"} {
+	for _, url := range []string{
+		"http://gateway.example", "https://", "https://user@gateway.example", "https://gateway.example/path",
+		"https://gateway.example?q=1", "https://gateway.example#f", "https://provid%65r.example",
+		"https://Gateway.example", "https://gateway.example.", "https://gateway", "https://127.0.0.1",
+		"https://[::1]", "https://localhost", "https://gateway.example:0", "https://gateway.example:0443",
+		"https://gateway.example:65536", "https://gateway.example:", " https://gateway.example",
+	} {
 		if _, err := NewSenderGateway(provider, url, chain, "aura-mainnet", key); err == nil {
 			t.Errorf("the gateway %q", url)
 		}
 	}
+	for _, url := range []string{"https://gateway.example", "https://gateway.example:443/", "https://gw-1.provider.example:65535"} {
+		if _, err := NewSenderGateway(provider, url, chain, "aura-mainnet", key); err != nil {
+			t.Errorf("the gateway %q: %v", url, err)
+		}
+	}
+	for _, url := range []string{"https://gateway.example", "https://127.0.0.1" + port, "https://[::1]" + port} {
+		if _, err := NewSenderGateway(provider, url, chain, LocalnetChainID, key); err == nil {
+			t.Errorf("the gateway %q on the localnet", url)
+		}
+	}
 
-	// The gateway listens on IPv4 alone, as the provider of the localnet does.
-	both, err := NewSenderGateway(provider, "https://localhost"+port, chain, LocalnetChainID, key)
+	// The localnet asks no DNS: localhost is 127.0.0.1, where its provider listens.
+	local, err := NewSenderGateway(provider, "https://provider.localhost"+port, chain, LocalnetChainID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	both.resolve = func(context.Context, string) ([]netip.Addr, error) {
-		return []netip.Addr{netip.IPv6Loopback(), netip.MustParseAddr("127.0.0.1")}, nil
+	local.resolve = func(context.Context, string) ([]netip.Addr, error) {
+		t.Error("the localnet asked DNS")
+		return []netip.Addr{netip.IPv6Loopback()}, nil
 	}
-	if _, err := both.Guard(context.Background(), lease, "echo"); err != nil || reached.Load() != 1 {
-		t.Fatalf("a gateway on the second address of its host: %v, %d requests", err, reached.Load())
+	if _, err := local.Guard(context.Background(), lease, "echo"); err != nil || reached.Load() != 1 {
+		t.Fatalf("a gateway of the localnet: %v, %d requests", err, reached.Load())
 	}
 
 	// Go reads the proxy of the environment once a process and never for loopback, so the test
 	// checks the transport and the dialer themselves: neither takes a proxy.
-	gateway, err := NewSenderGateway(provider, server.URL, chain, LocalnetChainID, key)
+	gateway, err := NewSenderGateway(provider, localGateway(server), chain, LocalnetChainID, key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if gateway.transport().Proxy != nil || gateway.dialer(new(*handshakeConn)).Proxy != nil {
 		t.Fatal("a proxy stands between the sender and the gateway")
+	}
+}
+
+// A gateway the provider points anywhere gets a ClientHello and not a byte of the request until its
+// certificate is the provider's on the chain, and the sender tells a closed port, a server with
+// another certificate and one that answers with no TLS apart by nothing: the error is one.
+func TestTheSenderSendsNothingBeforeTheCertificateAndTellsNoPort(t *testing.T) {
+	provider := account(1)
+	own := selfIssued(t, provider.String(), 7)
+	others := selfIssued(t, account(2).String(), 7)
+	chain := onChain{provider.String() + "/7": own.Leaf}
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease := mtypes.LeaseID{Owner: account(3).String(), DSeq: 1, GSeq: 1, OSeq: 1, Provider: provider.String()}
+
+	// silent is the reason of a failed call, with no URL of the call.
+	silent := func(err error) string {
+		var call *url.Error
+		if !errors.As(err, &call) {
+			t.Fatalf("%v: no error of a call", err)
+		}
+		return call.Err.Error()
+	}
+
+	// serve answers each connection with serve and gives what the sender sent past the handshake.
+	listen := func(serve func(net.Conn) []byte) (string, chan []byte) {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+		after := make(chan []byte, 8)
+		go func() {
+			for {
+				conn, err := listener.Accept()
+				if err != nil {
+					return
+				}
+				go func() {
+					defer conn.Close()
+					_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+					after <- serve(conn)
+				}()
+			}
+		}()
+		return "https://localhost" + listener.Addr().String()[strings.LastIndex(listener.Addr().String(), ":"):], after
+	}
+
+	another, seen := listen(func(conn net.Conn) []byte {
+		server := tls.Server(conn, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{others}})
+		if err := server.Handshake(); err != nil {
+			return nil
+		}
+		data, _ := io.ReadAll(server)
+		return data
+	})
+	plain, _ := listen(func(conn net.Conn) []byte {
+		_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
+		return nil
+	})
+
+	var refusals []string
+	for _, url := range []string{another, plain} {
+		gateway, err := NewSenderGateway(provider, url, chain, LocalnetChainID, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = gateway.Guard(context.Background(), lease, "echo")
+		if !errors.Is(err, ErrGatewaySilent) {
+			t.Fatalf("%s: %v", url, err)
+		}
+		refusals = append(refusals, silent(err))
+	}
+	if data := <-seen; len(data) != 0 {
+		t.Fatalf("a server with another certificate got %q", data)
+	}
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().String()[strings.LastIndex(listener.Addr().String(), ":"):]
+	_ = listener.Close()
+	gateway, err := NewSenderGateway(provider, "https://localhost"+port, chain, LocalnetChainID, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = gateway.Guard(context.Background(), lease, "echo")
+	if !errors.Is(err, ErrGatewaySilent) {
+		t.Fatalf("a closed port: %v", err)
+	}
+	refusals = append(refusals, silent(err))
+	for _, refusal := range refusals[1:] {
+		if refusal != refusals[0] {
+			t.Fatalf("the sender tells the ports apart: %q", refusals)
+		}
 	}
 }
 
