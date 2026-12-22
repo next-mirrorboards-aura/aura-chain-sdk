@@ -239,6 +239,41 @@ fn every_refusal_is_named_and_never_shows_the_secret() {
         assert!(!leaks(&output), "{extra:?}: the secret in the output");
     }
 
+    // An answer of a cell that is not one comes from the cell or the provider: a refusal, not a
+    // fault of the sender. A file that is not there is the sender's.
+    let answer: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(fixture.dir.path().join("offer.json")).unwrap())
+            .unwrap();
+    let mut unknown = answer.clone();
+    unknown["more"] = serde_json::json!(1);
+    let mut short = answer.clone();
+    short["hpke_key"] = serde_json::json!(STANDARD.encode([0u8; 31]));
+    for (name, text, want) in [
+        (
+            "unknown.json",
+            unknown.to_string(),
+            "--offer is not the answer of a cell",
+        ),
+        ("short.json", short.to_string(), "hpke_key is not 32 bytes"),
+        (
+            "text.json",
+            "no_offer".to_owned(),
+            "--offer is not the answer of a cell",
+        ),
+        ("long.json", "x".repeat(1 << 20), "--offer is longer than"),
+    ] {
+        let path = fixture.dir.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        let output = seal(&fixture, &[("--offer", path.to_str().unwrap())], &good);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(3), "{name}: {stderr}");
+        assert!(stderr.contains(want), "{name} {want}: {stderr}");
+        assert!(output.stdout.is_empty() && !leaks(&output), "{name}");
+    }
+    let missing = fixture.dir.path().join("missing.json");
+    let output = seal(&fixture, &[("--offer", missing.to_str().unwrap())], &good);
+    assert_eq!(output.status.code(), Some(1));
+
     let key = fixture.dir.path().join("sender.key");
     let dir = fixture.dir.path().display().to_string();
     let refused = |extra: &[(&str, &str)], want: &str| {
@@ -334,7 +369,8 @@ fn the_proof_holds_only_for_its_state_key_and_offer() {
             [stdin.clone(), line("token", b"x")].concat(),
             1,
         ),
-        (offer, proof[..31].to_vec(), stdin.clone(), 1),
+        // A proof of another shape comes from the cell too: a refusal, not a fault of the sender.
+        (offer, proof[..31].to_vec(), stdin.clone(), 3),
     ] {
         let output = held(&hpke, &proof, &stdin);
         assert_eq!(

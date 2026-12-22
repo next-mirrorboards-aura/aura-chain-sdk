@@ -85,6 +85,9 @@ func (c *client) cellCall(ctx context.Context, path string, target CellTarget, c
 		return CellAnswer{}, err
 	}
 	req.Header.Set("Content-Type", contentType)
+	// Each call has a transport of its own (NewReqClient): a connection kept idle would stay open
+	// for the life of a sender, one for each call.
+	req.Close = true
 	if err := c.setAuth(req.Header); err != nil {
 		return CellAnswer{}, err
 	}
@@ -164,15 +167,20 @@ func (c *client) LeaseCells(ctx context.Context, id mtypes.LeaseID) (*LeaseCells
 
 	stream := make(chan cell.CellEvent)
 	onClose := make(chan string, 1)
+	// done ends the closer with the stream, not with ctx: a sender opens many streams in one ctx.
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-done:
+		}
+		_ = conn.Close()
+	}()
 	go func() {
 		defer func() {
 			close(stream)
 			close(onClose)
-			_ = conn.Close()
-		}()
-		go func() {
-			<-ctx.Done()
-			_ = conn.Close()
+			close(done)
 		}()
 
 		for {

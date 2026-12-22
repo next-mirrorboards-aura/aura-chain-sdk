@@ -46,6 +46,20 @@ func RunOf(containerID string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+// IsRun mówi, czy run ma kształt przebiegu z RunOf: 32 małe cyfry szesnastkowe.
+func IsRun(run string) bool {
+	if len(run) != 32 {
+		return false
+	}
+	for _, c := range run {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+
+	return true
+}
+
 // CellEvent to stan poda komórki najmu w strumieniu bramy, przy każdej jego zmianie. Tylko
 // wyzwalacz: prawdę daje raport i odpowiedź komórki.
 //

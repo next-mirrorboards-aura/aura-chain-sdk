@@ -170,11 +170,12 @@ fn held(args: &HeldArgs) -> Result<(), Failure> {
         .ok()
         .and_then(|bytes| bytes.try_into().ok())
         .ok_or("--hpke-key is not 32 bytes in hex")?;
+    // Dowód przychodzi od komórki przez providera: dowód złego kształtu to odmowa, nie błąd nadawcy.
     let proof: [u8; 32] = STANDARD
         .decode(&args.proof)
         .ok()
         .and_then(|bytes| bytes.try_into().ok())
-        .ok_or("--proof is not 32 bytes in base64")?;
+        .ok_or_else(|| Failure::Refused("--proof is not 32 bytes in base64".to_owned()))?;
     let secrets = secrets_from_stdin()?;
     let key: &[u8; STATE_KEY_BYTES] = secrets
         .get(STATE_KEY_SECRET)
@@ -238,22 +239,29 @@ fn seal(args: &SealArgs) -> Result<Vec<u8>, Failure> {
     })
 }
 
-fn offer(path: &PathBuf) -> Result<Offer, String> {
+/// Odpowiedź komórki z pliku `path`. Plik, którego nie da się przeczytać, to błąd nadawcy, a treść,
+/// która nie jest odpowiedzią komórki, to odmowa: przychodzi od komórki przez providera.
+fn offer(path: &PathBuf) -> Result<Offer, Failure> {
     let file = std::fs::File::open(path).map_err(|error| format!("--offer: {error}"))?;
     let mut data = Vec::new();
     file.take(MOST_OFFER_BYTES + 1)
         .read_to_end(&mut data)
         .map_err(|error| format!("--offer: {error}"))?;
     if data.len() as u64 > MOST_OFFER_BYTES {
-        return Err(format!("--offer is longer than {MOST_OFFER_BYTES} bytes"));
+        return Err(Failure::Refused(format!(
+            "--offer is longer than {MOST_OFFER_BYTES} bytes"
+        )));
     }
-    let json: OfferJson = serde_json::from_slice(&data)
-        .map_err(|error| format!("--offer is not the answer of a cell: {error}"))?;
+    let json: OfferJson = serde_json::from_slice(&data).map_err(|error| {
+        Failure::Refused(format!("--offer is not the answer of a cell: {error}"))
+    })?;
     let hpke_key: [u8; HPKE_KEY_BYTES] = STANDARD
         .decode(&json.hpke_key)
         .ok()
         .and_then(|bytes| bytes.try_into().ok())
-        .ok_or("--offer: hpke_key is not 32 bytes in base64")?;
+        .ok_or_else(|| {
+            Failure::Refused("--offer: hpke_key is not 32 bytes in base64".to_owned())
+        })?;
 
     Ok(Offer {
         quote: Quote {

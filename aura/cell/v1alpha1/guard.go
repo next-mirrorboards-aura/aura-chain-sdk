@@ -201,6 +201,24 @@ func CheckGuard(envelope []GuardVar) error {
 	return nil
 }
 
+// CheckTenantGuard sprawdza kopertę strażnika z SDL najemcy, zanim provider dopisze do niej punkty
+// łańcuchów (GuardEndpoints): te same reguły co CheckGuard, bez żadnego punktu łańcucha
+// (ErrGuardEndpoint) i z każdą inną zmienną z GuardRequired. Tak sprawdza zgodę nadawca, zanim
+// zna atrybuty providera; pełną konfigurację sprawdza potem CheckGuard.
+func CheckTenantGuard(envelope []GuardVar) error {
+	complete := slices.Clone(envelope)
+	for _, endpoint := range GuardEndpoints {
+		if slices.ContainsFunc(envelope, func(variable GuardVar) bool { return variable.Name == endpoint.Name }) {
+			return fmt.Errorf("%w: %s", ErrGuardEndpoint, endpoint.Name)
+		}
+		// Kanoniczny adres w miejscu punktu, którego najemca nie podaje: CheckGuard sprawdza
+		// resztę koperty, a ten adres nigdy jej nie opuszcza.
+		complete = append(complete, GuardVar{Name: endpoint.Name, Value: "127.0.0.1:1"})
+	}
+
+	return CheckGuard(complete)
+}
+
 // GuardAddress to adres `IP:port` w postaci kanonicznej: tej, którą daje netip i którą strażnik
 // pisze tak samo (Rust `SocketAddr`), z portem od 1, bez strefy i bez IPv4 w IPv6. Inna postać
 // tego samego adresu dałaby inny skrót konfiguracji przy tym samym strażniku.

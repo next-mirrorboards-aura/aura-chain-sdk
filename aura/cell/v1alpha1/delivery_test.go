@@ -69,3 +69,15 @@ func TestTheRunOfAuraCellHidesItsContainerAndChangesWithIt(t *testing.T) {
 		t.Fatalf("%s %s", a, b)
 	}
 }
+
+func TestARunIsOnlyWhatRunOfGives(t *testing.T) {
+	if !v1alpha1.IsRun(v1alpha1.RunOf("containerd://1")) {
+		t.Fatal("a run of RunOf is no run")
+	}
+	for _, run := range []string{"", "0123456789abcdef0123456789abcde", "0123456789abcdef0123456789abcdef0",
+		"0123456789ABCDEF0123456789abcdef", "0123456789abcdef0123456789abcdeg", "app=echo,x=y0123456789abcdef012"} {
+		if v1alpha1.IsRun(run) {
+			t.Errorf("%q is a run", run)
+		}
+	}
+}

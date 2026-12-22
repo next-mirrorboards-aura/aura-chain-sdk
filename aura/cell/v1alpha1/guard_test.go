@@ -245,6 +245,35 @@ func TestAGuardEnvelopeTakesOnlyItsVariables(t *testing.T) {
 
 // The env of a service of a confidential cell splits into the envelope of its guard, sorted, and
 // the env of its tenant, in order; a chain endpoint and an entry with no value are refused.
+// The envelope of a tenant is the envelope without the endpoints of the chains: it passes with
+// every other variable it needs, and an endpoint in it, a missing variable or a bad value does not.
+func TestTheEnvelopeOfATenantHasNoEndpoint(t *testing.T) {
+	tenant := slices.DeleteFunc(fullGuard(), func(variable v1alpha1.GuardVar) bool {
+		return slices.ContainsFunc(v1alpha1.GuardEndpoints, func(endpoint v1alpha1.GuardEndpoint) bool { return endpoint.Name == variable.Name })
+	})
+	if err := v1alpha1.CheckTenantGuard(tenant); err != nil {
+		t.Fatalf("the envelope of a tenant: %v", err)
+	}
+	if err := v1alpha1.CheckGuard(tenant); !errors.Is(err, v1alpha1.ErrGuardMissing) {
+		t.Fatalf("the envelope of a tenant as a whole configuration: %v", err)
+	}
+
+	for name, c := range map[string]struct {
+		envelope []v1alpha1.GuardVar
+		want     error
+	}{
+		"an endpoint":       {with(tenant, "AURA_GUARD_AURA", "10.0.2.2:9090"), v1alpha1.ErrGuardEndpoint},
+		"no sender":         {slices.DeleteFunc(slices.Clone(tenant), func(v v1alpha1.GuardVar) bool { return v.Name == "AURA_GUARD_SENDER" }), v1alpha1.ErrGuardMissing},
+		"an empty value":    {with(tenant, "AURA_GUARD_EPOCH", ""), v1alpha1.ErrGuardValue},
+		"a foreign name":    {with(tenant, "AURA_GUARD_OTHER", "1"), v1alpha1.ErrGuardName},
+		"a service address": {with(tenant, "AURA_GUARD_SERVICE", "127.0.0.01:8091"), v1alpha1.ErrGuardAddress},
+	} {
+		if err := v1alpha1.CheckTenantGuard(c.envelope); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+}
+
 func TestTheEnvOfAServiceSplitsIntoItsGuardAndItsTenant(t *testing.T) {
 	tenant, envelope, err := v1alpha1.SplitGuard([]string{
 		"KOREA_SERVER_MAX_STREAMS=64",
