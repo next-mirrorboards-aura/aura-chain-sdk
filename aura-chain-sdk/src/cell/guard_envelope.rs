@@ -1,0 +1,249 @@
+//! Koperta strażnika komórki poufnej (FW-306): zmienne `AURA_GUARD_*`, które `x` wpisuje w środowisko
+//! usługi w manifeście, i skrót całej jawnej konfiguracji strażnika, który stoi w wiązaniu usługi
+//! z najmem (FW-316).
+//!
+//! Manifest ma skrót na łańcuchu, zanim ktokolwiek złoży ofertę, więc trzech adresów łańcuchów,
+//! które zna dopiero wybrany provider, w nim nie ma: provider wpisuje je ze swoich atrybutów,
+//! poświadczonych przez audytora ([`Endpoints`]). Resztę ustawiają stałe operatora i sama komórka.
+
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+
+use super::guard_config::GuardConfig;
+
+/// Atrybut providera z adresem gRPC węzła aury.
+pub const AURA_ATTRIBUTE: &str = "aura-guard/aura";
+
+/// Atrybut providera z adresem CometBFT RPC tego samego węzła aury.
+pub const AURA_RPC_ATTRIBUTE: &str = "aura-guard/aura-rpc";
+
+/// Atrybut providera z adresem gRPC węzła łańcucha Mirrorboards.
+pub const CHAIN_ATTRIBUTE: &str = "aura-guard/chain";
+
+/// Zmienne, które ustawiają strażnikowi operator i komórka, takie same w każdej komórce.
+const CONSTANTS: [(&str, &str); 3] = [
+    ("AURA_GUARD_STATE", "/var/lib/aura-guard"),
+    (
+        "KOREA_CALLER_GUARD_TOKEN_FILE",
+        "/run/aura-guard/guard/token",
+    ),
+    ("KOREA_SERVER_LISTEN", "[::]:791"),
+];
+
+/// Co strażnik wie o usłudze i instalacji. Zmienne z wartością domyślną w strażniku zostają przy
+/// niej: wiąże ją pomiar jego kodu.
+#[derive(Debug, Clone, Copy)]
+pub struct Envelope<'a> {
+    /// Pełna nazwa tożsamości usługi, np. `mania/echo`.
+    pub service_identity: &'a str,
+    /// Typ usługi z katalogu.
+    pub service_type: &'a str,
+    /// Port usługi w komórce.
+    pub port: u16,
+    /// Chain-id aury instalacji.
+    pub installation: &'a str,
+    /// Chain-id łańcucha Mirrorboards.
+    pub mirrorboards_chain_id: &'a str,
+    /// Wysokość i skrót nagłówka aury, od którego strażnik ufa łańcuchowi (FW-302).
+    pub checkpoint: (u64, [u8; 32]),
+    /// Klucz publiczny Ed25519 jedynego nadawcy sekretów.
+    pub sender: [u8; 32],
+    /// Epoka klucza pakietów sekretów.
+    pub epoch: u64,
+}
+
+impl Envelope<'_> {
+    /// Zmienne środowiska usługi w manifeście, rosnąco po nazwie.
+    pub fn environment(&self) -> Vec<(String, String)> {
+        let (height, hash) = self.checkpoint;
+        [
+            ("AURA_GUARD_CHAIN_ID", self.mirrorboards_chain_id.to_owned()),
+            ("AURA_GUARD_CHECKPOINT_HASH", hex::encode(hash)),
+            ("AURA_GUARD_CHECKPOINT_HEIGHT", height.to_string()),
+            ("AURA_GUARD_EPOCH", self.epoch.to_string()),
+            ("AURA_GUARD_INSTALLATION", self.installation.to_owned()),
+            ("AURA_GUARD_SENDER", hex::encode(self.sender)),
+            ("AURA_GUARD_SERVICE", format!("127.0.0.1:{}", self.port)),
+            (
+                "AURA_GUARD_SERVICE_IDENTITY",
+                self.service_identity.to_owned(),
+            ),
+            ("AURA_GUARD_SERVICE_TYPE", self.service_type.to_owned()),
+        ]
+        .map(|(name, value)| (name.to_owned(), value))
+        .to_vec()
+    }
+}
+
+/// Provider nie ma atrybutu z adresem łańcucha, z którego strażnik mógłby korzystać.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("the attribute {0} of the provider is not an address of a node, such as 192.0.2.7:9090")]
+pub struct NotAnEndpoint(pub &'static str);
+
+/// Adresy węzłów, z których czyta strażnik u jednego providera.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Endpoints {
+    aura: SocketAddr,
+    aura_rpc: SocketAddr,
+    chain: SocketAddr,
+}
+
+impl Endpoints {
+    /// Adresy z atrybutów providera, które poświadczył audytor.
+    ///
+    /// # Errors
+    ///
+    /// [`NotAnEndpoint`] z pierwszym atrybutem, którego brakuje albo który nie jest adresem w jedynym
+    /// zapisie: provider odmówiłby takiej komórki dopiero po najmie.
+    pub fn of(attributes: &BTreeMap<String, String>) -> Result<Self, NotAnEndpoint> {
+        let read = |name| {
+            attributes
+                .get(name)
+                .and_then(|text| address(text))
+                .ok_or(NotAnEndpoint(name))
+        };
+        Ok(Self {
+            aura: read(AURA_ATTRIBUTE)?,
+            aura_rpc: read(AURA_RPC_ATTRIBUTE)?,
+            chain: read(CHAIN_ATTRIBUTE)?,
+        })
+    }
+
+    /// Skrót jawnej konfiguracji strażnika usługi, która w manifeście ma środowisko `environment`,
+    /// u providera z tymi adresami.
+    pub fn config_hash(&self, environment: &[(String, String)]) -> [u8; 32] {
+        let endpoints = [
+            ("AURA_GUARD_AURA", self.aura),
+            ("AURA_GUARD_AURA_RPC", self.aura_rpc),
+            ("AURA_GUARD_CHAIN", self.chain),
+        ]
+        .map(|(name, address)| (name.to_owned(), address.to_string()));
+        let constants = CONSTANTS.map(|(name, value)| (name.to_owned(), value.to_owned()));
+        // Usługa ma tylko swoją kopertę: inne przedrostki z jej środowiska czyta usługa.
+        let envelope = environment
+            .iter()
+            .filter(|(name, _)| name.starts_with("AURA_GUARD_"))
+            .cloned();
+        GuardConfig::from_pairs(envelope.chain(endpoints).chain(constants)).hash()
+    }
+}
+
+/// Adres `IP:port` w jedynym zapisie: bez nazwy, strefy, portu 0 i IPv4 zapisanego jako IPv6.
+fn address(text: &str) -> Option<SocketAddr> {
+    let address: SocketAddr = text.parse().ok()?;
+    let plain = match address {
+        SocketAddr::V4(_) => true,
+        SocketAddr::V6(six) => six.scope_id() == 0 && six.ip().to_ipv4_mapped().is_none(),
+    };
+    (plain && address.port() != 0 && address.to_string() == text).then_some(address)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn envelope() -> Envelope<'static> {
+        Envelope {
+            service_identity: "mania/echo",
+            service_type: "xboards.echo.v1.Echo",
+            port: 8080,
+            installation: "aura-localnet",
+            mirrorboards_chain_id: "mirrorboards-localnet",
+            checkpoint: (7, [0xab; 32]),
+            sender: [0xcd; 32],
+            epoch: 1,
+        }
+    }
+
+    fn attributes() -> BTreeMap<String, String> {
+        [
+            (AURA_ATTRIBUTE, "198.51.100.7:9090"),
+            (AURA_RPC_ATTRIBUTE, "198.51.100.7:26657"),
+            (CHAIN_ATTRIBUTE, "[2001:db8::8]:9190"),
+            ("region", "eu"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .into()
+    }
+
+    /// The hash covers what the guard is given: the envelope, the endpoints of the provider and
+    /// the constants, and nothing the service has for itself.
+    #[test]
+    fn the_hash_is_of_the_whole_configuration_of_the_guard() {
+        let expected = GuardConfig::from_pairs([
+            ("AURA_GUARD_AURA", "198.51.100.7:9090"),
+            ("AURA_GUARD_AURA_RPC", "198.51.100.7:26657"),
+            ("AURA_GUARD_CHAIN", "[2001:db8::8]:9190"),
+            ("AURA_GUARD_CHAIN_ID", "mirrorboards-localnet"),
+            ("AURA_GUARD_CHECKPOINT_HASH", &"ab".repeat(32)),
+            ("AURA_GUARD_CHECKPOINT_HEIGHT", "7"),
+            ("AURA_GUARD_EPOCH", "1"),
+            ("AURA_GUARD_INSTALLATION", "aura-localnet"),
+            ("AURA_GUARD_SENDER", &"cd".repeat(32)),
+            ("AURA_GUARD_SERVICE", "127.0.0.1:8080"),
+            ("AURA_GUARD_SERVICE_IDENTITY", "mania/echo"),
+            ("AURA_GUARD_SERVICE_TYPE", "xboards.echo.v1.Echo"),
+            ("AURA_GUARD_STATE", "/var/lib/aura-guard"),
+            (
+                "KOREA_CALLER_GUARD_TOKEN_FILE",
+                "/run/aura-guard/guard/token",
+            ),
+            ("KOREA_SERVER_LISTEN", "[::]:791"),
+        ])
+        .hash();
+        let endpoints = Endpoints::of(&attributes()).unwrap();
+        let mut environment = envelope().environment();
+        assert!(environment.is_sorted());
+        assert_eq!(endpoints.config_hash(&environment), expected);
+
+        environment.push(("KOREA_SERVER_LISTEN".into(), "127.0.0.1:8080".into()));
+        assert_eq!(endpoints.config_hash(&environment), expected);
+
+        environment[2].1 = "8".into();
+        assert_ne!(endpoints.config_hash(&environment), expected);
+    }
+
+    #[test]
+    fn an_endpoint_has_one_writing() {
+        for good in [
+            "127.0.0.1:8080",
+            "203.0.113.9:65535",
+            "[2001:db8::1]:9090",
+            "[::1]:1",
+        ] {
+            assert!(address(good).is_some(), "{good}");
+        }
+        for bad in [
+            "127.0.0.1:08080",
+            "127.0.0.1",
+            "localhost:8080",
+            "127.0.0.1:0",
+            "127.0.0.1:65536",
+            "127.000.0.1:1",
+            " 127.0.0.1:1",
+            "127.0.0.1:1 ",
+            "[::ffff:10.0.0.1]:9090",
+            "[fe80::1%eth0]:1",
+            "[fe80::1%1]:1",
+            "[2001:DB8::1]:9090",
+            "[2001:db8:0::1]:9090",
+            "2001:db8::1:9090",
+            "[2001:db8::1]",
+            "",
+            ":1",
+        ] {
+            assert!(address(bad).is_none(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_provider_without_an_endpoint_is_refused() {
+        for name in [AURA_ATTRIBUTE, AURA_RPC_ATTRIBUTE, CHAIN_ATTRIBUTE] {
+            let mut missing = attributes();
+            missing.remove(name);
+            assert_eq!(Endpoints::of(&missing), Err(NotAnEndpoint(name)));
+            missing.insert(name.to_owned(), "node:9090".to_owned());
+            assert_eq!(Endpoints::of(&missing), Err(NotAnEndpoint(name)));
+        }
+    }
+}
