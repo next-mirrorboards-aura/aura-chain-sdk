@@ -123,10 +123,12 @@ func TestAGuardEnvelopeTakesOnlyItsVariables(t *testing.T) {
 // The environment of the guard in aura-cell is the envelope and the constants, sorted, and
 // leaves the envelope it was given as it was.
 func TestTheGuardEnvironmentIsTheEnvelopeAndTheConstants(t *testing.T) {
-	envelope := []v1alpha1.GuardVar{
-		{Name: "KOREA_SERVER_LOG", Value: "info"},
-		{Name: "AURA_GUARD_SERVICE", Value: "127.0.0.1:8091"},
-	}
+	// Z zapasem pojemności: dopisanie do koperty w miejscu zmieniłoby tablicę wołającego.
+	envelope := make([]v1alpha1.GuardVar, 0, 8)
+	envelope = append(envelope,
+		v1alpha1.GuardVar{Name: "KOREA_SERVER_LOG", Value: "info"},
+		v1alpha1.GuardVar{Name: "AURA_GUARD_SERVICE", Value: "127.0.0.1:8091"},
+	)
 	given := slices.Clone(envelope)
 
 	want := []v1alpha1.GuardVar{
@@ -139,7 +141,8 @@ func TestTheGuardEnvironmentIsTheEnvelopeAndTheConstants(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 
-	if !slices.Equal(envelope, given) {
+	if !slices.Equal(envelope, given) || !slices.Equal(envelope[:cap(envelope)][:len(given)], given) ||
+		envelope[:cap(envelope)][len(given)] != (v1alpha1.GuardVar{}) {
 		t.Errorf("the envelope changed: %v", envelope)
 	}
 }
