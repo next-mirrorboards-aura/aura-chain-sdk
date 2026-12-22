@@ -1,5 +1,5 @@
 {
-  "description": "x calls a service at the ingress host of its lease and the sender of the secrets calls the gateway of a provider; both take the host and its addresses only by these rules (K18.7 section 4). Go (package aura/address) and Rust (aura_chain_sdk::address) take exactly the cases with no refusal. Run from the repository root: A host is a DNS name in small letters, never an address: labels of letters, digits and hyphens, no hyphen at an edge, at most 63 bytes each and 253 in all, no dot at the end, and a last label that begins with a letter. On aura-localnet, a reach the caller names, never one it guesses from a name, the host is localhost or under it, the caller asks no DNS and connects to 127.0.0.1. On every other aura the caller connects to the addresses of the host from DNS, exactly those, and only when every one is public: an IPv4 address outside the blocks below, an IPv6 address in 2000::/3 outside the blocks below, or an IPv4 address written in IPv6 (mapped ::ffff:0:0/96, which the caller dials as IPv4, or the NAT64 prefix 64:ff9b::/96) whose IPv4 address is public. A refusal names host, no_address (DNS gave none), resolved (an address given on aura-localnet) or address (the first address that is not public).",
+  "description": "x calls a service at the ingress host of its lease and the sender of the secrets calls the gateway of a provider; both take the host and its addresses only by these rules (K18.7 section 4). Go (package aura/address) and Rust (aura_chain_sdk::address) take exactly the cases with no refusal. Run from the repository root: A host is a DNS name in small letters, never an address: labels of letters, digits and hyphens, no hyphen at an edge, at most 63 bytes each and 253 in all, no dot at the end, and a last label that begins with a letter; outside aura-localnet it has at least two labels, since a resolver would put a search domain after one label alone (the caller asks DNS for the host with a dot at its end). On aura-localnet, a reach the caller names, never one it guesses from a name, the host is localhost or under it, the caller asks no DNS and connects to 127.0.0.1. On every other aura the caller connects to the addresses of the host from DNS, exactly those, and only when every one is public: an IPv4 address outside the blocks below, an IPv6 address in 2000::/3 outside the blocks below, or an IPv4 address written in IPv6 (mapped ::ffff:0:0/96, which the caller dials as IPv4, or the NAT64 prefix 64:ff9b::/96) whose IPv4 address is public. A refusal names host, no_address (DNS gave none), resolved (an address given on aura-localnet) or address (the first address that is not public).",
   "addresses": [
     {
       "address": "1.1.1.1",
@@ -565,7 +565,12 @@
     {
       "host": "example",
       "localnet": false,
-      "public": true
+      "public": false
+    },
+    {
+      "host": "internal",
+      "localnet": false,
+      "public": false
     },
     {
       "host": "0a.example",
@@ -735,10 +740,20 @@
     {
       "host": "localhostx",
       "localnet": false,
+      "public": false
+    },
+    {
+      "host": "localhostx.example",
+      "localnet": false,
       "public": true
     },
     {
       "host": "xlocalhost",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "xlocalhost.example",
       "localnet": false,
       "public": true
     },
@@ -759,6 +774,21 @@
     },
     {
       "host": "provider\u3002example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "provider.example\r\n",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "provider\t.example",
+      "localnet": false,
+      "public": false
+    },
+    {
+      "host": "provider.exa\nmple",
       "localnet": false,
       "public": false
     }

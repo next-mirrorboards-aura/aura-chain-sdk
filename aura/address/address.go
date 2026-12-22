@@ -1,10 +1,26 @@
 // Package address holds the rules of the address of a provider a caller connects to (K18.7 §4):
-// x calls a service at the ingress host of its lease, the sender of the secrets calls the gateway
-// of a provider, and both take the host and its addresses only through Dial. The same rules are
-// aura_chain_sdk::address in Rust; both read testdata/address from an independent generator.
+// x calls a service at the ingress host of its lease and sends a manifest to the gateway of a
+// provider, the sender of the secrets calls that gateway, and all of them take the host and its
+// addresses only through Dial. The same rules are aura_chain_sdk::address in Rust; both read
+// testdata/address from an independent generator.
 //
-// Asking DNS and connecting stay with the caller: it asks DNS only when Reach.Resolves, and
-// connects to exactly the addresses Dial gives, with no proxy of the environment and no redirect.
+// Asking DNS and connecting stay with the caller, which:
+//   - takes Reach only from the configuration of the aura it works with, never from a host, a
+//     lease or a node;
+//   - checks the host of the URI as it is written on the chain, which is in its one form (no
+//     percent-encoding, no user, path or query), and uses that string for the name of TLS;
+//   - asks DNS only when Reach.Resolves, once a connection, for the host with a dot at its end (no
+//     search domain), for addresses of both families, and connects to exactly the addresses Dial
+//     gives, never to the name;
+//   - sends no byte of data before it checks the certificate of the provider in the handshake: TLS
+//     only outside aura-localnet, no resumption of a session, no 0-RTT;
+//   - takes no proxy of the environment and follows no redirect;
+//   - tells the provider and the person nothing of why a connection failed beyond that it did: an
+//     open, a closed and a strange port look the same, or the connection would scan the network
+//     of the caller. The difference stays at most in its own log.
+//
+// No table tells an internal target with a public address from a public one; the conditions
+// above leave of such a target a blind connection and a ClientHello (open.typ, K18.7 §4).
 package address
 
 import (
@@ -78,7 +94,7 @@ func prefixes(texts ...string) []netip.Prefix {
 // CheckHost says whether host is a DNS name in small letters a caller connects to at reach: labels
 // of letters, digits and hyphens, no hyphen at an edge, at most 63 bytes each and 253 in all, no dot
 // at the end, a last label that begins with a letter (so never an address in any form); localhost
-// or a name under it on aura-localnet, any other name elsewhere.
+// or a name under it on aura-localnet, any other name of at least two labels elsewhere.
 func CheckHost(host string, reach Reach) error {
 	if len(host) == 0 || len(host) > mostNameBytes {
 		return fmt.Errorf("%w: %q", ErrHost, host)
@@ -95,6 +111,9 @@ func CheckHost(host string, reach Reach) error {
 	local := host == "localhost" || strings.HasSuffix(host, ".localhost")
 	if local != (reach == Localnet) {
 		return fmt.Errorf("%w: %q is not a host of this aura", ErrHost, host)
+	}
+	if reach == Public && len(labels) < 2 {
+		return fmt.Errorf("%w: %q has one label, after which a resolver puts its search domain", ErrHost, host)
 	}
 
 	return nil

@@ -10,7 +10,9 @@ Run from the repository root:
 
 A host is a DNS name in small letters, never an address: labels of letters, digits and hyphens, no
 hyphen at an edge, at most 63 bytes each and 253 in all, no dot at the end, and a last label that
-begins with a letter. On aura-localnet, a reach the caller names, never one it guesses from a name,
+begins with a letter; outside aura-localnet it has at least two labels, since a resolver would put a
+search domain after one label alone (the caller asks DNS for the host with a dot at its end). On
+aura-localnet, a reach the caller names, never one it guesses from a name,
 the host is localhost or under it, the caller asks no DNS and connects to 127.0.0.1. On every other
 aura the caller connects to the addresses of the host from DNS, exactly those, and only when every
 one is public: an IPv4 address outside the blocks below, an IPv6 address in 2000::/3 outside the
@@ -127,7 +129,7 @@ def is_host(text, reach):
     if not "a" <= labels[-1][0] <= "z":
         return False
     local = text == "localhost" or text.endswith(".localhost")
-    return local if reach == LOCALNET else not local
+    return local if reach == LOCALNET else not local and len(labels) > 1
 
 
 LABEL63 = "a" * 63
@@ -142,7 +144,8 @@ HOSTS = [
     (INGRESS + ".provider.example", False, True),
     ("xn--bcher-kva.example", False, True),
     ("a-b.example", False, True),
-    ("example", False, True),
+    ("example", False, False),
+    ("internal", False, False),
     ("0a.example", False, True),
     ("a.b0", False, True),
     (".".join([LABEL63] * 3 + ["a" * 61]), False, True),
@@ -176,12 +179,17 @@ HOSTS = [
     ("::1", False, False),
     ("[::1]", False, False),
     ("localhost.example", False, True),
-    ("localhostx", False, True),
-    ("xlocalhost", False, True),
+    ("localhostx", False, False),
+    ("localhostx.example", False, True),
+    ("xlocalhost", False, False),
+    ("xlocalhost.example", False, True),
     ("a.xlocalhost", False, True),
     ("b\u00fccher.example", False, False),
     ("provider.example\u0000", False, False),
     ("provider\u3002example", False, False),
+    ("provider.example\r\n", False, False),
+    ("provider\t.example", False, False),
+    ("provider.exa\nmple", False, False),
 ]
 
 
@@ -191,6 +199,14 @@ def cases():
         dial = public(text)
         if (dial is not None) != expected:
             sys.exit(f"{text}: the table says {dial is not None}, the line says {expected}")
+        # An independent check of the table: Python's own reading of the registries of IANA
+        # (is_global) never calls an address the table takes not global.
+        address = ipaddress.ip_address(text)
+        inside = address.ipv4_mapped if address.version == 6 else None
+        if address in ipaddress.ip_network("64:ff9b::/96"):
+            inside = ipaddress.ip_address(int(address) & 0xFFFFFFFF)
+        if dial is not None and not (inside or address).is_global:
+            sys.exit(f"{text}: the table takes an address Python does not call global")
         addresses.append({"address": text, "dial": dial})
     hosts = []
     for host, localnet, elsewhere in HOSTS:

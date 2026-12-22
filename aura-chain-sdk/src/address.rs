@@ -3,8 +3,22 @@
 //! Te same reguły ma pakiet Go `aura/address`; oba czytają `testdata/address` z niezależnego
 //! generatora.
 //!
-//! Pytanie DNS i samo połączenie zostają u wołającego: pyta DNS tylko, gdy [`Reach::resolves`],
-//! i łączy się dokładnie z adresami, które da [`dial`], bez proxy ze środowiska i bez przekierowań.
+//! Pytanie DNS i samo połączenie zostają u wołającego, który:
+//! - bierze [`Reach`] tylko z konfiguracji aury, z którą pracuje, nigdy z hosta, najmu ani węzła;
+//! - sprawdza host URI w zapisie z łańcucha, który jest jedyny (bez kodowania procentowego, bez
+//!   użytkownika, ścieżki i zapytania), i tego samego napisu używa jako nazwy TLS;
+//! - pyta DNS tylko, gdy [`Reach::resolves`], raz na połączenie, o host z kropką na końcu (bez
+//!   domeny wyszukiwania), o adresy obu rodzin, i łączy się dokładnie z adresami, które da
+//!   [`dial`], nigdy z nazwą, bez `scope_id` z resolvera;
+//! - nie wysyła ani bajtu danych przed sprawdzeniem certyfikatu providera w uzgadnianiu: poza
+//!   `aura-localnet` tylko TLS, bez wznowienia sesji, bez 0-RTT;
+//! - nie bierze proxy ze środowiska i nie idzie za przekierowaniem;
+//! - nie mówi providerowi ani człowiekowi, czemu połączenie się nie udało, poza tym, że się nie
+//!   udało: port otwarty, zamknięty i dziwny wyglądają tak samo, inaczej połączenie skanowałoby
+//!   sieć wołającego. Różnica zostaje najwyżej w jego własnym logu.
+//!
+//! Żadna tabela nie odróżni wewnętrznego celu z adresem publicznym od publicznego; warunki wyżej
+//! zostawiają z takiego celu ślepe połączenie i ClientHello (open.typ, K18.7 §4).
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -99,7 +113,8 @@ fn in_v6(address: Ipv6Addr, (block, length): (Ipv6Addr, u8)) -> bool {
 /// Czy `host` jest nazwą DNS małymi literami, z którą wołający łączy się przy `reach`: etykiety
 /// z liter, cyfr i łączników, bez łącznika na brzegu, najwyżej 63 bajty każda i 253 razem, bez
 /// kropki na końcu, ostatnia etykieta zaczyna się od litery (więc nigdy adres w żadnym zapisie);
-/// na `aura-localnet` `localhost` albo nazwa pod nim, gdzie indziej każda inna nazwa.
+/// na `aura-localnet` `localhost` albo nazwa pod nim, gdzie indziej każda inna nazwa z co najmniej
+/// dwiema etykietami (po jednej resolver dopisałby domenę wyszukiwania).
 ///
 /// # Errors
 ///
@@ -117,7 +132,7 @@ pub fn check_host(host: &str, reach: Reach) -> Result<(), Refused> {
         return Err(refused());
     }
     let local = host == "localhost" || host.ends_with(".localhost");
-    if local != (reach == Reach::Localnet) {
+    if local != (reach == Reach::Localnet) || (reach == Reach::Public && !host.contains('.')) {
         return Err(refused());
     }
     Ok(())
