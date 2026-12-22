@@ -121,6 +121,68 @@ struct ProofOp {
     data: String,
 }
 
+/// Ten sam przypadek czytelnikami z dowodem: przyjmują dokładnie to, co weryfikator, a treść tylko
+/// ze skrótem z głowy.
+fn read(case: &ProofCase, root: &[u8], ops: Vec<mirrorboards_chain_sdk::proof::Op>) {
+    use aura_chain_sdk::catalog::{self, CatalogError};
+    use aura_chain_sdk::policy::PolicyError;
+    use mirrorboards_chain_sdk::proof::Proven;
+    use sha2::{Digest as _, Sha256};
+
+    let name = &case.name;
+    let id = u64::from_be_bytes(unhex(&case.key)[1..].try_into().unwrap());
+    let value = case.value.as_deref().map(unhex);
+    let proven = Proven {
+        value: value.clone().unwrap_or_default(),
+        ops,
+    };
+    match case.kind.as_str() {
+        "pin" => {
+            let read = catalog::proven_pin(root, id, &proven);
+            if case.valid {
+                let expected = value.map(|value| catalog::decode_pin(&value).unwrap());
+                assert_eq!(read, Ok(expected), "{name}");
+            } else {
+                assert!(matches!(read, Err(CatalogError::Proof(_))), "{name}");
+            }
+        }
+        "head" => {
+            let read = policy::proven_head(root, id, &proven);
+            if case.valid {
+                let expected = value.map(|value| policy::decode_head(&value).unwrap());
+                assert_eq!(read, Ok(expected), "{name}");
+            } else {
+                assert!(matches!(read, Err(PolicyError::Proof(_))), "{name}");
+            }
+        }
+        _ => {
+            let value = value.expect("a content of the vectors is there");
+            let mut head = policy::PolicyHead {
+                version: 1,
+                hash: Sha256::digest(&value).to_vec(),
+                ..Default::default()
+            };
+            let read = policy::proven_content(root, id, &head, &proven);
+            if !case.valid {
+                assert!(matches!(read, Err(PolicyError::Proof(_))), "{name}");
+                return;
+            }
+            assert_eq!(read, Ok(value), "{name}");
+            // Treść, której głowa nie nazywa: inny skrót albo głowa bez treści.
+            head.hash[0] ^= 1;
+            for (version, hash) in [(1, head.hash.clone()), (0, Vec::new())] {
+                head.version = version;
+                head.hash = hash;
+                assert_eq!(
+                    policy::proven_content(root, id, &head, &proven),
+                    Err(PolicyError::AnotherContent),
+                    "{name}"
+                );
+            }
+        }
+    }
+}
+
 /// Prawdziwe dowody przypięcia, głowy i treści polityki (`testdata/policy/proofs.json`, KP3):
 /// weryfikator Mirrorboards przyjmuje i odrzuca je jak Go, klucze to klucze SDK, a dowiedzione
 /// wartości czytają czytelnicy SDK.
@@ -167,6 +229,7 @@ fn the_proofs_of_the_gate_follow_the_vectors() {
             "{}: the reason of the refusal",
             case.name
         );
+        read(case, &root, ops);
         if !case.valid {
             continue;
         }

@@ -227,6 +227,27 @@ pub fn decode_entry(bytes: &[u8], r#type: &str, version: u64) -> Option<Entry> {
         .filter(|entry| entry.r#type == r#type && entry.version == version)
 }
 
+/// Przypięcie usługi `service` z wpisu `proven` (zapytanie o [`pin_key`] magazynu [`STORE_KEY`] na
+/// wysokości h−1), sprawdzone AppHashem `app_hash` zaufanego nagłówka h: `None`, gdy dowód dowodzi,
+/// że usługa niczego nie przypięła. Liczy skróty dowodu: wołający spoza wątków asynchronicznych.
+pub fn proven_pin(
+    app_hash: &[u8],
+    service: u64,
+    proven: &Proven,
+) -> Result<Option<Pin>, CatalogError> {
+    let key = pin_key(service);
+    if proven.value.is_empty() {
+        proof::verify_non_membership(app_hash, STORE_KEY, &proven.ops, &key)?;
+        return Ok(None);
+    }
+    proof::verify_membership(app_hash, STORE_KEY, &proven.ops, &key, &proven.value)?;
+    decode_pin(&proven.value)
+        // Każde przyjęte przypięcie i odpięcie ma licznik od 1.
+        .filter(|pin| pin.sequence != 0)
+        .map(Some)
+        .ok_or(CatalogError::Undecodable)
+}
+
 /// Surowy klucz najnowszej wersji typu `type` w magazynie katalogu: przedrostek
 /// [`LATEST_PREFIX`] i bajty typu (`StringKey` na końcu klucza).
 pub fn latest_key(r#type: &str) -> Vec<u8> {
@@ -254,7 +275,7 @@ pub enum CatalogError {
     /// Dowód nie dowodzi wpisu (ani jego braku) względem AppHash.
     #[error(transparent)]
     Proof(#[from] InvalidProof),
-    /// Udowodnione bajty nie są wersją albo wpisem.
+    /// Udowodnione bajty nie są wersją, wpisem ani przypięciem.
     #[error("a proven catalog entry that does not decode")]
     Undecodable,
     /// Udowodniony wpis mówi o innym typie albo innej wersji niż jego klucz.

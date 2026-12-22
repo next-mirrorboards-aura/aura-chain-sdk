@@ -4,7 +4,9 @@
 
 use buffa::Message;
 use buffa_types::google::protobuf::Any;
+use mirrorboards_chain_sdk::proof::{self, InvalidProof, Proven};
 use mirrorboards_chain_sdk::tx;
+use sha2::{Digest as _, Sha256};
 
 pub use crate::proto::aura::policy::v1::PolicyHead;
 use crate::proto::aura::policy::v1::{
@@ -41,6 +43,64 @@ pub fn head_key(id: u64) -> [u8; 9] {
 /// Głowa z bajtów wpisu; `None`, gdy bajty nie są głową.
 pub fn decode_head(bytes: &[u8]) -> Option<PolicyHead> {
     PolicyHead::decode_from_slice(bytes).ok()
+}
+
+/// Polityki nie da się przeczytać z dowodem.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PolicyError {
+    /// Dowód nie dowodzi wpisu (ani jego braku) względem AppHash.
+    #[error(transparent)]
+    Proof(#[from] InvalidProof),
+    /// Udowodnione bajty nie są głową polityki.
+    #[error("a proven policy head that does not decode")]
+    Undecodable,
+    /// Udowodniona treść ma inny skrót niż głowa.
+    #[error("a proven policy content that is not the one its head names")]
+    AnotherContent,
+}
+
+/// Głowa polityki `id` z wpisu `proven` (zapytanie o [`head_key`] magazynu [`STORE_KEY`] na
+/// wysokości h−1), sprawdzona AppHashem `app_hash` zaufanego nagłówka h: `None`, gdy dowód dowodzi,
+/// że polityki nie ma. Liczy skróty dowodu: wołający spoza wątków asynchronicznych.
+pub fn proven_head(
+    app_hash: &[u8],
+    id: u64,
+    proven: &Proven,
+) -> Result<Option<PolicyHead>, PolicyError> {
+    let key = head_key(id);
+    if proven.value.is_empty() {
+        proof::verify_non_membership(app_hash, STORE_KEY, &proven.ops, &key)?;
+        return Ok(None);
+    }
+    proof::verify_membership(app_hash, STORE_KEY, &proven.ops, &key, &proven.value)?;
+    decode_head(&proven.value)
+        .map(Some)
+        .ok_or(PolicyError::Undecodable)
+}
+
+/// Bajty treści polityki `id` z wpisu `proven` (zapytanie o [`content_key`] na tej samej wysokości
+/// co głowa `head`), sprawdzone AppHashem `app_hash` i skrótem z głowy; puste, gdy polityka nie ma
+/// jeszcze treści. Liczy skróty dowodu: wołający spoza wątków asynchronicznych.
+pub fn proven_content(
+    app_hash: &[u8],
+    id: u64,
+    head: &PolicyHead,
+    proven: &Proven,
+) -> Result<Vec<u8>, PolicyError> {
+    let key = content_key(id);
+    if proven.value.is_empty() {
+        proof::verify_non_membership(app_hash, STORE_KEY, &proven.ops, &key)?;
+    } else {
+        proof::verify_membership(app_hash, STORE_KEY, &proven.ops, &key, &proven.value)?;
+    }
+    let holds = if head.version == 0 {
+        head.hash.is_empty() && proven.value.is_empty()
+    } else {
+        head.hash == Sha256::digest(&proven.value)[..]
+    };
+    holds
+        .then(|| proven.value.clone())
+        .ok_or(PolicyError::AnotherContent)
 }
 
 /// Przestrzeń kodów odmów modułu polityk (`policyv1.Codespace`).
