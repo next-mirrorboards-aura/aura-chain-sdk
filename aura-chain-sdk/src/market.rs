@@ -616,7 +616,7 @@ pub fn proven_certificate(
 /// wpis audytora, nie to, co provider mówi o sobie.
 ///
 /// Węzeł zapisuje poświadczenia bez sprawdzania, także puste i z powtórzonym kluczem. Takie
-/// poświadczenie jest tu błędem, a puste obok pytanego klucza psuje dowód braku, więc
+/// poświadczenie jest tu błędem, a puste nie ma ani dowodu wartości, ani dowodu braku, więc
 /// [`MarketError::Proof`] nie znaczy tu, że węzeł kłamie. Provider bez poświadczenia nigdy nie
 /// wychodzi na poświadczonego.
 pub fn proven_attributes(
