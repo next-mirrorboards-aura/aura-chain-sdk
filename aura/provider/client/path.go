@@ -58,3 +58,14 @@ func ServiceStatusPath(id mtypes.LeaseID, service string) string {
 func ServiceLogsPath(id mtypes.LeaseID) string {
 	return fmt.Sprintf("%s/logs", LeasePath(id))
 }
+
+// AttestationSecretsPath is the route of a package of secrets for the aura-cell of a lease
+// (K17 S7.3); the service, pod and run go in the query.
+func AttestationSecretsPath(id mtypes.LeaseID) string {
+	return fmt.Sprintf("%s/attestation/secrets", LeasePath(id))
+}
+
+// LeaseCellsPath is the stream of the cells of a lease (cell.CellEvent) over a websocket.
+func LeaseCellsPath(id mtypes.LeaseID) string {
+	return fmt.Sprintf("%s/cells", LeasePath(id))
+}

@@ -82,6 +82,9 @@ type Client interface {
 		tty bool,
 		tsq <-chan remotecommand.TerminalSize) error
 	AttestationQuote(ctx context.Context, id mtypes.LeaseID, nonce [64]byte) (*leasev1.AttestationQuoteResponse, error)
+	SecretsQuote(ctx context.Context, id mtypes.LeaseID, target CellTarget, nonce [64]byte) (CellAnswer, error)
+	DeliverSecrets(ctx context.Context, id mtypes.LeaseID, target CellTarget, pkg []byte) (CellAnswer, error)
+	LeaseCells(ctx context.Context, id mtypes.LeaseID) (*LeaseCells, error)
 }
 
 type client struct {
