@@ -17,6 +17,10 @@ const MaxDescriptorSetBytes = 256 * 1024
 // MaxEntriesPerPage to najwięcej wpisów na stronie zapytania Entries: wpis ma do 256 KiB.
 const MaxEntriesPerPage = 10
 
+// MaxBindingsPerPage to najwięcej wiązań na stronie zapytania Bindings: wiązanie ma kilkaset
+// bajtów.
+const MaxBindingsPerPage = 100
+
 // CheckEntry sprawdza to, co łańcuch sprawdza przy publikacji (AF-Q180, E4): typ jest pełną
 // nazwą usługi (FW-76, FW-77), wpis ma najwyżej MaxDescriptorSetBytes, jest
 // FileDescriptorSet, którego pliki z importami tworzą spójny zbiór, i ma usługę typ. Pełny
