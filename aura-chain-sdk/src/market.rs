@@ -99,13 +99,35 @@ pub enum LeaseState {
     InsufficientFunds,
     /// Zamknięty.
     Closed {
-        /// Czy zamknął go provider, a nie najemca albo łańcuch.
-        by_provider: bool,
+        /// Kto go zamknął.
+        by: ClosedBy,
     },
 }
 
-/// Powody zamknięcia najmu, które podaje provider (`LeaseClosedReason` Akasha).
-const PROVIDER_REASONS: std::ops::Range<i32> = 10_000..20_000;
+/// Kto zamknął najem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClosedBy {
+    /// Najemca zamknął sam najem.
+    Tenant,
+    /// Provider.
+    Provider,
+    /// Nie wiadomo: łańcuch zapisuje ten sam powód, gdy najemca zamyka całe wdrożenie i gdy
+    /// provider zamyka najem bez podania powodu.
+    Unknown,
+}
+
+impl ClosedBy {
+    /// Z `LeaseClosedReason` Akasha: 1 to najemca, a 10000–19999 provider, poza 10002
+    /// („unspecified”).
+    fn of(reason: i32) -> Self {
+        match reason {
+            1 => Self::Tenant,
+            10_002 => Self::Unknown,
+            10_000..20_000 => Self::Provider,
+            _ => Self::Unknown,
+        }
+    }
+}
 
 /// Najem na rynku.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -271,7 +293,7 @@ pub fn proven_lease(
         },
         Some(lease::State::insufficient_funds) => LeaseState::InsufficientFunds,
         Some(lease::State::closed) => LeaseState::Closed {
-            by_provider: PROVIDER_REASONS.contains(&stored.reason.to_i32()),
+            by: ClosedBy::of(stored.reason.to_i32()),
         },
         _ => return Err(MarketError::Undecodable),
     };

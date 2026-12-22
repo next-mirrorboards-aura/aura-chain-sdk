@@ -233,14 +233,15 @@ func marketVectors(t *testing.T) MarketVectors {
 		l.Reclamation = &marketv1.Reclamation{Window: 24 * time.Hour}
 	})
 	lease("a lease without funds", 18, marketv1.LeaseInsufficientFunds, leased("insufficient_funds"), "", same)
-	lease("a lease its tenant closed", 8, marketv1.LeaseClosed, leased("closed", "by_provider", false), "", func(l *marketv1.Lease) {
+	lease("a lease its tenant closed", 8, marketv1.LeaseClosed, leased("closed", "by", "tenant"), "", func(l *marketv1.Lease) {
 		l.ClosedOn, l.Reason = 9, marketv1.LeaseClosedReasonOwner
 	})
-	lease("a lease its provider closed", 20, marketv1.LeaseClosed, leased("closed", "by_provider", true), "", func(l *marketv1.Lease) {
+	lease("a lease its provider closed", 20, marketv1.LeaseClosed, leased("closed", "by", "provider"), "", func(l *marketv1.Lease) {
 		l.ClosedOn, l.Reason = 9, marketv1.LeaseClosedReasonUnstable
 	})
-	lease("a lease the chain closed", 21, marketv1.LeaseClosed, leased("closed", "by_provider", false), "", func(l *marketv1.Lease) {
-		l.ClosedOn, l.Reason = 9, marketv1.LeaseClosedReasonInsufficientFunds
+	// Ten sam powód zapisuje zamknięcie wdrożenia przez najemcę (test TestWhoClosesALease węzła).
+	lease("a lease closed with its deployment", 21, marketv1.LeaseClosed, leased("closed", "by", "unknown"), "", func(l *marketv1.Lease) {
+		l.ClosedOn, l.Reason = 9, marketv1.LeaseClosedReasonUnspecified
 	})
 	lease("no lease", 9, marketv1.LeaseStateInvalid, nil, "", nil)
 	lease("a lease without a state", 10, marketv1.LeaseStateInvalid, nil, "undecodable", same)

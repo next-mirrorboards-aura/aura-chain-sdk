@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use aura_chain_sdk::cell::lease::Lease;
-use aura_chain_sdk::market::{self, Escrow, LeaseState, MarketError, Price};
+use aura_chain_sdk::market::{self, ClosedBy, Escrow, LeaseState, MarketError, Price};
 use mirrorboards_chain_sdk::proof::{Op, Proven};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -132,8 +132,13 @@ impl Entry {
                             "reclaiming"
                         }
                         LeaseState::InsufficientFunds => "insufficient_funds",
-                        LeaseState::Closed { by_provider } => {
-                            read["by_provider"] = by_provider.into();
+                        LeaseState::Closed { by } => {
+                            read["by"] = match by {
+                                ClosedBy::Tenant => "tenant",
+                                ClosedBy::Provider => "provider",
+                                ClosedBy::Unknown => "unknown",
+                            }
+                            .into();
                             "closed"
                         }
                     }
