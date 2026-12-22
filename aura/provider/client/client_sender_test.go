@@ -387,7 +387,9 @@ func TestTheSenderCallsNoPrivateAddressAndNoProxy(t *testing.T) {
 	// No answer of DNS and no address look like a private one: the provider learns nothing of
 	// the names behind its host.
 	for name, resolve := range map[string]func(context.Context, string) ([]netip.Addr, error){
-		"no answer":  func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host internal.example") },
+		"no answer": func(context.Context, string) ([]netip.Addr, error) {
+			return nil, errors.New("no such host internal.example")
+		},
 		"no address": func(context.Context, string) ([]netip.Addr, error) { return nil, nil },
 	} {
 		gateway, err := NewSenderGateway(provider, "https://gateway.example"+port, chain, "aura-mainnet", key)
