@@ -258,7 +258,18 @@ Kubernetes), tego odmawia, zanim osoba zablokuje pieniądze.
 
 Skrót to SHA-256 z JSON-a biblioteki Akasha (`manifest.Version`), więc liczy się każdy bajt. Wektory
 `testdata/manifest/vectors.json` zapisuje test Go z prawdziwych typów Akasha
-(`go test ./aura/class/akash -update`), który sprawdza też, że Akash przyjmuje manifest do tej grupy.
+(`go test ./aura/class/akash -update`), który sprawdza też, że Akash przyjmuje manifest do tej grupy,
+i granice (cena, nazwy zmiennych i atrybutów) funkcjami, którymi odmawia łańcuch i provider.
+
+## Rynek najmów
+
+`market` (tylko Rust) czyta z dowodem względem zaufanego nagłówka (FW-296) to, na czym stoi
+wdrożenie: wdrożenie ze skrótem manifestu, najem z ceną, otwarte konto z depozytem i wysokość, do
+której starcza, adres providera i atrybuty, które poświadczył audytor instalacji (FW-319). Obok
+każdej funkcji `proven_*` jest klucz wpisu w magazynie modułu Akasha. Wpis pod kluczem innego albo
+taki, jakiego łańcuch nie zapisuje, to odmowa. Wektory `testdata/market/vectors.json` zapisuje test
+Go (`go test ./aura/market -update`), a test węzła aury (`app/market_vectors_test.go`) czyta te same
+wpisy prawdziwymi keeperami, więc zmiana modułów Akasha, która przenosi wpis, zatrzymuje się tam.
 
 ## Polityka akcji
 

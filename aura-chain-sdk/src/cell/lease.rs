@@ -63,6 +63,31 @@ impl Lease {
         Ok(lease)
     }
 
+    /// Adres najemcy.
+    pub fn owner(&self) -> &str {
+        &self.owner
+    }
+
+    /// Numer wdrożenia najemcy.
+    pub fn dseq(&self) -> u64 {
+        self.dseq
+    }
+
+    /// Numer grupy we wdrożeniu.
+    pub fn gseq(&self) -> u32 {
+        self.gseq
+    }
+
+    /// Numer zlecenia grupy.
+    pub fn oseq(&self) -> u32 {
+        self.oseq
+    }
+
+    /// Adres providera.
+    pub fn provider(&self) -> &str {
+        &self.provider
+    }
+
     /// Bajty najmu w `report_data`: `u8 len(owner) ‖ owner ‖ u64be dseq ‖ u32be gseq ‖ u32be oseq
     /// ‖ u8 len(provider) ‖ provider`. Każde pole ma stałą długość albo długość przed sobą, więc
     /// dwa najmy nigdy nie dają tych samych bajtów.

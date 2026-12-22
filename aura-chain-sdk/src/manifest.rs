@@ -11,10 +11,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
-use mirrorboards_chain_sdk::tx;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
+use crate::account;
 use crate::class::Class;
 use crate::proto::akash::base::attributes::v1::{Attribute, PlacementRequirements, SignedBy};
 use crate::proto::akash::base::resources::v1beta4::{
@@ -35,11 +35,31 @@ pub const TEE_ATTRIBUTE: &str = "tee/type";
 /// Rodzaj TEE komórki poufnej bez kart: to provider wybiera SNP albo TDX.
 const TEE: &str = "cpu";
 
-/// Porty usługi komórki poufnej, które przyjmuje provider: niższe wymagałyby uprawnień roota.
+/// Porty usługi komórki poufnej: niższe wymagałyby uprawnień roota, których komórka nie ma.
 pub const PORTS: RangeInclusive<u16> = 1024..=u16::MAX;
 
 /// Port usługi komórki (`aura/cell/v1alpha1`, `CellPort`): stoi obok usługi na tym samym adresie.
 pub const CELL_PORT: u16 = 8790;
+
+/// Moneta ceny najmu; innej łańcuch nie przyjmuje.
+pub const DENOM: &str = "uact";
+
+/// Najwyższa cena za blok, którą przyjmuje łańcuch (`maxUnitPrice` Akasha).
+pub const MOST_PER_BLOCK: u64 = 10_000_000;
+
+/// Najdłuższy manifest, który czyta provider.
+pub const MOST_BYTES: usize = 1 << 20;
+
+/// Najdłuższa zmienna `NAZWA=wartość`: dłuższej Linux nie przekaże procesowi (`MAX_ARG_STRLEN`
+/// z bajtem zerowym na końcu).
+pub const MOST_VARIABLE_BYTES: usize = 128 * 1024 - 1;
+
+/// Przedrostek zmiennych, którymi runtime NVIDIA daje kontenerowi karty węzła; odmawia ich
+/// provider i operator (`aura/cell/v1alpha1`, `CheckEnv`).
+const GPU_VARIABLES: &str = "NVIDIA_";
+
+/// Najdłuższa nazwa repozytorium obrazu z rejestrem.
+const MAX_REPOSITORY_BYTES: usize = 255;
 
 /// Numer jedynej jednostki zasobów, wspólny dla grupy i manifestu.
 const RESOURCES: u32 = 1;
@@ -50,7 +70,7 @@ const DECIMALS: &str = "000000000000000000";
 /// Usługa w komórce.
 #[derive(Debug, Clone, Copy)]
 pub struct Service<'a> {
-    /// Obraz przypięty skrótem.
+    /// Obraz przypięty skrótem ([`is_pinned`]).
     pub image: &'a str,
     /// Klasa najmu, bez kart GPU: `aura-cell` nie poświadcza kart (FW-271).
     pub class: &'a Class,
@@ -67,9 +87,7 @@ pub struct Placement<'a> {
     pub auditor: &'a str,
     /// Atrybuty, których zlecenie wymaga, poza rodzajem TEE.
     pub attributes: &'a BTreeMap<String, String>,
-    /// Moneta ceny.
-    pub denom: &'a str,
-    /// Najwyższa cena za blok w najmniejszych jednostkach monety.
+    /// Najwyższa cena za blok w [`DENOM`], do [`MOST_PER_BLOCK`].
     pub most_per_block: u64,
 }
 
@@ -88,16 +106,16 @@ pub enum ManifestError {
     /// Klasa ma karty GPU.
     #[error("a confidential cell has no GPU, and the class {0} has")]
     Cards(String),
-    /// Obrazu nie ma albo ma znak spoza drukowalnego ASCII.
-    #[error("the image is not a reference")]
+    /// Obraz nie jest przypięty skrótem ([`is_pinned`]).
+    #[error("the image is not pinned by its digest")]
     Image,
     /// Port poza [`PORTS`] albo port usługi komórki ([`CELL_PORT`]).
     #[error(
         "the port {0} of the service is not from 1024 to 65535, or is {CELL_PORT}, which the cell takes"
     )]
     Port(u16),
-    /// Nazwa zmiennej nie jest z liter, cyfr i `_` albo zaczyna się cyfrą.
-    #[error("{0:?} is not a name of an environment variable")]
+    /// Nazwa zmiennej nie jest z liter, cyfr i `_`, zaczyna się cyfrą albo należy do runtime'u GPU.
+    #[error("{0:?} is not a name of an environment variable a cell can have")]
     Variable(String),
     /// Zmienna stoi dwa razy.
     #[error("the environment variable {0} stands twice")]
@@ -107,14 +125,23 @@ pub enum ManifestError {
         "the value of the environment variable {0} has a character that would change on the way"
     )]
     Value(String),
+    /// Zmienna jest dłuższa niż [`MOST_VARIABLE_BYTES`].
+    #[error("the environment variable {0} is longer than {MOST_VARIABLE_BYTES} bytes")]
+    LongVariable(String),
+    /// Manifest jest dłuższy niż [`MOST_BYTES`].
+    #[error("the manifest has {0} bytes, more than {MOST_BYTES}")]
+    Long(usize),
+    /// Nazwa atrybutu nie jest z tych, które przyjmuje Akash, więc nie ma jej żaden provider.
+    #[error("{0:?} is not a name of an attribute")]
+    Attribute(String),
     /// Zlecenie podaje rodzaj TEE wśród atrybutów.
     #[error("the attribute {TEE_ATTRIBUTE} comes from the cell itself")]
     Tee,
-    /// Adres audytora jest pusty.
-    #[error("the order names no auditor")]
+    /// Audytor nie jest adresem konta aury.
+    #[error("the auditor is not an aura account address")]
     Auditor,
-    /// Moneta ceny jest zła albo cena to 0.
-    #[error("the order has no price")]
+    /// Cena to 0 albo więcej niż [`MOST_PER_BLOCK`].
+    #[error("the price is not from 1 to {MOST_PER_BLOCK}{DENOM} for a block")]
     Price,
 }
 
@@ -126,7 +153,7 @@ impl Service<'_> {
     /// [`ManifestError`] pierwszego pola, którego manifest nie przeniesie bez zmiany znaczenia.
     pub fn manifest(&self) -> Result<Manifest, ManifestError> {
         cards(self.class)?;
-        if self.image.is_empty() || !self.image.bytes().all(|byte| byte.is_ascii_graphic()) {
+        if !is_pinned(self.image) {
             return Err(ManifestError::Image);
         }
         if !PORTS.contains(&self.port) || self.port == CELL_PORT {
@@ -146,9 +173,15 @@ impl Service<'_> {
             {
                 return Err(ManifestError::Value(name.clone()));
             }
+            if name.len() + 1 + value.len() > MOST_VARIABLE_BYTES {
+                return Err(ManifestError::LongVariable(name.clone()));
+            }
         }
 
         let json = escaped(&self.document().to_string());
+        if json.len() > MOST_BYTES {
+            return Err(ManifestError::Long(json.len()));
+        }
         let hash = Sha256::digest(&json).into();
         Ok(Manifest { json, hash })
     }
@@ -212,11 +245,14 @@ impl Service<'_> {
 /// [`ManifestError`], gdy klasa ma karty albo zlecenie nie mówi, kto i za ile może je wziąć.
 pub fn group(class: &Class, placement: &Placement<'_>) -> Result<GroupSpec, ManifestError> {
     cards(class)?;
-    if placement.auditor.is_empty() {
+    if !account::is_address(placement.auditor) {
         return Err(ManifestError::Auditor);
     }
-    if placement.most_per_block == 0 || !tx::is_denom(placement.denom) {
+    if !(1..=MOST_PER_BLOCK).contains(&placement.most_per_block) {
         return Err(ManifestError::Price);
+    }
+    if let Some(name) = placement.attributes.keys().find(|name| !is_attribute(name)) {
+        return Err(ManifestError::Attribute(name.clone()));
     }
     let mut attributes = placement.attributes.clone();
     if attributes
@@ -249,7 +285,7 @@ pub fn group(class: &Class, placement: &Placement<'_>) -> Result<GroupSpec, Mani
             resource: resources(class).into(),
             count: 1,
             price: DecCoin {
-                denom: placement.denom.to_owned(),
+                denom: DENOM.to_owned(),
                 amount: format!("{}{DECIMALS}", placement.most_per_block),
                 ..Default::default()
             }
@@ -305,10 +341,77 @@ fn cards(class: &Class) -> Result<(), ManifestError> {
 
 fn is_variable(name: &str) -> bool {
     !name.is_empty()
+        && !name.starts_with(GPU_VARIABLES)
         && !name.starts_with(|first: char| first.is_ascii_digit())
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// Nazwa atrybutu według Akasha: litera, potem od 1 do 126 znaków z liter, cyfr i `_/.-`.
+fn is_attribute(name: &str) -> bool {
+    (2..=127).contains(&name.len())
+        && name.starts_with(|first: char| first.is_ascii_alphabetic())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_/.-".contains(&byte))
+}
+
+/// Czy `image` to `<rejestr>/<repozytorium>@sha256:<64 cyfry szesnastkowe>` bez tagu: tag obok
+/// skrótu nic nie zmienia, a mówiłby osobie o innej wersji.
+pub fn is_pinned(image: &str) -> bool {
+    let Some((repository, digest)) = image.split_once("@sha256:") else {
+        return false;
+    };
+    let hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    if digest.len() != 64 || !digest.bytes().all(hex) || repository.len() > MAX_REPOSITORY_BYTES {
+        return false;
+    }
+    let Some((registry, path)) = repository.split_once('/') else {
+        return false;
+    };
+    is_registry(registry) && path.split('/').all(is_component)
+}
+
+/// Host rejestru z opcjonalnym portem; ma kropkę, port albo jest `localhost`, bo inaczej
+/// narzędzia kontenerów dopisują przed nim docker.io.
+fn is_registry(registry: &str) -> bool {
+    let (host, port) = match registry.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (registry, None),
+    };
+    let label = |label: &str| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    };
+    host.split('.').all(label)
+        && port.is_none_or(is_port)
+        && (host == "localhost" || host.contains('.') || port.is_some())
+}
+
+/// Port od 1 w jedynym zapisie, bez zera wiodącego.
+fn is_port(text: &str) -> bool {
+    text.parse()
+        .is_ok_and(|port: u16| port != 0 && port.to_string() == text)
+}
+
+/// Składnik nazwy repozytorium: małe litery i cyfry, a między nimi `.`, `_`, `__` albo myślniki.
+fn is_component(component: &str) -> bool {
+    let word = |byte: &u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+    let bytes = component.as_bytes();
+    bytes.first().is_some_and(word)
+        && bytes.last().is_some_and(word)
+        && bytes
+            .split(word)
+            .all(|between| matches!(between, b"" | b"." | b"_" | b"__") || dashes(between))
+}
+
+fn dashes(between: &[u8]) -> bool {
+    between.iter().all(|byte| *byte == b'-')
 }
 
 /// `json` z ucieczkami, które robi `encoding/json` w Go, a serde nie: `<`, `>` i `&` stoją tylko
@@ -329,8 +432,28 @@ mod tests {
 
     #[derive(Deserialize)]
     struct Vectors {
+        limits: Limits,
         cases: Vec<Case>,
     }
+
+    #[derive(Deserialize)]
+    struct Limits {
+        most_per_block: u64,
+        variables: Vec<String>,
+        refused_variables: Vec<String>,
+        attributes: Vec<String>,
+        refused_attributes: Vec<String>,
+    }
+
+    fn vectors() -> Vectors {
+        serde_json::from_str(include_str!("../../testdata/manifest/vectors.json")).unwrap()
+    }
+
+    /// An image pinned by its digest.
+    const IMAGE: &str = "ghcr.io/mania/echo@sha256:\
+                         aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    const AUDITOR: &str = "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63";
 
     #[derive(Deserialize)]
     struct Case {
@@ -349,15 +472,13 @@ mod tests {
         environment: Vec<(String, String)>,
         auditor: String,
         attributes: BTreeMap<String, String>,
-        denom: String,
         most_per_block: u64,
     }
 
     /// The manifest, its hash and the group are byte for byte what Akash makes of the same order.
     #[test]
     fn the_order_has_the_bytes_of_akash() {
-        let vectors: Vectors =
-            serde_json::from_str(include_str!("../../testdata/manifest/vectors.json")).unwrap();
+        let vectors = vectors();
         assert!(!vectors.cases.is_empty());
 
         for Case {
@@ -385,7 +506,6 @@ mod tests {
                 &Placement {
                     auditor: &order.auditor,
                     attributes: &order.attributes,
-                    denom: &order.denom,
                     most_per_block: order.most_per_block,
                 },
             )
@@ -394,9 +514,55 @@ mod tests {
         }
     }
 
+    #[test]
+    fn an_image_is_pinned_by_its_digest() {
+        let digest = "a".repeat(64);
+        for good in [
+            "localhost:5000/a",
+            "ghcr.io/a/b-c/d.e__f",
+            "localhost/a",
+            "r:80/a--b",
+        ] {
+            assert!(is_pinned(&format!("{good}@sha256:{digest}")), "{good}");
+        }
+        for bad in [
+            "a",
+            "a/b",
+            "ghcr.io/",
+            "ghcr.io/A",
+            "ghcr.io/a:tag",
+            "ghcr.io//a",
+            "ghcr.io/a_",
+            "ghcr.io/a..b",
+            "ghcr.io/a___b",
+            "ghcr.io/a b",
+            "https://ghcr.io/a",
+            "r:0/a",
+            "r:080/a",
+            "r:65536/a",
+            "-r.io/a",
+            "r..io/a",
+            "",
+        ] {
+            assert!(!is_pinned(&format!("{bad}@sha256:{digest}")), "{bad}");
+        }
+        let repository = |length: usize| format!("r.io/{}", "a".repeat(length - 5));
+        assert!(is_pinned(&format!("{}@sha256:{digest}", repository(255))));
+        assert!(!is_pinned(&format!("{}@sha256:{digest}", repository(256))));
+        for bad in [
+            "a".repeat(63),
+            "a".repeat(65),
+            "A".repeat(64),
+            "g".repeat(64),
+        ] {
+            assert!(!is_pinned(&format!("ghcr.io/a@sha256:{bad}")), "{bad}");
+        }
+        assert!(!is_pinned("ghcr.io/a"));
+    }
+
     fn manifest(change: impl FnOnce(&mut Service<'_>)) -> Result<Manifest, ManifestError> {
         let mut service = Service {
-            image: "ghcr.io/mania/echo@sha256:00",
+            image: IMAGE,
             class: class::parse("c-2vcpu-4gb").unwrap(),
             port: 8091,
             environment: &[],
@@ -416,7 +582,11 @@ mod tests {
             manifest(|service| service.class = cards),
             Err(ManifestError::Cards("gpu-l4x1-24gb".into()))
         );
-        for image in ["", "a b", "a\n", "obraz-ż"] {
+        for image in [
+            "",
+            "ghcr.io/mania/echo:latest",
+            "ghcr.io/mania/echo@sha256:00",
+        ] {
             assert_eq!(
                 manifest(|service| service.image = image),
                 Err(ManifestError::Image),
@@ -437,7 +607,7 @@ mod tests {
                 .collect();
             Service {
                 environment: &variables,
-                image: "ghcr.io/mania/echo@sha256:00",
+                image: IMAGE,
                 class: class::parse("c-2vcpu-4gb").unwrap(),
                 port: 8091,
             }
@@ -462,6 +632,43 @@ mod tests {
                 "{value:?}"
             );
         }
+
+        // `A=` i wartość; `<` zajmuje w JSON-ie sześć bajtów.
+        let long = "a".repeat(MOST_VARIABLE_BYTES - 1);
+        assert_eq!(
+            environment(&[("A", &long)]),
+            Err(ManifestError::LongVariable("A".into()))
+        );
+        assert!(environment(&[("A", &long[1..])]).is_ok());
+        let wide = "<".repeat(100_000);
+        assert!(environment(&[("A", &wide)]).is_ok());
+        assert!(matches!(
+            environment(&[("A", &wide), ("B", &wide)]),
+            Err(ManifestError::Long(bytes)) if bytes > MOST_BYTES
+        ));
+    }
+
+    /// The limits the chain, Akash and the provider refuse an order by, from their own functions.
+    #[test]
+    fn the_limits_are_the_ones_of_the_chain_and_of_the_provider() {
+        let limits = vectors().limits;
+        assert_eq!(limits.most_per_block, MOST_PER_BLOCK);
+        for (names, taken) in [
+            (&limits.variables, true),
+            (&limits.refused_variables, false),
+        ] {
+            for name in names {
+                assert_eq!(is_variable(name), taken, "{name}");
+            }
+        }
+        for (names, taken) in [
+            (&limits.attributes, true),
+            (&limits.refused_attributes, false),
+        ] {
+            for name in names {
+                assert_eq!(is_attribute(name), taken, "{name}");
+            }
+        }
     }
 
     /// An order never leaves without the auditor of the installation and a price, and the type of
@@ -471,35 +678,43 @@ mod tests {
         let none = BTreeMap::new();
         let class = class::parse("c-2vcpu-4gb").unwrap();
         let placement = Placement {
-            auditor: "akash1auditor",
+            auditor: AUDITOR,
             attributes: &none,
-            denom: "uact",
             most_per_block: 1,
         };
         assert!(group(class, &placement).is_ok());
 
         let refused = |placement: Placement<'_>| group(class, &placement).unwrap_err();
-        let tee = BTreeMap::from([(TEE_ATTRIBUTE.to_owned(), "none".to_owned())]);
+        let attribute = |name: &str| BTreeMap::from([(name.to_owned(), "none".to_owned())]);
+        let tee = attribute(TEE_ATTRIBUTE);
+        for auditor in [
+            "",
+            "akash1auditor",
+            "cosmos1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
+        ] {
+            assert_eq!(
+                refused(Placement {
+                    auditor,
+                    ..placement
+                }),
+                ManifestError::Auditor
+            );
+        }
+        for most_per_block in [0, MOST_PER_BLOCK + 1, u64::MAX] {
+            assert_eq!(
+                refused(Placement {
+                    most_per_block,
+                    ..placement
+                }),
+                ManifestError::Price
+            );
+        }
         assert_eq!(
             refused(Placement {
-                auditor: "",
+                attributes: &attribute("two words"),
                 ..placement
             }),
-            ManifestError::Auditor
-        );
-        assert_eq!(
-            refused(Placement {
-                most_per_block: 0,
-                ..placement
-            }),
-            ManifestError::Price
-        );
-        assert_eq!(
-            refused(Placement {
-                denom: "u",
-                ..placement
-            }),
-            ManifestError::Price
+            ManifestError::Attribute("two words".into())
         );
         assert_eq!(
             refused(Placement {

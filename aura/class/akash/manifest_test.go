@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	attrv1 "pkg.akt.dev/go/node/types/attributes/v1"
 	rtypes "pkg.akt.dev/go/node/types/resources/v1beta4"
 
+	cell "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1alpha1"
 	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/class"
 )
 
@@ -26,11 +28,64 @@ const manifestVectorsPath = "../../../testdata/manifest/vectors.json"
 const manifestDescription = "The order of a lease of one confidential cell: its group on the chain and the manifest of " +
 	"its provider. Go writes the file from the types of Akash (go test ./aura/class/akash -update) and checks that " +
 	"Akash takes the manifest for the group; Rust composes the same bytes from the same order. manifest is the JSON a " +
-	"provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex."
+	"provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex. limits are what an " +
+	"order may have before a provider or the chain refuses it, checked with the functions they refuse it with."
 
 type manifestVectors struct {
 	Description string         `json:"description"`
+	Limits      manifestLimits `json:"limits"`
 	Cases       []manifestCase `json:"cases"`
+}
+
+// manifestLimits to najwyższa cena za blok, nazwy zmiennych, które komórka może i nie może mieć,
+// i nazwy atrybutów, które Akash przyjmuje i odrzuca.
+type manifestLimits struct {
+	MostPrice         int64    `json:"most_per_block"`
+	Variables         []string `json:"variables"`
+	RefusedVariables  []string `json:"refused_variables"`
+	Attributes        []string `json:"attributes"`
+	RefusedAttributes []string `json:"refused_attributes"`
+}
+
+var limits = manifestLimits{
+	MostPrice:         10_000_000,
+	Variables:         []string{"PORT", "nvidia_visible_devices", "MY_NVIDIA_VISIBLE_DEVICES"},
+	RefusedVariables:  []string{"NVIDIA_VISIBLE_DEVICES", "NVIDIA_"},
+	Attributes:        []string{"ab", "region", "aura-guard/aura", "a.b_c-d/9", "a" + strings.Repeat("b", 126)},
+	RefusedAttributes: []string{"", "a", "9a", "-a", "a b", "a:b", "aż", "a" + strings.Repeat("b", 128)},
+}
+
+// The limits are the ones of the chain, of Akash and of the provider of aura.
+func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
+	order := manifestOrders[0].Order
+	for price, taken := range map[int64]bool{limits.MostPrice: true, limits.MostPrice + 1: false} {
+		order.MostPrice = price
+		if err := groupOf(t, order).ValidateBasic(); (err == nil) != taken {
+			t.Errorf("the price %d: %v", price, err)
+		}
+	}
+
+	attribute := regexp.MustCompile(attrv1.AttributeNameRegexpStringWildcard)
+	for _, name := range limits.Attributes {
+		if !attribute.MatchString(name) {
+			t.Errorf("Akash refuses the attribute %q", name)
+		}
+	}
+	for _, name := range limits.RefusedAttributes {
+		if attribute.MatchString(name) {
+			t.Errorf("Akash takes the attribute %q", name)
+		}
+	}
+	for _, name := range limits.Variables {
+		if err := cell.CheckEnv(name); err != nil {
+			t.Errorf("the provider refuses the variable %s: %v", name, err)
+		}
+	}
+	for _, name := range limits.RefusedVariables {
+		if err := cell.CheckEnv(name); err == nil {
+			t.Errorf("the provider takes the variable %s", name)
+		}
+	}
 }
 
 type manifestCase struct {
@@ -49,7 +104,6 @@ type manifestOrder struct {
 	Environment [][2]string       `json:"environment"`
 	Auditor     string            `json:"auditor"`
 	Attributes  map[string]string `json:"attributes"`
-	Denom       string            `json:"denom"`
 	MostPrice   int64             `json:"most_per_block"`
 }
 
@@ -61,18 +115,18 @@ const (
 var manifestOrders = []manifestCase{
 	{Name: "the smallest order", Order: manifestOrder{
 		Image: manifestImage, Class: "s-0.25vcpu-256mb", Port: 1024, Environment: [][2]string{},
-		Auditor: manifestAuditor, Attributes: map[string]string{}, Denom: "uact", MostPrice: 1,
+		Auditor: manifestAuditor, Attributes: map[string]string{}, MostPrice: 1,
 	}},
 	{Name: "an environment in its order, with characters Go escapes", Order: manifestOrder{
 		Image: manifestImage, Class: "c-2vcpu-4gb", Port: 8091,
 		Environment: [][2]string{{"Z_LAST", "first"}, {"A_1", `<a href="x">&\/'</a>`}, {"EMPTY", ""}, {"EQUALS", "a=b=c "}},
-		Auditor:     manifestAuditor, Attributes: map[string]string{"region": "localnet"}, Denom: "uact", MostPrice: 10000,
+		Auditor:     manifestAuditor, Attributes: map[string]string{"region": "localnet"}, MostPrice: 10000,
 	}},
 	{Name: "attributes on both sides of the type of TEE", Order: manifestOrder{
 		Image: manifestImage, Class: "m-16vcpu-128gb", Port: 65535, Environment: [][2]string{{"A", "1"}},
 		Auditor:    manifestAuditor,
 		Attributes: map[string]string{"zone": "a", "chain-rpc": "https://rpc.example:26657", "region": "eu"},
-		Denom:      "uact", MostPrice: 9_000_000,
+		MostPrice:  9_000_000,
 	}},
 }
 
@@ -118,7 +172,7 @@ func groupOf(t *testing.T, order manifestOrder) dtypes.GroupSpec {
 			SignedBy: attrv1.SignedBy{AllOf: []string{order.Auditor}}, Attributes: attributes,
 		},
 		Resources: dtypes.ResourceUnits{{
-			Resources: cellResources(t, order), Count: 1, Price: sdk.NewInt64DecCoin(order.Denom, order.MostPrice),
+			Resources: cellResources(t, order), Count: 1, Price: sdk.NewInt64DecCoin("uact", order.MostPrice),
 		}},
 	}
 }
@@ -141,7 +195,7 @@ func cellResources(t *testing.T, order manifestOrder) rtypes.Resources {
 // The vectors are what Akash makes of each order, and Akash itself takes every manifest for its
 // group, as a provider checks when a tenant sends one.
 func TestAkashTakesTheManifestOfEveryOrder(t *testing.T) {
-	want := manifestVectors{Description: manifestDescription}
+	want := manifestVectors{Description: manifestDescription, Limits: limits}
 
 	for _, tc := range manifestOrders {
 		manifest, group := manifestOf(t, tc.Order), groupOf(t, tc.Order)

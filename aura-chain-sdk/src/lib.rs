@@ -21,6 +21,7 @@ pub mod fee;
 pub mod grant;
 pub mod light;
 pub mod manifest;
+pub mod market;
 pub mod mirrorlink;
 pub mod outcome;
 pub mod policy;

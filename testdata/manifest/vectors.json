@@ -1,5 +1,34 @@
 {
-  "description": "The order of a lease of one confidential cell: its group on the chain and the manifest of its provider. Go writes the file from the types of Akash (go test ./aura/class/akash -update) and checks that Akash takes the manifest for the group; Rust composes the same bytes from the same order. manifest is the JSON a provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex.",
+  "description": "The order of a lease of one confidential cell: its group on the chain and the manifest of its provider. Go writes the file from the types of Akash (go test ./aura/class/akash -update) and checks that Akash takes the manifest for the group; Rust composes the same bytes from the same order. manifest is the JSON a provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex. limits are what an order may have before a provider or the chain refuses it, checked with the functions they refuse it with.",
+  "limits": {
+    "most_per_block": 10000000,
+    "variables": [
+      "PORT",
+      "nvidia_visible_devices",
+      "MY_NVIDIA_VISIBLE_DEVICES"
+    ],
+    "refused_variables": [
+      "NVIDIA_VISIBLE_DEVICES",
+      "NVIDIA_"
+    ],
+    "attributes": [
+      "ab",
+      "region",
+      "aura-guard/aura",
+      "a.b_c-d/9",
+      "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "refused_attributes": [
+      "",
+      "a",
+      "9a",
+      "-a",
+      "a b",
+      "a:b",
+      "aż",
+      "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ]
+  },
   "cases": [
     {
       "name": "the smallest order",
@@ -10,7 +39,6 @@
         "environment": [],
         "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
         "attributes": {},
-        "denom": "uact",
         "most_per_block": 1
       },
       "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":1024,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"250\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"268435456\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"1073741824\"}}]}}]}]",
@@ -45,7 +73,6 @@
         "attributes": {
           "region": "localnet"
         },
-        "denom": "uact",
         "most_per_block": 10000
       },
       "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[\"Z_LAST=first\",\"A_1=\\u003ca href=\\\"x\\\"\\u003e\\u0026\\\\/'\\u003c/a\\u003e\",\"EMPTY=\",\"EQUALS=a=b=c \"],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":8091,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"2000\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"4294967296\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"4294967296\"}}]}}]}]",
@@ -70,7 +97,6 @@
           "region": "eu",
           "zone": "a"
         },
-        "denom": "uact",
         "most_per_block": 9000000
       },
       "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[\"A=1\"],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":65535,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"16000\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"137438953472\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"34359738368\"}}]}}]}]",

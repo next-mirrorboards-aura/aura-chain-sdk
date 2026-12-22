@@ -1,0 +1,335 @@
+// Package market_test zapisuje wektory wpisów rynku najmów. Osobno od aura/light, bo typy Akasha
+// pieczętują przedrostek adresów kont, a tamte wektory go zmieniają.
+package market_test
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"testing"
+
+	"cosmossdk.io/collections"
+	"cosmossdk.io/log"
+	sdkmath "cosmossdk.io/math"
+	"cosmossdk.io/store/metrics"
+	"cosmossdk.io/store/rootmulti"
+	storetypes "cosmossdk.io/store/types"
+	dbm "github.com/cosmos/cosmos-db"
+	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/cosmos/cosmos-sdk/types/address"
+	"github.com/cosmos/gogoproto/proto"
+
+	auditv1 "pkg.akt.dev/go/node/audit/v1"
+	deploymentv1 "pkg.akt.dev/go/node/deployment/v1"
+	escrowmodule "pkg.akt.dev/go/node/escrow/module"
+	escrowv1 "pkg.akt.dev/go/node/escrow/types/v1"
+	marketv1 "pkg.akt.dev/go/node/market/v1"
+	providerv1 "pkg.akt.dev/go/node/provider/v1beta4"
+	attributesv1 "pkg.akt.dev/go/node/types/attributes/v1"
+)
+
+var update = flag.Bool("update", false, "zapisz testdata/market/vectors.json od nowa")
+
+const vectorsPath = "../../testdata/market/vectors.json"
+
+// MarketVectors to wpisy rynku najmów pod jednym korzeniem Root, każdy z dowodem.
+type MarketVectors struct {
+	Description string       `json:"description"`
+	Root        string       `json:"root"`
+	Entries     []MarketCase `json:"entries"`
+}
+
+// MarketCase to wpis rodzaju Kind (deployment, lease, escrow, host, attributes), o który pytają
+// Owner, DSeq, Lease, Provider i Auditor. Want to wpis przeczytany, null, gdy go nie ma, a Error
+// nazywa powód odmowy wpisu, którego łańcuch nie zapisuje.
+type MarketCase struct {
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Owner    string `json:"owner,omitempty"`
+	DSeq     uint64 `json:"dseq,omitempty"`
+	Lease    string `json:"lease,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	Auditor  string `json:"auditor,omitempty"`
+
+	Proof Proof  `json:"proof"`
+	Want  any    `json:"want"`
+	Error string `json:"error,omitempty"`
+}
+
+// Proof to wpis Key magazynu Store z operacjami dowodu, jak z zapytania ABCI z prove=true: wartość
+// Value albo, przy Value null, brak.
+type Proof struct {
+	Store string    `json:"store"`
+	Key   string    `json:"key"`
+	Ops   []ProofOp `json:"ops"`
+	Value *string   `json:"value"`
+}
+
+// ProofOp to operacja dowodu z kluczem i danymi w hex.
+type ProofOp struct {
+	Type string `json:"type"`
+	Key  string `json:"key"`
+	Data string `json:"data"`
+}
+
+// marketStores to magazyny modułów Akasha, z których czyta `x`.
+var marketStores = []string{
+	deploymentv1.StoreKey, marketv1.StoreKey, escrowmodule.StoreKey, auditv1.StoreKey, providerv1.StoreKey,
+}
+
+// Klucze jak w modułach węzła: kolekcje wdrożeń i najmów (x/deployment/keeper/keys,
+// x/market/keeper/keys), konta x/escrow, providerzy i audytorzy x/provider i x/audit. Test węzła
+// aury (`app/market_vectors_test.go`) czyta te wpisy prawdziwymi keeperami.
+func deploymentKey(t *testing.T, id deploymentv1.DeploymentID) []byte {
+	t.Helper()
+	codec := collections.PairKeyCodec(collections.StringKey, collections.Uint64Key)
+	key, err := collections.EncodeKeyWithPrefix([]byte{0x11, 0x01}, codec, collections.Join(id.Owner, id.DSeq))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return key
+}
+
+func leaseKey(t *testing.T, id marketv1.LeaseID) []byte {
+	t.Helper()
+	codec := collections.PairKeyCodec(
+		collections.QuadKeyCodec(collections.StringKey, collections.Uint64Key, collections.Uint32Key, collections.Uint32Key),
+		collections.PairKeyCodec(collections.StringKey, collections.Uint32Key),
+	)
+	key, err := collections.EncodeKeyWithPrefix([]byte{0x13, 0x02}, codec, collections.Join(
+		collections.Join4(id.Owner, id.DSeq, id.GSeq, id.OSeq), collections.Join(id.Provider, id.BSeq)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return key
+}
+
+func escrowKey(id deploymentv1.DeploymentID) []byte {
+	account := id.ToEscrowAccountID()
+
+	return append([]byte{0x11, 0x00, byte(escrowv1.StateOpen)}, "/"+account.Key()...)
+}
+
+func providerKey(id sdk.AccAddress) []byte {
+	return append(providerv1.ProviderPrefix(), address.MustLengthPrefix(id)...)
+}
+
+func attributesKey(provider, auditor sdk.AccAddress) []byte {
+	key := append(auditv1.PrefixProviderID(), address.MustLengthPrefix(provider)...)
+
+	return append(key, address.MustLengthPrefix(auditor)...)
+}
+
+func marketVectors(t *testing.T) MarketVectors {
+	store := rootmulti.NewStore(dbm.NewMemDB(), log.NewNopLogger(), metrics.NewNoOpMetrics())
+	keys := map[string]*storetypes.KVStoreKey{}
+	for _, name := range append([]string{"acc", "staking"}, marketStores...) {
+		keys[name] = storetypes.NewKVStoreKey(name)
+		store.MountStoreWithDB(keys[name], storetypes.StoreTypeIAVL, nil)
+	}
+	if err := store.LoadLatestVersion(); err != nil {
+		t.Fatal(err)
+	}
+
+	account := func(seed byte) sdk.AccAddress {
+		return sdk.AccAddress(secp256k1.GenPrivKeyFromSecret([]byte{seed}).PubKey().Address())
+	}
+	owner, provider, auditor, silent := account(1), account(2), account(3), account(4)
+	hash := make([]byte, 32)
+	for i := range hash {
+		hash[i] = byte(i)
+	}
+
+	type asked struct {
+		MarketCase
+		key []byte
+	}
+	var cases []asked
+	// put pyta o klucz key i, gdy entry nie jest nil, zapisuje pod nim wpis.
+	put := func(c MarketCase, in string, key []byte, entry proto.Message) {
+		if entry != nil {
+			value, err := proto.Marshal(entry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store.GetKVStore(keys[in]).Set(key, value)
+		}
+		c.Proof.Store = in
+		cases = append(cases, asked{c, key})
+	}
+
+	deployment := func(name string, dseq uint64, want any, refused string, entry *deploymentv1.Deployment) {
+		id := deploymentv1.DeploymentID{Owner: owner.String(), DSeq: dseq}
+		c := MarketCase{Name: name, Kind: "deployment", Owner: id.Owner, DSeq: dseq, Want: want, Error: refused}
+		if entry == nil {
+			put(c, deploymentv1.StoreKey, deploymentKey(t, id), nil)
+
+			return
+		}
+		if entry.ID.Owner == "" {
+			entry.ID = id
+		}
+		put(c, deploymentv1.StoreKey, deploymentKey(t, id), entry)
+	}
+	manifest := hex.EncodeToString(hash)
+	deployment("an active deployment", 7, map[string]any{"active": true, "manifest_hash": manifest}, "",
+		&deploymentv1.Deployment{State: deploymentv1.DeploymentActive, Hash: hash, CreatedAt: 5})
+	deployment("a closed deployment", 8, map[string]any{"active": false, "manifest_hash": manifest}, "",
+		&deploymentv1.Deployment{State: deploymentv1.DeploymentClosed, Hash: hash, CreatedAt: 5})
+	deployment("no deployment", 9, nil, "", nil)
+	deployment("a deployment without a state", 10, nil, "undecodable", &deploymentv1.Deployment{Hash: hash})
+	deployment("a short hash", 11, nil, "undecodable", &deploymentv1.Deployment{State: deploymentv1.DeploymentActive, Hash: hash[:31]})
+	deployment("another deployment", 12, nil, "another_entry", &deploymentv1.Deployment{
+		ID: deploymentv1.DeploymentID{Owner: owner.String(), DSeq: 13}, State: deploymentv1.DeploymentActive, Hash: hash,
+	})
+
+	price := sdk.NewDecCoinFromDec("uact", sdkmath.LegacyMustNewDecFromStr("5096.25"))
+	lease := func(name string, dseq uint64, state marketv1.Lease_State, want any, refused string, change func(*marketv1.Lease)) {
+		id := marketv1.LeaseID{Owner: owner.String(), DSeq: dseq, GSeq: 1, OSeq: 2, Provider: provider.String()}
+		c := MarketCase{Name: name, Kind: "lease", Lease: id.String(), Want: want, Error: refused}
+		if change == nil {
+			put(c, marketv1.StoreKey, leaseKey(t, id), nil)
+
+			return
+		}
+		entry := marketv1.Lease{ID: id, State: state, Price: price, CreatedAt: 6}
+		change(&entry)
+		put(c, marketv1.StoreKey, leaseKey(t, id), &entry)
+	}
+	same := func(*marketv1.Lease) {}
+	leased := func(state string) any {
+		return map[string]any{"state": state, "denom": "uact", "amount": "5096250000000000000000"}
+	}
+	lease("an active lease", 7, marketv1.LeaseActive, leased("active"), "", same)
+	lease("a lease its provider ends", 17, marketv1.LeaseReclaiming, leased("reclaiming"), "", same)
+	lease("a lease without funds", 18, marketv1.LeaseInsufficientFunds, leased("insufficient_funds"), "", same)
+	lease("a closed lease", 8, marketv1.LeaseClosed, leased("closed"), "", same)
+	lease("no lease", 9, marketv1.LeaseStateInvalid, nil, "", nil)
+	lease("a lease without a state", 10, marketv1.LeaseStateInvalid, nil, "undecodable", same)
+	lease("a negative price", 11, marketv1.LeaseActive, nil, "undecodable", func(l *marketv1.Lease) {
+		l.Price.Amount = l.Price.Amount.Neg()
+	})
+	lease("another lease", 12, marketv1.LeaseActive, nil, "another_entry", func(l *marketv1.Lease) { l.ID.GSeq = 2 })
+
+	escrow := func(name string, dseq uint64, want any, refused string, entry *escrowv1.AccountState) {
+		id := deploymentv1.DeploymentID{Owner: owner.String(), DSeq: dseq}
+		c := MarketCase{Name: name, Kind: "escrow", Owner: id.Owner, DSeq: dseq, Want: want, Error: refused}
+		if entry == nil {
+			put(c, escrowmodule.StoreKey, escrowKey(id), nil)
+
+			return
+		}
+		if entry.Owner == "" {
+			entry.Owner = owner.String()
+		}
+		put(c, escrowmodule.StoreKey, escrowKey(id), entry)
+	}
+	balance := func(denom, amount string) escrowv1.Balance {
+		return escrowv1.Balance{Denom: denom, Amount: sdkmath.LegacyMustNewDecFromStr(amount)}
+	}
+	escrow("an open account", 7, map[string]any{
+		"settled_at": 40, "funds": map[string]string{"uact": "1000000500000000000000000", "uakt": "0"},
+	}, "", &escrowv1.AccountState{
+		State: escrowv1.StateOpen, SettledAt: 40,
+		Funds: []escrowv1.Balance{balance("uact", "1000000.5"), balance("uakt", "0")},
+	})
+	escrow("no open account", 9, nil, "", nil)
+	escrow("negative funds", 10, nil, "undecodable", &escrowv1.AccountState{
+		State: escrowv1.StateOpen, SettledAt: 40, Funds: []escrowv1.Balance{balance("uact", "-1")},
+	})
+	escrow("one denom twice", 11, nil, "undecodable", &escrowv1.AccountState{
+		State: escrowv1.StateOpen, SettledAt: 40, Funds: []escrowv1.Balance{balance("uact", "1"), balance("uact", "2")},
+	})
+	escrow("a closed account under the key of an open one", 12, nil, "another_entry", &escrowv1.AccountState{State: escrowv1.StateClosed, SettledAt: 40})
+	escrow("the account of another owner", 13, nil, "another_entry", &escrowv1.AccountState{
+		Owner: provider.String(), State: escrowv1.StateOpen, SettledAt: 40,
+	})
+
+	host := func(name string, of sdk.AccAddress, want any, refused string, entry proto.Message) {
+		put(MarketCase{Name: name, Kind: "host", Provider: of.String(), Want: want, Error: refused}, providerv1.StoreKey, providerKey(of), entry)
+	}
+	host("a provider", provider, "https://provider.example:8443", "", &providerv1.Provider{Owner: provider.String(), HostURI: "https://provider.example:8443"})
+	host("no provider", silent, nil, "", nil)
+	host("another provider", auditor, nil, "another_entry", &providerv1.Provider{Owner: provider.String(), HostURI: "https://provider.example:8443"})
+
+	attributes := func(name string, of sdk.AccAddress, want any, refused string, entry proto.Message) {
+		put(MarketCase{Name: name, Kind: "attributes", Provider: of.String(), Auditor: auditor.String(), Want: want, Error: refused},
+			auditv1.StoreKey, attributesKey(of, auditor), entry)
+	}
+	attributes("the attributes an auditor signed", provider, map[string]string{"region": "localnet", "aura-guard/aura": "10.0.0.1:26657"}, "",
+		&auditv1.AuditedAttributesStore{Attributes: attributesv1.Attributes{
+			{Key: "aura-guard/aura", Value: "10.0.0.1:26657"}, {Key: "region", Value: "localnet"},
+		}})
+	attributes("no attributes of the auditor", silent, nil, "", nil)
+	attributes("one key twice", owner, nil, "undecodable", &auditv1.AuditedAttributesStore{Attributes: attributesv1.Attributes{
+		{Key: "region", Value: "a"}, {Key: "region", Value: "b"},
+	}})
+
+	commit := store.Commit()
+	vectors := MarketVectors{
+		Description: "Entries of the market of aura under one root, each with its proof as an ABCI query with prove=true " +
+			"gives it: deployments, leases, open escrow accounts, hosts of providers and the attributes an auditor signed. " +
+			"want is the entry read, null when it is proven absent; amounts are times 10^18; error is why an entry the " +
+			"chain does not write is refused. Generated by go test ./aura/market -update from the " +
+			"types of Akash; the node of aura reads the same entries with its keepers.",
+		Root: hex.EncodeToString(commit.Hash),
+	}
+	for _, c := range cases {
+		c.Proof = prove(t, store, c.Proof.Store, c.key, commit.Version)
+		if (c.Proof.Value == nil) != (c.Want == nil && c.Error == "") {
+			t.Fatalf("%s: the entry is %v", c.Name, c.Proof.Value)
+		}
+		vectors.Entries = append(vectors.Entries, c.MarketCase)
+	}
+
+	return vectors
+}
+
+// prove pyta magazyn in o key z dowodem na wysokości height, jak zapytanie ABCI /store/<in>/key.
+func prove(t *testing.T, store *rootmulti.Store, in string, key []byte, height int64) Proof {
+	t.Helper()
+
+	response, err := store.Query(&storetypes.RequestQuery{Path: fmt.Sprintf("/%s/key", in), Data: key, Height: height, Prove: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	proof := Proof{Store: in, Key: hex.EncodeToString(key)}
+	for _, op := range response.ProofOps.Ops {
+		proof.Ops = append(proof.Ops, ProofOp{Type: op.Type, Key: hex.EncodeToString(op.Key), Data: hex.EncodeToString(op.Data)})
+	}
+	if len(response.Value) != 0 {
+		value := hex.EncodeToString(response.Value)
+		proof.Value = &value
+	}
+
+	return proof
+}
+
+func TestMarketVectors(t *testing.T) {
+	data, err := json.MarshalIndent(marketVectors(t), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, '\n')
+
+	if *update {
+		if err := os.WriteFile(vectorsPath, data, 0o644); err != nil { //nolint:gosec
+			t.Fatal(err)
+		}
+	}
+
+	stored, err := os.ReadFile(vectorsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(stored, data) {
+		t.Errorf("%s is not what the types of Akash give; run go test -update", vectorsPath)
+	}
+}
