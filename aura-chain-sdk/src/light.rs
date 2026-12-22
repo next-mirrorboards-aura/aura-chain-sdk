@@ -738,6 +738,8 @@ pub enum Step {
 #[derive(Debug)]
 pub struct Update {
     trusted: Trusted,
+    /// Bloki, którym odświeżenie po kolei zaufało, każdy od poprzedniego.
+    path: Vec<Trusted>,
     /// Pobrane bloki, którym jeszcze nie ufamy; cel na dnie, ostatnio pobrany na wierzchu.
     pending: Vec<LightBlock>,
     wanted: Option<u64>,
@@ -776,6 +778,7 @@ impl Update {
         };
         let update = Self {
             trusted,
+            path: Vec::new(),
             pending: Vec::new(),
             wanted,
             fetched: 0,
@@ -789,6 +792,13 @@ impl Update {
     /// żeby następne odświeżenie nie zaczynało od początku.
     pub fn trusted(&self) -> &Trusted {
         &self.trusted
+    }
+
+    /// Droga odświeżenia: bloki, którym dotąd zaufało, po kolei, każdy od poprzedniego (pierwszy
+    /// od zaufanego na starcie). Kto ufa temu samemu nagłówkowi startu, sprawdzi każdy z nich od
+    /// poprzedniego bez bisekcji.
+    pub fn path(&self) -> &[Trusted] {
+        &self.path
     }
 
     /// Przyjmuje blok wysokości z ostatniego [`Step::Fetch`] w chwili `now` i mówi, co dalej.
@@ -859,6 +869,7 @@ impl Update {
                     parameters(untrusted)?;
                     let block = self.pending.pop().expect("the loop holds a pending block");
                     self.trusted = Trusted { block };
+                    self.path.push(self.trusted.clone());
                 }
                 None | Some(Verdict::NotEnoughTrust(_)) => {
                     if self.fetched == MAX_BLOCKS {

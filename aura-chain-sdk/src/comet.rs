@@ -240,6 +240,26 @@ impl<F: Fetch> Source<F> {
         now: impl Fn() -> Time,
         expired: impl Fn() -> bool,
     ) -> Result<Trusted, Box<Stopped>> {
+        let start = trusted.clone();
+        let mut path = self
+            .update_path(trusted, target, period, budget, now, expired)
+            .await?;
+        Ok(path.pop().unwrap_or(start))
+    }
+
+    /// Jak [`Self::update`], ale zwraca drogę: kolejne bloki, którym odświeżenie zaufało, każdy
+    /// od poprzedniego (pierwszy od `trusted`), ostatni na wysokości `target`; pusta, gdy cel to
+    /// zaufana wysokość. Kto ufa temu samemu `trusted`, sprawdzi każdy blok drogi od poprzedniego
+    /// bez bisekcji (np. demon skarbca, który nie pyta węzła).
+    pub async fn update_path(
+        &self,
+        trusted: Trusted,
+        target: u64,
+        period: TrustPeriod,
+        budget: usize,
+        now: impl Fn() -> Time,
+        expired: impl Fn() -> bool,
+    ) -> Result<Vec<Trusted>, Box<Stopped>> {
         let stopped = |error: CometError, trusted: &Trusted| {
             Box::new(Stopped {
                 error,
@@ -257,7 +277,7 @@ impl<F: Fetch> Source<F> {
         let mut meter = Meter::within(budget, &after_first);
         loop {
             match step {
-                Step::Done(trusted) => return Ok(*trusted),
+                Step::Done(_) => return Ok(update.path().to_vec()),
                 Step::Fetch(height) => {
                     let block = self
                         .light_block(height, &mut meter)

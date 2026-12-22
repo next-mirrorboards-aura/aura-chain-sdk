@@ -157,6 +157,32 @@ fn the_answers_of_cometbft_give_the_trusted_headers_of_the_vectors() {
     );
 }
 
+/// Droga odświeżenia: bloki, którym odświeżenie po kolei zaufało (bisekcja przez 4, potem cel),
+/// a pusta, gdy cel to zaufana wysokość.
+#[test]
+fn an_update_gives_the_blocks_it_trusted_on_its_way() {
+    let (chain, _, _) = comet_chain();
+    let node = Node::new();
+    let source = Source::new(&node);
+    let first = block_on(source.enter(&checkpoint(&chain[1]), period(), comet_now())).unwrap();
+    let path =
+        block_on(
+            source.update_path(first.clone(), 8, period(), UPDATE_BUDGET, comet_now, || {
+                false
+            }),
+        )
+        .unwrap();
+    assert_eq!(path, [trusted_at(&chain[4]), trusted_at(&chain[8])]);
+    let none =
+        block_on(
+            source.update_path(first.clone(), 1, period(), UPDATE_BUDGET, comet_now, || {
+                false
+            }),
+        )
+        .unwrap();
+    assert!(none.is_empty());
+}
+
 #[test]
 fn every_transaction_is_proven_through_the_node_with_its_result() {
     let (chain, _) = comet();
