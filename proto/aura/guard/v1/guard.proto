@@ -32,4 +32,10 @@ message ViewResponse {
   uint64 mirrorboards_height = 4;
   // Czas nagłówka Mirrorboards korzenia, w nanosekundach od epoki Unix.
   uint64 mirrorboards_time = 5;
+  // Wersja wpisu katalogu typu usługi, którą strażnik obsługuje (FW-311): podpis wywołania ją
+  // obejmuje.
+  uint64 catalog_version = 6;
+  // Instancja strażnika: 16 bajtów, losowane przy wejściu w obsługę (FW-321). Podpis wywołania ją
+  // obejmuje, a inne uruchomienie strażnika odrzuca wywołanie podpisane dla tego.
+  bytes guard_instance = 7;
 }

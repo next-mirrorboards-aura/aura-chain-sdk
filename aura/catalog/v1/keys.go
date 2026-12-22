@@ -21,6 +21,15 @@ const (
 	BindingsPrefix = 5
 )
 
+// EntryKey zwraca surowy klucz wpisu typu typ w wersji version: przedrostek, bajty typu z bajtem
+// zero (collections.StringKey w środku pary) i wersja jako 8 bajtów big-endian
+// (collections.Uint64Key). Strażnik czyta nim z dowodem wpis wersji, którą obsługuje (FW-311).
+func EntryKey(typ string, version uint64) []byte {
+	key := append([]byte{EntriesPrefix}, typ...)
+	key = append(key, 0)
+	return binary.BigEndian.AppendUint64(key, version)
+}
+
 // PinKey zwraca surowy klucz przypięcia usługi w magazynie modułu: przedrostek i numer jako 8
 // bajtów big-endian (collections.Uint64Key).
 func PinKey(service uint64) []byte {

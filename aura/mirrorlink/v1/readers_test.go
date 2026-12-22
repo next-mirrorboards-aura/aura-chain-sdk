@@ -71,12 +71,19 @@ const (
 // gateKey to klucz tożsamości usługi z wektorów tożsamości.
 var gateKey = append([]byte{2}, bytes.Repeat([]byte{7}, 32)...)
 
-// gateKeys to klucze bramki, których dowody ma każdy stan: przypięcie usługi i głowy z treściami
-// polityk 1 i 2.
+// Typ usługi i wersja wpisu katalogu, którą obsługuje strażnik testów (FW-311).
+const (
+	gateType    = "xboards.echo.v1.Echo"
+	gateVersion = 1
+)
+
+// gateKeys to klucze bramki, których dowody ma każdy stan: wpis katalogu wersji strażnika,
+// przypięcie usługi i głowy z treściami polityk 1 i 2.
 var gateKeys = []struct {
 	store string
 	key   []byte
 }{
+	{catalogv1.StoreKey, catalogv1.EntryKey(gateType, gateVersion)},
 	{catalogv1.StoreKey, catalogv1.PinKey(gateService)},
 	{policyv1.StoreKey, policyv1.HeadKey(1)},
 	{policyv1.StoreKey, policyv1.ContentKey(1)},
@@ -160,6 +167,9 @@ func buildReaders(t *testing.T) Readers {
 	// Wpisy innej usługi i innej polityki: brak wpisów bramki ma dowód braku w niepustym magazynie.
 	c.kv(catalogv1.StoreKey).Set(catalogv1.PinKey(8), gatePin(t, 9, 1, gateKey))
 	c.kv(policyv1.StoreKey).Set(policyv1.HeadKey(9), gateHead(t, 1, gatePolicy(t, 9, 1)))
+	// Wpis katalogu wersji strażnika jest od początku; stan „no catalog entry” go usuwa.
+	entry := encodeGate(t, &catalogv1.Entry{Type: gateType, Version: gateVersion, Publisher: "akash1publisher", DescriptorSet: []byte{0x0a, 0x00}})
+	c.kv(catalogv1.StoreKey).Set(catalogv1.EntryKey(gateType, gateVersion), entry)
 
 	first, second, third := gatePolicy(t, 1, 1), gatePolicy(t, 1, 2, 99), gatePolicy(t, 1, 3)
 	other := gatePolicy(t, 2, 1)
@@ -206,6 +216,11 @@ func buildReaders(t *testing.T) Readers {
 		{"older pin", current, []func(){pin(1, 1, gateKey)}},
 		{"content of another hash", current, []func(){pin(1, 5, gateKey), policy(1, 3, third, second)}},
 		{"older version", current, []func(){pin(1, 6, gateKey), policy(1, 2, second, second)}},
+		// Ostatni: bez wpisu katalogu wersji strażnika, przy gotowej reszcie bramki.
+		{"no catalog entry", current, []func(){
+			pin(1, 7, gateKey), policy(1, 4, gatePolicy(t, 1, 4), gatePolicy(t, 1, 4)),
+			func() { c.kv(catalogv1.StoreKey).Delete(catalogv1.EntryKey(gateType, gateVersion)) },
+		}},
 	}
 
 	var out []State
@@ -241,7 +256,8 @@ func buildReaders(t *testing.T) Readers {
 			"the current root, or none, committed at its height with its real proof and the hash of the commit, which " +
 			"is the app hash of the next header. The roots of the records are the root of the identity proof vectors " +
 			"of mirrorboards-chain-sdk. Beside the record each state has the entries the guard reads for the gate of " +
-			"the policy of the service 7 (mania/echo, owner 5, of the identity vectors): its pin in catalog and the heads " +
+			"the policy of the service 7 (mania/echo, owner 5, of the identity vectors): the catalog entry of " +
+			"xboards.echo.v1.Echo version 1 (absent only in the last state), its pin in catalog and the heads " +
 			"and contents of policies 1 and 2, present or absent, with proofs of the same height; the gate states follow " +
 			"one another in this order. Written by go test -run TestReaderStates -update-readers in aura/mirrorlink/v1.",
 		MaxClockDriftNanos: int64(mirrorlinkv1.MaxClockDrift),

@@ -337,6 +337,24 @@ func TestTheKeyOfAPinIsTheKeyOfItsCollection(t *testing.T) {
 	}
 }
 
+// Klucz wpisu to klucz, który keeper pisze kolekcją collections.Map z parą StringKey i Uint64Key
+// pod EntriesPrefix.
+func TestTheKeyOfAnEntryIsTheKeyOfItsCollection(t *testing.T) {
+	prefix := collections.NewPrefix(catalogv1.EntriesPrefix)
+	codec := collections.PairKeyCodec(collections.StringKey, collections.Uint64Key)
+	for _, typ := range []string{"a.B", "xboards.echo.v1.Echo"} {
+		for _, version := range []uint64{1, 256, math.MaxUint64} {
+			want, err := collections.EncodeKeyWithPrefix(prefix.Bytes(), codec, collections.Join(typ, version))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := catalogv1.EntryKey(typ, version); !bytes.Equal(got, want) {
+				t.Errorf("EntryKey(%s, %d) = %x, the collection writes %x", typ, version, got, want)
+			}
+		}
+	}
+}
+
 // signingDomains to rejestr domen podpisów aury i Mirrorboards: klucz tożsamości najwyższego
 // poziomu jest też kluczem konta, więc żadna domena nie jest przedrostkiem innej i żadna nie zaczyna
 // się bajtem 0x0a (SignDoc w protobuf) ani `{` (amino JSON). Domeny Mirrorboards są w ich wektorach.

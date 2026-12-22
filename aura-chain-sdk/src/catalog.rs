@@ -217,6 +217,16 @@ pub fn decode_pin(bytes: &[u8]) -> Option<Pin> {
     Pin::decode_from_slice(bytes).ok()
 }
 
+/// Wpis typu `type` w wersji `version` z bajtów spod jego klucza ([`entry_key`]); `None`, gdy
+/// bajty nie są wpisem albo wpis mówi o innym typie lub innej wersji niż klucz.
+pub fn decode_entry(bytes: &[u8], r#type: &str, version: u64) -> Option<Entry> {
+    use buffa::Message;
+
+    Entry::decode_from_slice(bytes)
+        .ok()
+        .filter(|entry| entry.r#type == r#type && entry.version == version)
+}
+
 /// Surowy klucz najnowszej wersji typu `type` w magazynie katalogu: przedrostek
 /// [`LATEST_PREFIX`] i bajty typu (`StringKey` na końcu klucza).
 pub fn latest_key(r#type: &str) -> Vec<u8> {
