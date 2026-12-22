@@ -24,7 +24,7 @@
           "[::]:791"
         ],
         [
-          "AURA_GUARD_SERVICE",
+          "AURA_GUARD_UPSTREAM",
           "127.0.0.1:8091"
         ],
         [
@@ -36,7 +36,7 @@
           "/run/aura-guard/guard/token"
         ]
       ],
-      "hash": "c09eaab835fa640c48dba479714d6106397afe36f79ad7cba11cceb2245dcd54"
+      "hash": "f3341b06a4ea752aaaece4b0ca7f284627ea61379dde33193aef381ba7c06e8e"
     },
     {
       "name": "a value of 300 bytes and one beyond ASCII",

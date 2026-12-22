@@ -57,7 +57,7 @@ CASES = [
         "variables of every prefix and one that is not the guard's",
         [
             ["KOREA_SERVER_LISTEN", "[::]:791"],
-            ["AURA_GUARD_SERVICE", "127.0.0.1:8091"],
+            ["AURA_GUARD_UPSTREAM", "127.0.0.1:8091"],
             ["PATH", "/bin"],
             ["KOREA_CALLER_GUARD_TOKEN_FILE", "/run/aura-guard/guard/token"],
         ],

@@ -7,6 +7,7 @@
         "service_identity": "mania/echo",
         "service_type": "mania/echo",
         "catalog_version": 1,
+        "image": "localhost:5000/xboards-echo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         "port": 8091,
         "installation": "aura-localnet",
         "mirrorboards_chain_id": "mirrorboards-localnet",
@@ -37,6 +38,10 @@
           "1"
         ],
         [
+          "AURA_GUARD_IMAGE",
+          "localhost:5000/xboards-echo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        ],
+        [
           "AURA_GUARD_INSTALLATION",
           "aura-localnet"
         ],
@@ -45,16 +50,16 @@
           "abababababababababababababababababababababababababababababababab"
         ],
         [
-          "AURA_GUARD_SERVICE",
-          "127.0.0.1:8091"
-        ],
-        [
           "AURA_GUARD_SERVICE_IDENTITY",
           "mania/echo"
         ],
         [
           "AURA_GUARD_SERVICE_TYPE",
           "mania/echo"
+        ],
+        [
+          "AURA_GUARD_UPSTREAM",
+          "127.0.0.1:8091"
         ]
       ]
     },
@@ -64,6 +69,7 @@
         "service_identity": "a.b/c-d",
         "service_type": "x/y",
         "catalog_version": 18446744073709551615,
+        "image": "ghcr.io/a.b/c-d@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
         "port": 65535,
         "installation": "aura-1",
         "mirrorboards_chain_id": "mirrorboards-1",
@@ -94,6 +100,10 @@
           "18446744073709551615"
         ],
         [
+          "AURA_GUARD_IMAGE",
+          "ghcr.io/a.b/c-d@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        ],
+        [
           "AURA_GUARD_INSTALLATION",
           "aura-1"
         ],
@@ -102,16 +112,16 @@
           "fefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefe"
         ],
         [
-          "AURA_GUARD_SERVICE",
-          "127.0.0.1:65535"
-        ],
-        [
           "AURA_GUARD_SERVICE_IDENTITY",
           "a.b/c-d"
         ],
         [
           "AURA_GUARD_SERVICE_TYPE",
           "x/y"
+        ],
+        [
+          "AURA_GUARD_UPSTREAM",
+          "127.0.0.1:65535"
         ]
       ]
     }

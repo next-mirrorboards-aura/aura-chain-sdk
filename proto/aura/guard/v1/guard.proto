@@ -38,4 +38,18 @@ message ViewResponse {
   // Instancja strażnika: 16 bajtów, losowane przy wejściu w obsługę (FW-321). Podpis wywołania ją
   // obejmuje, a inne uruchomienie strażnika odrzuca wywołanie podpisane dla tego.
   bytes guard_instance = 7;
+  // Numer tożsamości usługi, którą strażnik obsługuje: z wpisu tożsamości o nazwie z koperty
+  // (`AURA_GUARD_SERVICE_IDENTITY`), który strażnik czyta z dowodem.
+  uint64 service = 8;
+  // Pełna nazwa tej tożsamości z koperty, np. `mania/echo`.
+  string service_name = 9;
+  // Najem komórki w jedynej formie `owner/dseq/gseq/oseq/provider`, z `AURA_CELL_LEASE`.
+  string lease = 10;
+  // Licznik wiązania usługi z najmem, według którego strażnik obsługuje; 0, gdy nie obsługuje.
+  uint64 binding_sequence = 11;
+  // Licznik przypięcia polityki usługi z gotowej bramki polityki; 0, gdy bramka nie jest gotowa.
+  uint64 pin_sequence = 12;
+  // Czy port usługi za strażnikiem przyjmował połączenie przy ostatnim sprawdzeniu. Strażnik
+  // sprawdza go sam co sekundę, nigdy na żądanie widoku.
+  bool service_listens = 13;
 }

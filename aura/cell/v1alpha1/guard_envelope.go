@@ -22,6 +22,8 @@ type ServiceGuard struct {
 	// CatalogVersion to wersja wpisu katalogu tego typu, którą obsługuje obraz usługi (FW-311),
 	// od 1.
 	CatalogVersion uint64
+	// Image to obraz usługi z manifestu, przypięty skrótem (PinnedImage).
+	Image string
 	// Port to port usługi w komórce.
 	Port uint16
 	// Installation to chain-id aury instalacji.
@@ -46,10 +48,11 @@ func (g ServiceGuard) Envelope() []GuardVar {
 		{Name: "AURA_GUARD_CHECKPOINT_HASH", Value: hex.EncodeToString(g.CheckpointHash[:])},
 		{Name: "AURA_GUARD_CHECKPOINT_HEIGHT", Value: strconv.FormatUint(g.CheckpointHeight, 10)},
 		{Name: "AURA_GUARD_EPOCH", Value: strconv.FormatUint(g.Epoch, 10)},
+		{Name: GuardImage, Value: g.Image},
 		{Name: "AURA_GUARD_INSTALLATION", Value: g.Installation},
 		{Name: "AURA_GUARD_SENDER", Value: hex.EncodeToString(g.Sender[:])},
-		{Name: "AURA_GUARD_SERVICE", Value: fmt.Sprintf("127.0.0.1:%d", g.Port)},
 		{Name: "AURA_GUARD_SERVICE_IDENTITY", Value: g.ServiceIdentity},
 		{Name: "AURA_GUARD_SERVICE_TYPE", Value: g.ServiceType},
+		{Name: GuardUpstream, Value: fmt.Sprintf("127.0.0.1:%d", g.Port)},
 	}
 }

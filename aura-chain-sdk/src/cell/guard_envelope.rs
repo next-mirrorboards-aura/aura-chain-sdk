@@ -23,6 +23,14 @@ pub const CHAIN_ATTRIBUTE: &str = "aura-guard/chain";
 /// Zmienna koperty z wersją wpisu katalogu, którą obsługuje strażnik.
 pub const CATALOG_VERSION: &str = "AURA_GUARD_CATALOG_VERSION";
 
+/// Zmienna koperty z obrazem usługi z manifestu, przypiętym skrótem
+/// ([`crate::manifest::is_pinned`]): skrót konfiguracji strażnika obejmuje wtedy wszystko, co
+/// w manifeście może się zmienić, a provider odrzuca manifest, w którym różni się od obrazu usługi.
+pub const IMAGE: &str = "AURA_GUARD_IMAGE";
+
+/// Zmienna koperty z adresem programu za strażnikiem.
+pub const UPSTREAM: &str = "AURA_GUARD_UPSTREAM";
+
 /// Zmienne, które ustawiają strażnikowi operator i komórka, takie same w każdej komórce.
 const CONSTANTS: [(&str, &str); 3] = [
     ("AURA_GUARD_STATE", "/var/lib/aura-guard"),
@@ -50,6 +58,8 @@ pub struct Envelope<'a> {
     pub service_type: &'a str,
     /// Wersja wpisu katalogu tego typu, którą obsługuje obraz usługi (FW-311), od 1.
     pub catalog_version: u64,
+    /// Obraz usługi z manifestu, przypięty skrótem.
+    pub image: &'a str,
     /// Port usługi w komórce.
     pub port: u16,
     /// Chain-id aury instalacji.
@@ -74,14 +84,15 @@ impl Envelope<'_> {
             ("AURA_GUARD_CHECKPOINT_HASH", hex::encode(hash)),
             ("AURA_GUARD_CHECKPOINT_HEIGHT", height.to_string()),
             ("AURA_GUARD_EPOCH", self.epoch.to_string()),
+            (IMAGE, self.image.to_owned()),
             ("AURA_GUARD_INSTALLATION", self.installation.to_owned()),
             ("AURA_GUARD_SENDER", hex::encode(self.sender)),
-            ("AURA_GUARD_SERVICE", format!("127.0.0.1:{}", self.port)),
             (
                 "AURA_GUARD_SERVICE_IDENTITY",
                 self.service_identity.to_owned(),
             ),
             ("AURA_GUARD_SERVICE_TYPE", self.service_type.to_owned()),
+            (UPSTREAM, format!("127.0.0.1:{}", self.port)),
         ]
         .map(|(name, value)| (name.to_owned(), value))
         .to_vec()
@@ -182,6 +193,7 @@ mod tests {
             service_identity: "mania/echo",
             service_type: "xboards.echo.v1.Echo",
             catalog_version: 3,
+            image: "localhost:5000/xboards-echo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             port: 8080,
             installation: "aura-localnet",
             mirrorboards_chain_id: "mirrorboards-localnet",
@@ -215,12 +227,13 @@ mod tests {
             ("AURA_GUARD_CHECKPOINT_HASH", &"ab".repeat(32)),
             ("AURA_GUARD_CHECKPOINT_HEIGHT", "7"),
             ("AURA_GUARD_EPOCH", "1"),
+            ("AURA_GUARD_IMAGE", "localhost:5000/xboards-echo@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
             ("AURA_GUARD_INSTALLATION", "aura-localnet"),
             ("AURA_GUARD_SENDER", &"cd".repeat(32)),
-            ("AURA_GUARD_SERVICE", "127.0.0.1:8080"),
             ("AURA_GUARD_SERVICE_IDENTITY", "mania/echo"),
             ("AURA_GUARD_SERVICE_TYPE", "xboards.echo.v1.Echo"),
             ("AURA_GUARD_STATE", "/var/lib/aura-guard"),
+            ("AURA_GUARD_UPSTREAM", "127.0.0.1:8080"),
             (
                 "KOREA_CALLER_GUARD_TOKEN_FILE",
                 "/run/aura-guard/guard/token",
@@ -303,6 +316,8 @@ mod tests {
         let endpoints = ENDPOINTS
             .map(|(name, attribute)| serde_json::json!({ "name": name, "attribute": attribute }));
         assert_eq!(agreed["endpoints"], serde_json::json!(endpoints));
+        assert_eq!(agreed["image"], IMAGE);
+        assert!(names("addresses").contains(UPSTREAM));
 
         let set: BTreeMap<&str, &str> = ["operator", "cell"]
             .iter()

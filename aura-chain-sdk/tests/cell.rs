@@ -77,6 +77,7 @@ fn the_envelope_of_a_guard_is_that_of_the_vectors() {
             service_identity: text("service_identity"),
             service_type: text("service_type"),
             catalog_version: number("catalog_version"),
+            image: text("image"),
             port: number("port").try_into().unwrap(),
             installation: text("installation"),
             mirrorboards_chain_id: text("mirrorboards_chain_id"),
@@ -305,7 +306,7 @@ fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
     use aura_chain_sdk::cell::guard_config::GuardConfig;
 
     let given = [
-        ("AURA_GUARD_SERVICE", "127.0.0.1:8091"),
+        ("AURA_GUARD_UPSTREAM", "127.0.0.1:8091"),
         ("KOREA_SERVER_LISTEN", "0.0.0.0:8791"),
         ("KOREA_CALLER_GUARD_TOKEN_FILE", "/run/aura-guard/token"),
         ("AURA_GUARD_SERVICE_TYPE", "xboards.echo.v1.Echo"),
@@ -315,8 +316,8 @@ fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
     assert_eq!(
         names,
         [
-            "AURA_GUARD_SERVICE",
             "AURA_GUARD_SERVICE_TYPE",
+            "AURA_GUARD_UPSTREAM",
             "KOREA_CALLER_GUARD_TOKEN_FILE",
             "KOREA_SERVER_LISTEN"
         ]
@@ -329,7 +330,7 @@ fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
     // Kanoniczny CBOR: mapa 4 par, klucze rosnąco po bajtach kodowania (krótsze najpierw).
     let encoded = config.encode();
     assert_eq!(encoded[0], 0xa4);
-    assert_eq!(&encoded[1..20], b"\x72AURA_GUARD_SERVICE");
+    assert_eq!(&encoded[1..21], b"\x73AURA_GUARD_UPSTREAM");
 
     let mut changed = given;
     changed[0].1 = "127.0.0.1:8092";
@@ -346,6 +347,6 @@ fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
     // znacznika musi być świadoma, bo x deploy, nadawca i komórka liczą go w różnych wersjach.
     assert_eq!(
         hex::encode(config.hash()),
-        "4717dd4ac0c59199b0fc18d3bb628eb6365015b547894fbf0cc23d0c98ee6418"
+        "940f3ae4d22406ef36d23dce99d5ff54432f488c9c343fd2929da0eef6e26036"
     );
 }
