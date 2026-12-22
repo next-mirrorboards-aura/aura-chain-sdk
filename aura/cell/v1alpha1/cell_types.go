@@ -69,6 +69,12 @@ const (
 	// (nie skończył się ani nie odchodzi). Provider liczy z niego umieszczone pody najmu i nie
 	// czyta podów sam.
 	ConditionPodScheduled = "PodScheduled"
+	// ConditionAuraCellNotReady jest True, gdy kontener aura-cell poda komórki wystartował (sonda
+	// startu), a nie przechodzi sondy gotowości: strażnik nie ma klucza stanu, nie żyje, nie
+	// powiedział swojego stanu albo jest innego najmu. Który to przypadek, mówi `/info` komórki;
+	// status poda go nie niesie. Komunikat warunku podaje UID poda. Provider nie liczy takiej
+	// komórki jako złej przy sprawdzaniu najmu (nadawca stanu dostarcza klucz, K17 S7.3).
+	ConditionAuraCellNotReady = "AuraCellNotReady"
 )
 
 // CellStatus to stan komórki.
