@@ -26,6 +26,39 @@ pub const CATALOG_VERSION: &str = "AURA_GUARD_CATALOG_VERSION";
 /// Przedrostek zmiennych koperty strażnika: w env usługi komórki poufnej należą do strażnika.
 pub const PREFIX: &str = "AURA_GUARD_";
 
+/// Zmienne koperty strażnika, rosnąco: tylko te przyjmuje strażnik, operator i provider. Trzy
+/// punkty łańcuchów ([`ENDPOINTS`]) wpisuje provider, pozostałe najemca.
+pub const NAMES: [&str; 22] = [
+    "AURA_GUARD_AURA",
+    "AURA_GUARD_AURA_RPC",
+    "AURA_GUARD_BODY_TIMEOUT",
+    "AURA_GUARD_CALLS_PER_IDENTITY",
+    "AURA_GUARD_CATALOG_VERSION",
+    "AURA_GUARD_CHAIN",
+    "AURA_GUARD_CHAIN_ID",
+    "AURA_GUARD_CHAIN_TIMEOUT",
+    "AURA_GUARD_CHECKPOINT_HASH",
+    "AURA_GUARD_CHECKPOINT_HEIGHT",
+    "AURA_GUARD_EPOCH",
+    "AURA_GUARD_INSTALLATION",
+    "AURA_GUARD_LIGHT_TIMEOUT",
+    "AURA_GUARD_MAX_CALLS",
+    "AURA_GUARD_ROOT_REFRESH",
+    "AURA_GUARD_SENDER",
+    "AURA_GUARD_SERVICE_IDENTITY",
+    "AURA_GUARD_SERVICE_TYPE",
+    "AURA_GUARD_STREAM_TIMEOUT",
+    "AURA_GUARD_UNARY_TIMEOUT",
+    "AURA_GUARD_UPSTREAM",
+    "AURA_GUARD_WORKLOAD_DIGEST",
+];
+
+/// Czy koperta strażnika najemcy może nieść zmienną `name`: jest wśród [`NAMES`] i nie jest
+/// punktem łańcucha, który wpisuje provider.
+pub fn is_tenant_name(name: &str) -> bool {
+    NAMES.binary_search(&name).is_ok() && !ENDPOINTS.iter().any(|(endpoint, _)| *endpoint == name)
+}
+
 /// Zmienna koperty ze skrótem programu i jego ustawień
 /// ([`crate::manifest::Service::workload_digest`]), małymi literami hex: skrót konfiguracji
 /// strażnika obejmuje wtedy wszystko, co w manifeście może się zmienić, a provider liczy go sam
@@ -292,9 +325,10 @@ mod tests {
     }
 
     /// Every change of the environment of a service is seen by the digest of the workload or by
-    /// the configuration hash, or the manifest is refused: an unknown variable of the envelope goes
-    /// into the configuration hash, a variable twice is refused, and a name in another case stays
-    /// in the workload.
+    /// the configuration hash, or the manifest is refused before any transaction, as the provider
+    /// refuses it: an unknown variable of the envelope, an endpoint, a variable of the operator and
+    /// a variable twice are refused, a variable of the envelope goes into the configuration hash,
+    /// and a name in another case stays in the workload.
     #[test]
     fn no_change_of_the_environment_slips_between_the_two_digests() {
         let class = crate::class::parse("c-2vcpu-4gb").unwrap();
@@ -320,8 +354,8 @@ mod tests {
 
         for (name, added) in [
             (
-                "an unknown variable of the envelope",
-                pair("AURA_GUARD_FOO", "1"),
+                "an optional variable of the envelope",
+                pair("AURA_GUARD_MAX_CALLS", "64"),
             ),
             ("the envelope in lower case", pair("aura_guard_epoch", "2")),
             ("the envelope in mixed case", pair("Aura_Guard_Epoch", "2")),
@@ -336,12 +370,30 @@ mod tests {
             assert!(got.0 != both.0 || got.1 != both.1, "{name}");
         }
         let mut environment = base.clone();
-        environment.push(pair("AURA_GUARD_FOO", "1"));
+        environment.push(pair("AURA_GUARD_MAX_CALLS", "64"));
         assert_eq!(
             seen(&environment).unwrap().0,
             both.0,
             "the workload leaves the envelope out"
         );
+
+        for name in [
+            "AURA_GUARD_FOO",
+            "AURA_GUARD_",
+            "AURA_GUARD_STATE",
+            "AURA_GUARD_AURA",
+            "AURA_CELL_LEASE",
+            "AURA_CELL_",
+            "KOREA_CALLER_GUARD_TOKEN_FILE",
+        ] {
+            let mut environment = base.clone();
+            environment.push(pair(name, "192.0.2.7:9090"));
+            assert_eq!(
+                seen(&environment),
+                Err(crate::manifest::ManifestError::NotTheTenants(name.into())),
+                "{name}"
+            );
+        }
 
         for added in [pair("AURA_GUARD_EPOCH", "2"), pair("AURA_GUARD_EPOCH", "1")] {
             let mut environment = base.clone();
@@ -385,6 +437,10 @@ mod tests {
             .map(|(name, attribute)| serde_json::json!({ "name": name, "attribute": attribute }));
         assert_eq!(agreed["endpoints"], serde_json::json!(endpoints));
         assert_eq!(agreed["workload"], WORKLOAD_DIGEST);
+        assert_eq!(names("envelope"), NAMES.map(str::to_owned).into());
+        assert!(NAMES.is_sorted());
+        assert!(!is_tenant_name(AURA_ATTRIBUTE) && !is_tenant_name("AURA_GUARD_AURA"));
+        assert!(is_tenant_name(WORKLOAD_DIGEST) && is_tenant_name("AURA_GUARD_MAX_CALLS"));
         assert!(
             names("envelope")
                 .iter()

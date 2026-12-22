@@ -59,6 +59,14 @@ pub const MOST_VARIABLE_BYTES: usize = 128 * 1024 - 1;
 /// provider i operator (`aura/cell/v1alpha1`, `CheckEnv`).
 const GPU_VARIABLES: &str = "NVIDIA_";
 
+/// Przedrostek zmiennych, które aura-cell dostaje od operatora; najemca ich nie ustawia
+/// (`aura/cell/v1alpha1`, `CheckEnv`).
+const CELL_VARIABLES: &str = "AURA_CELL_";
+
+/// Zmienna ze ścieżką tokenu strażnika, którą w komórce ze strażnikiem ustawia operator
+/// (`GuardTokenEnv`).
+const GUARD_TOKEN_VARIABLE: &str = "KOREA_CALLER_GUARD_TOKEN_FILE";
+
 /// Najdłuższa nazwa repozytorium obrazu z rejestrem.
 const MAX_REPOSITORY_BYTES: usize = 255;
 
@@ -120,6 +128,11 @@ pub enum ManifestError {
     /// Nazwa zmiennej nie jest z liter, cyfr i `_`, zaczyna się cyfrą albo należy do runtime'u GPU.
     #[error("{0:?} is not a name of an environment variable a cell can have")]
     Variable(String),
+    /// Zmienną ustawia operator albo provider, nie najemca: zmienna aura-cell, ścieżka tokenu
+    /// strażnika, punkt łańcucha strażnika albo zmienna z przedrostkiem koperty spoza jej nazw.
+    /// Provider odmówiłby takiego manifestu dopiero po wpłacie depozytu.
+    #[error("the environment variable {0} is not one a tenant sets")]
+    NotTheTenants(String),
     /// Zmienna stoi dwa razy.
     #[error("the environment variable {0} stands twice")]
     Repeated(String),
@@ -166,6 +179,13 @@ impl Service<'_> {
         for (name, value) in self.environment {
             if !is_variable(name) {
                 return Err(ManifestError::Variable(name.clone()));
+            }
+            if name.starts_with(CELL_VARIABLES)
+                || name == GUARD_TOKEN_VARIABLE
+                || (name.starts_with(crate::cell::guard_envelope::PREFIX)
+                    && !crate::cell::guard_envelope::is_tenant_name(name))
+            {
+                return Err(ManifestError::NotTheTenants(name.clone()));
             }
             if !names.insert(name) {
                 return Err(ManifestError::Repeated(name.clone()));
@@ -495,6 +515,7 @@ mod tests {
         refused_variables: Vec<String>,
         attributes: Vec<String>,
         refused_attributes: Vec<String>,
+        not_the_tenants: Vec<String>,
         images: Vec<String>,
         refused_images: Vec<String>,
     }
@@ -571,6 +592,24 @@ mod tests {
 
     /// The images Go takes and refuses as pinned (`workload.PinnedImage`, at the provider) are the
     /// ones taken and refused here.
+    /// A variable the provider takes only from the operator or from itself is refused before any
+    /// transaction, as Go refuses it at the provider.
+    #[test]
+    fn a_variable_of_the_operator_is_refused() {
+        let limits = vectors().limits;
+        assert!(limits.not_the_tenants.len() >= 5);
+        for name in limits.not_the_tenants {
+            let environment = [(name.clone(), "192.0.2.7:9090".to_owned())];
+            let service = Service {
+                image: IMAGE,
+                class: class::parse("c-2vcpu-4gb").unwrap(),
+                port: 8091,
+                environment: &environment,
+            };
+            assert_eq!(service.manifest(), Err(ManifestError::NotTheTenants(name)));
+        }
+    }
+
     #[test]
     fn an_image_is_pinned_by_its_digest() {
         let limits = vectors().limits;

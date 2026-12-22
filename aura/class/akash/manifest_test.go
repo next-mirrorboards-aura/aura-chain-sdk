@@ -32,7 +32,8 @@ const manifestDescription = "The order of a lease of one confidential cell: its 
 	"provider takes, hash its SHA-256 in the deployment, group the encoded GroupSpec, both in hex; workload is the " +
 	"SHA-256 of its one service without the variables of the guard envelope, in the same form (AURA_GUARD_WORKLOAD_DIGEST). " +
 	"limits are what an " +
-	"order may have before a provider or the chain refuses it, checked with the functions they refuse it with; images " +
+	"order may have before a provider or the chain refuses it, checked with the functions they refuse it with; " +
+	"not_the_tenants are variables only the operator or the provider sets, which a manifest refuses; images " +
 	"are pinned by digest and refused_images not, for x (manifest::is_pinned) and the provider (workload.PinnedImage)."
 
 type manifestVectors struct {
@@ -49,6 +50,7 @@ type manifestLimits struct {
 	RefusedVariables  []string `json:"refused_variables"`
 	Attributes        []string `json:"attributes"`
 	RefusedAttributes []string `json:"refused_attributes"`
+	NotTheTenants     []string `json:"not_the_tenants"`
 	Images            []string `json:"images"`
 	RefusedImages     []string `json:"refused_images"`
 }
@@ -67,6 +69,10 @@ var limits = manifestLimits{
 	RefusedVariables:  []string{"NVIDIA_VISIBLE_DEVICES", "NVIDIA_"},
 	Attributes:        []string{"ab", "region", "aura-guard/aura", "a.b_c-d/9", "a" + strings.Repeat("b", 126)},
 	RefusedAttributes: []string{"", "a", "9a", "-a", "a b", "a:b", "aż", "a*", "a" + strings.Repeat("b", 127)},
+	NotTheTenants: []string{
+		"AURA_GUARD_FOO", "AURA_GUARD_", "AURA_GUARD_STATE", "AURA_GUARD_AURA", "AURA_GUARD_CHAIN", "AURA_CELL_LEASE",
+		"AURA_CELL_", "KOREA_CALLER_GUARD_TOKEN_FILE",
+	},
 	Images: []string{
 		pinned("localhost:5000/a", digestA), pinned("ghcr.io/a/b-c/d.e__f", digestA), pinned("localhost/a", digestA),
 		pinned("r:80/a--b", digestA), pinned("r:65535/a", digest0), pinned("r-1.io/a_b", digest0),
@@ -118,6 +124,31 @@ func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
 	for _, name := range limits.RefusedVariables {
 		if err := cell.CheckEnv(name, cell.Guarded(true)); err == nil {
 			t.Errorf("the provider takes the variable %s", name)
+		}
+	}
+	// Zmienne, których najemca nie ustawia: spoza koperty provider odrzuca je w CheckEnv, a z jej
+	// przedrostkiem w kopercie najemcy (CheckTenantGuard), także obok pełnej koperty.
+	var envelope []string
+	for _, variable := range (cell.ServiceGuard{
+		ServiceIdentity: "mania/echo", ServiceType: "xboards.echo.v1.Echo", CatalogVersion: 1, Port: 8091,
+		Installation: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", Epoch: 1,
+	}).Envelope() {
+		envelope = append(envelope, variable.Name+"="+variable.Value)
+	}
+	if _, tenant, err := cell.SplitGuard(envelope); err != nil || cell.CheckTenantGuard(tenant) != nil {
+		t.Fatalf("the envelope of a tenant is refused: %v", err)
+	}
+	for _, name := range limits.NotTheTenants {
+		if !strings.HasPrefix(name, cell.GuardEnvelopePrefix) {
+			if cell.CheckEnv(name, cell.Guarded(true)) == nil {
+				t.Errorf("the provider takes the variable %s from a tenant", name)
+			}
+
+			continue
+		}
+		_, tenant, err := cell.SplitGuard(append(slices.Clone(envelope), name+"=192.0.2.7:9090"))
+		if err == nil && cell.CheckTenantGuard(tenant) == nil {
+			t.Errorf("the provider takes the variable %s in the envelope of a tenant", name)
 		}
 	}
 	for _, image := range limits.Images {
