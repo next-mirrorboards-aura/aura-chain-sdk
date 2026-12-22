@@ -54,14 +54,15 @@ message ViewResponse {
   // strażnik obsługuje: ta sama liczba, którą dzwoniący widzi w dowodzie wiązania. 0, gdy strażnik
   // nie obsługuje.
   uint64 binding_sequence = 11;
-  // `sequence` zapisanego przypięcia polityki usługi (`aura.catalog.v1.Pin`, od 1), według którego
-  // działa gotowa bramka polityki; 0, gdy usługa nie ma przypięcia albo bramka nie jest gotowa.
-  // Które z tych dwóch, mówi `policy_ready`.
+  // `sequence` zapisanego wpisu przypięcia polityki usługi (`aura.catalog.v1.Pin`, od 1), według
+  // którego działa gotowa bramka polityki: licznik przypięć i odpięć, więc po odpięciu (`policy`
+  // 0) to licznik odpięcia. 0, gdy usługa nigdy nie miała przypięcia albo bramka nie jest gotowa;
+  // które z tych dwóch, mówi `policy_ready`.
   uint64 pin_sequence = 12;
   // Czy port usługi za strażnikiem przyjmował połączenie przy ostatnim sprawdzeniu. Strażnik
   // sprawdza go sam co sekundę, nigdy na żądanie widoku.
   bool service_listens = 13;
-  // Czy bramka polityki jest gotowa: strażnik ma przypięcie usługi z dowodem albo dowód, że
-  // przypięcia nie ma. Dopiero wtedy `pin_sequence` mówi o przypięciu.
+  // Czy bramka polityki jest gotowa: strażnik ma z dowodem wpis przypięcia usługi (także po
+  // odpięciu) albo dowód, że wpisu nie ma. Dopiero wtedy `pin_sequence` mówi o przypięciu.
   bool policy_ready = 14;
 }

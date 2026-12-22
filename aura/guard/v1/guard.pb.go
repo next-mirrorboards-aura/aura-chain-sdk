@@ -103,15 +103,16 @@ type ViewResponse struct {
 	// strażnik obsługuje: ta sama liczba, którą dzwoniący widzi w dowodzie wiązania. 0, gdy strażnik
 	// nie obsługuje.
 	BindingSequence uint64 `protobuf:"varint,11,opt,name=binding_sequence,json=bindingSequence,proto3" json:"binding_sequence,omitempty"`
-	// `sequence` zapisanego przypięcia polityki usługi (`aura.catalog.v1.Pin`, od 1), według którego
-	// działa gotowa bramka polityki; 0, gdy usługa nie ma przypięcia albo bramka nie jest gotowa.
-	// Które z tych dwóch, mówi `policy_ready`.
+	// `sequence` zapisanego wpisu przypięcia polityki usługi (`aura.catalog.v1.Pin`, od 1), według
+	// którego działa gotowa bramka polityki: licznik przypięć i odpięć, więc po odpięciu (`policy`
+	// 0) to licznik odpięcia. 0, gdy usługa nigdy nie miała przypięcia albo bramka nie jest gotowa;
+	// które z tych dwóch, mówi `policy_ready`.
 	PinSequence uint64 `protobuf:"varint,12,opt,name=pin_sequence,json=pinSequence,proto3" json:"pin_sequence,omitempty"`
 	// Czy port usługi za strażnikiem przyjmował połączenie przy ostatnim sprawdzeniu. Strażnik
 	// sprawdza go sam co sekundę, nigdy na żądanie widoku.
 	ServiceListens bool `protobuf:"varint,13,opt,name=service_listens,json=serviceListens,proto3" json:"service_listens,omitempty"`
-	// Czy bramka polityki jest gotowa: strażnik ma przypięcie usługi z dowodem albo dowód, że
-	// przypięcia nie ma. Dopiero wtedy `pin_sequence` mówi o przypięciu.
+	// Czy bramka polityki jest gotowa: strażnik ma z dowodem wpis przypięcia usługi (także po
+	// odpięciu) albo dowód, że wpisu nie ma. Dopiero wtedy `pin_sequence` mówi o przypięciu.
 	PolicyReady bool `protobuf:"varint,14,opt,name=policy_ready,json=policyReady,proto3" json:"policy_ready,omitempty"`
 }
 
