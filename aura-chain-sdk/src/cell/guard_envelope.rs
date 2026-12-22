@@ -291,6 +291,70 @@ mod tests {
         }
     }
 
+    /// Every change of the environment of a service is seen by the digest of the workload or by
+    /// the configuration hash, or the manifest is refused: an unknown variable of the envelope goes
+    /// into the configuration hash, a variable twice is refused, and a name in another case stays
+    /// in the workload.
+    #[test]
+    fn no_change_of_the_environment_slips_between_the_two_digests() {
+        let class = crate::class::parse("c-2vcpu-4gb").unwrap();
+        let endpoints = Endpoints::of(&attributes()).unwrap();
+        let seen = |environment: &[(String, String)]| {
+            let service = crate::manifest::Service {
+                image: "ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                class,
+                port: 8080,
+                environment,
+            };
+            service.manifest().map(|_| {
+                (
+                    service.workload_digest(),
+                    endpoints.config_hash(environment),
+                )
+            })
+        };
+        let pair = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+        let mut base = envelope().environment();
+        base.push(pair("GREETING", "hi"));
+        let both = seen(&base).unwrap();
+
+        for (name, added) in [
+            (
+                "an unknown variable of the envelope",
+                pair("AURA_GUARD_FOO", "1"),
+            ),
+            ("the envelope in lower case", pair("aura_guard_epoch", "2")),
+            ("the envelope in mixed case", pair("Aura_Guard_Epoch", "2")),
+            (
+                "a tenant variable like the guard",
+                pair("AURA_GUARDIAN", "1"),
+            ),
+        ] {
+            let mut environment = base.clone();
+            environment.push(added);
+            let got = seen(&environment).unwrap();
+            assert!(got.0 != both.0 || got.1 != both.1, "{name}");
+        }
+        let mut environment = base.clone();
+        environment.push(pair("AURA_GUARD_FOO", "1"));
+        assert_eq!(
+            seen(&environment).unwrap().0,
+            both.0,
+            "the workload leaves the envelope out"
+        );
+
+        for added in [pair("AURA_GUARD_EPOCH", "2"), pair("AURA_GUARD_EPOCH", "1")] {
+            let mut environment = base.clone();
+            environment.push(added);
+            assert_eq!(
+                seen(&environment),
+                Err(crate::manifest::ManifestError::Repeated(
+                    "AURA_GUARD_EPOCH".into()
+                ))
+            );
+        }
+    }
+
     /// The names the guard, the operator and the provider agree on: x writes every one the guard
     /// needs into the manifest or takes it from the provider, and writes no other.
     #[test]

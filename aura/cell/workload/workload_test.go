@@ -9,6 +9,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	mani "pkg.akt.dev/go/manifest/v2beta3"
 
+	cell "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1alpha1"
 	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/workload"
 )
 
@@ -117,5 +118,80 @@ func TestTheDigestIsOfTheSortedJSONOfTheService(t *testing.T) {
 	empty.Env = []string{}
 	if digest(t, none) != digest(t, empty) || digest(t, only) != digest(t, empty) {
 		t.Error("no variables are not an empty list")
+	}
+}
+
+// seen to to, co z env usługi widzą oba skróty: skrót programu i skrót konfiguracji strażnika
+// (z kopertą najemcy i punktami providera), albo odmowa koperty, gdy provider jej nie przyjmie.
+func seen(t *testing.T, env []string) (workloadDigest, configHash [32]byte, refused error) {
+	t.Helper()
+
+	s := echo()
+	s.Env = env
+	workloadDigest = digest(t, s)
+
+	_, envelope, err := cell.SplitGuard(env)
+	if err == nil {
+		err = cell.CheckTenantGuard(envelope)
+	}
+	if err != nil {
+		return workloadDigest, [32]byte{}, err
+	}
+
+	endpoints := map[string]string{}
+	for _, endpoint := range cell.GuardEndpoints {
+		endpoints[endpoint.Name] = "192.0.2.7:9090"
+	}
+
+	return workloadDigest, cell.CellGuardConfigHash(envelope, endpoints), nil
+}
+
+// Every change of the env of a service is seen by one of the two digests or refused: a variable
+// the digest of the workload leaves out is a variable of the envelope, which goes into the
+// configuration hash, or one the provider refuses. Unknown names, a name given twice and names in
+// another case are the ones that could slip between them.
+func TestNoChangeOfTheEnvSlipsBetweenTheTwoDigests(t *testing.T) {
+	var envelope []string
+	for _, variable := range (cell.ServiceGuard{
+		ServiceIdentity: "mania/echo", ServiceType: "xboards.echo.v1.Echo", CatalogVersion: 1, Port: 8091,
+		Installation: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", Epoch: 1,
+	}).Envelope() {
+		envelope = append(envelope, variable.Name+"="+variable.Value)
+	}
+	base := append(slices.Clone(envelope), "GREETING=hi")
+
+	workloadDigest, configHash, err := seen(t, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, env := range map[string][]string{
+		"an unknown variable of the envelope":        append(slices.Clone(base), "AURA_GUARD_FOO=1"),
+		"a variable of the envelope twice":           append(slices.Clone(base), "AURA_GUARD_EPOCH=2"),
+		"the same variable twice":                    append(slices.Clone(base), "AURA_GUARD_EPOCH=1"),
+		"a variable of the envelope without a value": append(slices.Clone(base), "AURA_GUARD_EPOCH"),
+		"a chain endpoint from the tenant":           append(slices.Clone(base), "AURA_GUARD_AURA=192.0.2.7:9090"),
+	} {
+		if _, _, err := seen(t, env); err == nil {
+			t.Errorf("%s: taken", name)
+		}
+	}
+
+	for name, env := range map[string][]string{
+		"the envelope in lower case":       append(slices.Clone(base), "aura_guard_epoch=2"),
+		"the envelope in mixed case":       append(slices.Clone(base), "Aura_Guard_Epoch=2"),
+		"a tenant variable like the guard": append(slices.Clone(base), "AURA_GUARDIAN=1"),
+		"a value of the envelope":          append(slices.Clone(envelope[1:]), envelope[0]+"0", "GREETING=hi"),
+		"a tenant variable":                append(slices.Clone(envelope), "GREETING=hello"),
+	} {
+		w, c, err := seen(t, env)
+		if err != nil {
+			t.Errorf("%s: refused: %v", name, err)
+
+			continue
+		}
+		if w == workloadDigest && c == configHash {
+			t.Errorf("%s: neither digest sees it", name)
+		}
 	}
 }
