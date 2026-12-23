@@ -1,0 +1,405 @@
+//! Opis zasobu wspólnej usługi (`aura.resource.v1.Description`, FW-326): jedyny dekoder dla kitu,
+//! demona skarbca, usługi kluczy i `x`.
+//!
+//! Opis trzyma usługa, a wpis zasobu na łańcuchu ma jego skrót ([`Description::digest`]). Każdy, kto
+//! czyta role, nazwę albo klucz, bierze je z opisu, którego skrót zgadza się ze skrótem z wpisu
+//! przeczytanego z dowodem. Dekoder przyjmuje tylko postać kanoniczną (pola w kolejności numerów,
+//! bez powtórzeń, bez wartości domyślnych, najkrótsze liczby, bez pól nieznanych), więc jeden opis
+//! ma jeden skrót.
+//!
+//! Dekoder sprawdza kształt opisu. Zgodność z typem z katalogu (role zadeklarowane, klucz tylko
+//! przy typie z kluczem) sprawdza [`Description::fits`], a pola typu (`spec`) dekoder typu.
+
+use buffa::{DecodeError, DecodeOptions, Message};
+use sha2::{Digest, Sha256};
+
+use crate::proto::aura::resource::v1 as pb;
+
+/// Domena skrótu opisu: SHA-256(domena || kanoniczne bajty).
+pub const DOMAIN: &str = "aura/resource/description/v1";
+
+/// Najwięcej bajtów opisu.
+pub const MAX_DESCRIPTION_BYTES: usize = 4096;
+
+/// Najwięcej ról w opisie.
+pub const MAX_ROLES: usize = 16;
+
+/// Najwięcej członków we wszystkich rolach opisu razem.
+pub const MAX_MEMBERS: usize = 256;
+
+/// Najdłuższa nazwa zasobu w znakach.
+pub const MAX_NAME_LENGTH: usize = 63;
+
+/// Najdłuższa nazwa roli w znakach.
+pub const MAX_ROLE_LENGTH: usize = 32;
+
+/// Długość soli w bajtach.
+pub const SALT_BYTES: usize = 32;
+
+/// Długość klucza publicznego X25519 w bajtach.
+pub const PUBLIC_KEY_BYTES: usize = 32;
+
+/// Role wbudowane, których opis nie nadaje: każdy wpuszczony dzwoniący i właściciel z wpisu.
+pub const BUILT_IN_ROLES: [&str; 2] = ["anyone", "owner"];
+
+/// Głębokość schematu: `Description` → `Role` albo `Key`, jak w `aura-policy`. Głębiej schodzą
+/// tylko grupy w polach nieznanych, a te dekoder odrzuca, zanim w nie zejdzie.
+const RECURSION_LIMIT: u32 = 1;
+
+/// Pamięć elementów list, jaką może zająć dekodowanie. Element zajmuje na wejściu co najmniej
+/// 1 bajt (członek roli) albo 2 (rola: tag i długość), a w pamięci 8 (członek) albo
+/// `size_of::<Role>()` (rola, poniżej 128 B), więc 4096 bajtów to najwyżej 2048 ról × 128 B
+/// = 256 KiB. Granica 512 KiB leży nad tym: żadne wejście w granicy rozmiaru jej nie przekracza,
+/// `memory` nie zachodzi, a dekoder w innym języku daje na każdym wejściu ten sam kod, jak
+/// w `aura-policy` (FW-71). Zostaje jako zabezpieczenie, gdyby zmieniły się typy.
+const ELEMENT_MEMORY_LIMIT: usize = 512 << 10;
+
+/// Opis zasobu po sprawdzeniu kształtu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Description {
+    name: String,
+    roles: Vec<Role>,
+    key: Option<Key>,
+    salt: [u8; SALT_BYTES],
+    spec: Vec<u8>,
+    digest: [u8; 32],
+}
+
+/// Rola w zasobie i tożsamości, które ją mają.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Role {
+    /// Nazwa roli zadeklarowana przy typie.
+    pub name: String,
+    /// Numery tożsamości, ściśle rosnąco, bez zera, co najmniej jeden.
+    pub members: Vec<u64>,
+}
+
+/// Klucz zasobu jednej epoki.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Key {
+    /// Epoka, od 1.
+    pub version: u64,
+    /// Klucz publiczny X25519.
+    pub public_key: [u8; PUBLIC_KEY_BYTES],
+}
+
+/// Odmowa opisu. [`DescriptionError::code`] to nazwa odmowy, wspólna dla wszystkich czytelników.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum DescriptionError {
+    /// Więcej niż [`MAX_DESCRIPTION_BYTES`] bajtów.
+    #[error("the description has more than {MAX_DESCRIPTION_BYTES} bytes")]
+    TooLarge,
+    /// Pole nieznane formatowi `v1` albo pole znane z innym typem zapisu.
+    #[error("the description has a field the format v1 does not know")]
+    UnknownField,
+    /// Elementy powtarzane zajęłyby za dużo pamięci.
+    #[error("the description takes too much memory to read")]
+    Memory,
+    /// Bajty, które nie są wiadomością protobuf.
+    #[error("the description is not a protobuf message: {0}")]
+    Malformed(DecodeError),
+    /// Inne bajty niż postać kanoniczna tego samego opisu.
+    #[error("the description is not in its canonical form")]
+    NonCanonical,
+    /// Nazwa zasobu poza `[a-z0-9-]{1,63}` albo z myślnikiem na brzegu.
+    #[error(
+        "the name of the resource is not 1 to 63 characters [a-z0-9-] without a hyphen at either end"
+    )]
+    Name,
+    /// Więcej niż [`MAX_ROLES`] ról.
+    #[error("the description has more than {MAX_ROLES} roles")]
+    RolesCount,
+    /// Role nie są ściśle rosnąco po nazwie.
+    #[error("the roles are not in strictly ascending order of their names")]
+    RolesOrder,
+    /// Nazwa roli poza `[a-z][a-z0-9-]{0,31}`.
+    #[error("the role {0:?} is not 1 to 32 characters [a-z0-9-] starting with a letter")]
+    RoleName(String),
+    /// Rola wbudowana w opisie.
+    #[error("the role {0} is built in and no description gives it")]
+    RoleReserved(String),
+    /// Rola bez członków.
+    #[error("the role {0} has no members")]
+    RoleEmpty(String),
+    /// Członkowie roli nie są ściśle rosnąco albo jest wśród nich zero.
+    #[error("the members of the role {0} are not nonzero numbers in strictly ascending order")]
+    MembersOrder(String),
+    /// Więcej niż [`MAX_MEMBERS`] członków razem.
+    #[error("the roles have more than {MAX_MEMBERS} members together")]
+    MembersCount,
+    /// Klucz z epoką zero.
+    #[error("the key has the version 0")]
+    KeyVersion,
+    /// Klucz publiczny innej długości niż 32 bajty.
+    #[error("the public key of the resource does not have {PUBLIC_KEY_BYTES} bytes")]
+    KeyPublic,
+    /// Zasób przenaszalny; dziś żaden nie jest.
+    #[error("the resource is transferable, and no resource is yet")]
+    Transferable,
+    /// Sól innej długości niż 32 bajty.
+    #[error("the salt does not have {SALT_BYTES} bytes")]
+    Salt,
+    /// Rola, której typ nie deklaruje.
+    #[error("the type does not declare the role {0}")]
+    RoleUndeclared(String),
+    /// Klucz przy typie bez klucza albo brak klucza przy typie z kluczem.
+    #[error("the type {} a key, and the description {}", if *.0 { "has" } else { "has no" }, if *.0 { "has none" } else { "has one" })]
+    KeyKind(bool),
+}
+
+impl DescriptionError {
+    /// Nazwa odmowy.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::TooLarge => "too_large",
+            Self::UnknownField => "unknown_field",
+            Self::Memory => "memory",
+            Self::Malformed(_) => "malformed",
+            Self::NonCanonical => "non_canonical",
+            Self::Name => "name",
+            Self::RolesCount => "roles_count",
+            Self::RolesOrder => "roles_order",
+            Self::RoleName(_) => "role_name",
+            Self::RoleReserved(_) => "role_reserved",
+            Self::RoleEmpty(_) => "role_empty",
+            Self::MembersOrder(_) => "members_order",
+            Self::MembersCount => "members_count",
+            Self::KeyVersion => "key_version",
+            Self::KeyPublic => "key_public",
+            Self::Transferable => "transferable",
+            Self::Salt => "salt",
+            Self::RoleUndeclared(_) => "role_undeclared",
+            Self::KeyKind(_) => "key_kind",
+        }
+    }
+}
+
+impl Description {
+    /// Czyta opis z bajtów `aura.resource.v1.Description` i sprawdza jego kształt.
+    pub fn decode(bytes: &[u8]) -> Result<Self, DescriptionError> {
+        if bytes.len() > MAX_DESCRIPTION_BYTES {
+            return Err(DescriptionError::TooLarge);
+        }
+        let message = DecodeOptions::new()
+            .with_recursion_limit(RECURSION_LIMIT)
+            .with_element_memory_limit(ELEMENT_MEMORY_LIMIT)
+            .with_unknown_field_limit(0)
+            .decode_from_slice::<pb::Description>(bytes)
+            .map_err(|error| match error {
+                // Pole znane z innym typem zapisu protobuf-go czyta jako pole nieznane; tak samo tu,
+                // jak w `aura-policy`.
+                DecodeError::UnknownFieldLimitExceeded | DecodeError::WireTypeMismatch { .. } => {
+                    DescriptionError::UnknownField
+                }
+                DecodeError::ElementMemoryLimitExceeded => DescriptionError::Memory,
+                error => DescriptionError::Malformed(error),
+            })?;
+        // Postać kanoniczna to dokładnie to, co daje zakodowanie wiadomości. Klucz obecny, ale pusty,
+        // koduje się z powrotem tak samo, więc odpada osobno niżej (`key_version`).
+        if message.encode_to_vec() != bytes {
+            return Err(DescriptionError::NonCanonical);
+        }
+        Self::from_proto(&message, digest(bytes))
+    }
+
+    fn from_proto(message: &pb::Description, digest: [u8; 32]) -> Result<Self, DescriptionError> {
+        if !is_name(&message.name) {
+            return Err(DescriptionError::Name);
+        }
+        if message.roles.len() > MAX_ROLES {
+            return Err(DescriptionError::RolesCount);
+        }
+        let mut roles: Vec<Role> = Vec::with_capacity(message.roles.len());
+        let mut members = 0usize;
+        for role in &message.roles {
+            let name = role.name.clone();
+            if !is_role(&name) {
+                return Err(DescriptionError::RoleName(name));
+            }
+            if BUILT_IN_ROLES.contains(&name.as_str()) {
+                return Err(DescriptionError::RoleReserved(name));
+            }
+            if roles.last().is_some_and(|last| last.name >= name) {
+                return Err(DescriptionError::RolesOrder);
+            }
+            if role.members.is_empty() {
+                return Err(DescriptionError::RoleEmpty(name));
+            }
+            if role.members[0] == 0 || role.members.windows(2).any(|pair| pair[0] >= pair[1]) {
+                return Err(DescriptionError::MembersOrder(name));
+            }
+            members += role.members.len();
+            if members > MAX_MEMBERS {
+                return Err(DescriptionError::MembersCount);
+            }
+            roles.push(Role {
+                name,
+                members: role.members.clone(),
+            });
+        }
+        let key = match message.key.as_option() {
+            None => None,
+            Some(key) => {
+                if key.version == 0 {
+                    return Err(DescriptionError::KeyVersion);
+                }
+                let public_key = key
+                    .public_key
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| DescriptionError::KeyPublic)?;
+                Some(Key {
+                    version: key.version,
+                    public_key,
+                })
+            }
+        };
+        if message.transferable {
+            return Err(DescriptionError::Transferable);
+        }
+        let salt = message
+            .salt
+            .as_slice()
+            .try_into()
+            .map_err(|_| DescriptionError::Salt)?;
+        Ok(Self {
+            name: message.name.clone(),
+            roles,
+            key,
+            salt,
+            spec: message.spec.clone(),
+            digest,
+        })
+    }
+
+    /// Kanoniczne bajty opisu z części, które przeszły już ten sam kształt co [`Description::decode`].
+    pub fn encode(
+        name: &str,
+        roles: &[Role],
+        key: Option<Key>,
+        salt: [u8; SALT_BYTES],
+        spec: &[u8],
+    ) -> Result<Vec<u8>, DescriptionError> {
+        let message = pb::Description {
+            name: name.to_owned(),
+            roles: roles
+                .iter()
+                .map(|role| pb::Role {
+                    name: role.name.clone(),
+                    members: role.members.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            key: key
+                .map(|key| pb::Key {
+                    version: key.version,
+                    public_key: key.public_key.to_vec(),
+                    ..Default::default()
+                })
+                .into(),
+            salt: salt.to_vec(),
+            spec: spec.to_vec(),
+            ..Default::default()
+        };
+        let bytes = message.encode_to_vec();
+        Self::decode(&bytes)?;
+        Ok(bytes)
+    }
+
+    /// Sprawdza opis względem typu z katalogu: role tylko z `declared` i klucz dokładnie wtedy, gdy
+    /// typ go ma (`keyed`).
+    pub fn fits(&self, declared: &[&str], keyed: bool) -> Result<(), DescriptionError> {
+        if let Some(role) = self
+            .roles
+            .iter()
+            .find(|role| !declared.contains(&role.name.as_str()))
+        {
+            return Err(DescriptionError::RoleUndeclared(role.name.clone()));
+        }
+        if self.key.is_some() != keyed {
+            return Err(DescriptionError::KeyKind(keyed));
+        }
+        Ok(())
+    }
+
+    /// Nazwa zasobu.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Role, ściśle rosnąco po nazwie.
+    pub fn roles(&self) -> &[Role] {
+        &self.roles
+    }
+
+    /// Czy tożsamość `number` ma rolę `role`. Role wbudowane nigdy tu nie przechodzą: `owner` bierze
+    /// się z wpisu, nie z opisu.
+    pub fn has(&self, number: u64, role: &str) -> bool {
+        self.roles
+            .iter()
+            .find(|candidate| candidate.name == role)
+            .is_some_and(|found| found.members.binary_search(&number).is_ok())
+    }
+
+    /// Czy tożsamość `number` ma w opisie jakąkolwiek rolę.
+    pub fn has_any(&self, number: u64) -> bool {
+        self.roles
+            .iter()
+            .any(|role| role.members.binary_search(&number).is_ok())
+    }
+
+    /// Klucz zasobu, jeśli typ go ma.
+    pub fn key(&self) -> Option<Key> {
+        self.key
+    }
+
+    /// Sól opisu.
+    pub fn salt(&self) -> &[u8; SALT_BYTES] {
+        &self.salt
+    }
+
+    /// Kanoniczne bajty pól typu.
+    pub fn spec(&self) -> &[u8] {
+        &self.spec
+    }
+
+    /// Skrót opisu, który stoi we wpisie zasobu.
+    pub fn digest(&self) -> [u8; 32] {
+        self.digest
+    }
+}
+
+/// SHA-256([`DOMAIN`] || `bytes`).
+pub fn digest(bytes: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(DOMAIN.as_bytes());
+    hasher.update(bytes);
+    hasher.finalize().into()
+}
+
+/// Nazwa zasobu: `[a-z0-9-]{1,63}` bez myślnika na brzegu.
+fn is_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_NAME_LENGTH
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+}
+
+/// Nazwa roli: `[a-z][a-z0-9-]{0,31}`, bez `-` na końcu i bez `--`; ta sama reguła co
+/// `aura_policy::is_role`, więc każdą rolę zasobu da się nazwać w polityce. Role wbudowane
+/// ([`BUILT_IN_ROLES`]) też mają tę postać; ich odmawia osobno opis i kit.
+pub fn is_role(name: &str) -> bool {
+    name.len() <= MAX_ROLE_LENGTH
+        && name
+            .bytes()
+            .next()
+            .is_some_and(|byte| byte.is_ascii_lowercase())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        && !name.ends_with('-')
+        && !name.contains("--")
+}

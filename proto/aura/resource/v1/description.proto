@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+// Opis zasobu wspólnej usługi (FW-326).
+package aura.resource.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/resource/v1;resourcev1";
+
+// Opis zasobu: nazwa, role, klucz i pola typu. Trzyma go usługa, a wpis zasobu ma jego wersję
+// i skrót: SHA-256(`aura/resource/description/v1` || bajty opisu). Role, nazwę i klucz każdy bierze
+// tylko z opisu o skrócie z wpisu przeczytanego z dowodem, nigdy na słowo usługi. Zakodowany
+// kanonicznie (pola w kolejności numerów, bez powtórzeń, bez wartości domyślnych, najkrótsze
+// liczby, bez pól nieznanych) ma najwyżej 4096 bajtów; innych bajtów dekoder nie czyta.
+message Description {
+  // Nazwa zasobu w programie osoby: od 1 do 63 znaków `[a-z0-9-]`, bez myślnika na początku i na
+  // końcu. Po niej `x` rozpoznaje zasób, gdy zmieni się etykieta bloku. Usługa jej nie interpretuje.
+  string name = 1;
+  // Role zasobu, ściśle rosnąco po nazwie, od 0 do 16. Tylko role, które typ deklaruje w katalogu;
+  // nigdy `anyone` ani `owner`, bo to role wbudowane.
+  repeated Role roles = 2;
+  // Klucz zasobu. Nieobecny u typu bez klucza, wymagany u typu z kluczem.
+  Key key = 3;
+  // Czy zasób można przekazać innej organizacji (FW-47). Dziś zawsze fałsz, więc w postaci
+  // kanonicznej pola nie ma.
+  bool transferable = 4;
+  // 32 losowe bajty, nowe przy każdej wersji opisu: skrót na łańcuchu nie zdradza nazwy ani ról,
+  // a dwa opisy nigdy nie mają tego samego skrótu.
+  bytes salt = 5;
+  // Pola typu: kanoniczne bajty wiadomości, którą wskazuje opcja kitu `resource` typu. Bajty, nie
+  // wiadomość zagnieżdżona: pola tej wiadomości sprawdza dekoder typu, z opisu z katalogu.
+  bytes spec = 6;
+}
+
+// Rola w zasobie i tożsamości, które ją mają.
+message Role {
+  // Nazwa roli zadeklarowana przy typie: `[a-z][a-z0-9-]`, od 1 do 32 znaków.
+  string name = 1;
+  // Numery tożsamości na łańcuchu Mirrorboards, ściśle rosnąco, bez zera; co najmniej jeden.
+  // We wszystkich rolach opisu razem najwyżej 256.
+  repeated uint64 members = 2;
+}
+
+// Klucz zasobu jednej epoki. Ziarno epoki zna skarbiec, a w kopercie usługa kluczy; klucz
+// publiczny każdy sprawdzi bez sekretu.
+message Key {
+  // Epoka klucza, od 1; rośnie przy każdej wymianie.
+  uint64 version = 1;
+  // Klucz publiczny X25519 epoki, 32 bajty.
+  bytes public_key = 2;
+}

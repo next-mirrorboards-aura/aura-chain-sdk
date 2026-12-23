@@ -4,6 +4,10 @@
 //!
 //! Czy danych wolno używać, a czy trzeba je skasować, mówi tylko [`Resource::life`], z czasem nagłówka,
 //! który dowodzi wpisu. Własny zegar nikomu do tego nie służy.
+//!
+//! Opis zasobu, którego skrót stoi we wpisie, czyta [`description`].
+
+pub mod description;
 
 use buffa::Message as _;
 use buffa_types::google::protobuf::Any;

@@ -67,6 +67,7 @@ aura/mirrorlink/v1/tx.proto
 aura/policy/v1/head.proto
 aura/policy/v1/query.proto
 aura/policy/v1/tx.proto
+aura/resource/v1/description.proto
 aura/resource/v1/query.proto
 aura/resource/v1/resource.proto
 aura/resource/v1/tx.proto

@@ -77,6 +77,7 @@ f2e26a9f356472f386fea5b2906dcc22aeb3051d388978392c55b8c7fd83ea41 core/aura/aura-
 3a1c9ea804bbd0c38adf9e365e38a0afe49b26fea9509c7b611f36326061e1fe core/aura/aura-chain/aura-chain-sdk/proto aura/policy/v1/head.proto
 d397745414a424087202e77956bc59213efbb0a5f369ad0522992850b0225365 core/aura/aura-chain/aura-chain-sdk/proto aura/policy/v1/query.proto
 7b35ebcb4bec165e4c9380d14d3a78aa6d0932befd46be66ccc4f7b9255123b9 core/aura/aura-chain/aura-chain-sdk/proto aura/policy/v1/tx.proto
+64eb1357ac6245bf0c221966509cd816043c9d9ba2f466fcf2437df97e6cd9f4 core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/description.proto
 36b0c5286a9e7d52f24deeb253f9a9a047a784ec64bf53f262c7d3e6d73308f5 core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/query.proto
 be08e70ecadb7bc1f5bc092d748da072206401330324874c68bb76ce111496e5 core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/tx.proto
 1353cc1cf1933bf4891cf18337940f9ee333609bb54bd0b726a8704f28367cc9 core/aura/aura-chain/aura-chain-sdk/proto aura/results/v1/query.proto
