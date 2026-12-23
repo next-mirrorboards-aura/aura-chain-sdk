@@ -32,7 +32,7 @@ type Class struct {
 	// GPU to karty klasy GPU, nil w klasie CPU.
 	GPU *GPU `json:"gpu,omitempty"`
 	// LocalnetPrice to najwyższa cena najmu komórki poufnej tej klasy na localnecie, w uact za blok:
-	// tyle, ile bierze jego provider, razem z zasobami aura-cell. Za zwykłą komórkę, która jej nie
+	// tyle, ile bierze jego provider, razem z narzutem (OverheadMilliCPU). Za zwykłą komórkę, która jej nie
 	// dostaje, bierze o te zasoby mniej. Zero w klasie GPU, której localnet nie ma. Cennika innych
 	// sieci tu nie ma.
 	LocalnetPrice int64 `json:"localnet_price,omitempty"`
@@ -48,12 +48,25 @@ type GPU struct {
 	CardMemory int64 `json:"card_memory"`
 }
 
-// Zasoby aura-cell ponad klasą komórki: operator daje je kontenerowi aura-cell, spis providera je
-// rezerwuje, a cena najmu je liczy, dziś tylko w komórce poufnej (FW-307).
+// Zasoby dwóch kontenerów, które operator dokłada podowi komórki poufnej ponad jej klasę (FW-307):
+// aura-cell i strażnika. Strażnik ma własne limity, więc wywołania z zewnątrz nie zabierają pamięci
+// ani procesora kontenerowi, który trzyma porty i podaje raport.
 const (
-	OverheadMilliCPU  int64 = 100
-	OverheadMemory    int64 = 64 << 20
-	OverheadEphemeral int64 = 64 << 20
+	CellMilliCPU  int64 = 50
+	CellMemory    int64 = 64 << 20
+	CellEphemeral int64 = 64 << 20
+
+	GuardMilliCPU  int64 = 100
+	GuardMemory    int64 = 64 << 20
+	GuardEphemeral int64 = 64 << 20
+)
+
+// Narzut komórki ponad klasą, czyli suma zasobów obu kontenerów: spis providera go rezerwuje, a cena
+// najmu go liczy, dziś tylko w komórce poufnej (FW-307).
+const (
+	OverheadMilliCPU  = CellMilliCPU + GuardMilliCPU
+	OverheadMemory    = CellMemory + GuardMemory
+	OverheadEphemeral = CellEphemeral + GuardEphemeral
 )
 
 type cpuFamily struct {
@@ -101,7 +114,7 @@ func build() []Class {
 				Ephemeral:    ephemeral,
 				DedicatedCPU: f.DedicatedCPU,
 				// Provider localnetu bierze 1 uact za milicpu i za każdy MiB pamięci i dysku, razem
-				// z zasobami aura-cell.
+				// z narzutem.
 				LocalnetPrice: milli + OverheadMilliCPU + (memory+OverheadMemory+ephemeral+OverheadEphemeral)/mib,
 			})
 		}

@@ -145,9 +145,10 @@ fn matching_gives_the_class_of_exactly_its_resources() {
 }
 
 /// The smallest class costs 250 milli-vCPU, 256 MiB of memory and 1024 MiB of disk a block, and every
-/// class 100 milli-vCPU, 64 MiB of memory and 64 MiB of disk of aura-cell; a localnet has no card.
+/// class 150 milli-vCPU, 128 MiB of memory and 128 MiB of disk of aura-cell and its guard; a localnet
+/// has no card.
 #[test]
-fn the_localnet_price_is_the_resources_of_the_class_and_of_aura_cell() {
+fn the_localnet_price_is_the_resources_of_the_class_and_the_overhead() {
     let overhead = vectors().overhead;
     assert_eq!(
         (overhead.milli_cpu, overhead.memory, overhead.ephemeral),
@@ -158,10 +159,10 @@ fn the_localnet_price_is_the_resources_of_the_class_and_of_aura_cell() {
         )
     );
     let price = |name| class::parse(name).unwrap().localnet_price;
-    assert_eq!(price("s-0.25vcpu-256mb"), Some(1758));
+    assert_eq!(price("s-0.25vcpu-256mb"), Some(1936));
     assert_eq!(
         price("m-16vcpu-128gb"),
-        Some(16_000 + 131_072 + 32_768 + 228)
+        Some(16_000 + 131_072 + 32_768 + 406)
     );
     assert!(
         class::all()

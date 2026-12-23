@@ -1,6 +1,10 @@
 package v1alpha1_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"reflect"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -25,6 +29,9 @@ func TestTheProbesOfAuraCellAreHTTPOnTheProbePort(t *testing.T) {
 		"startup": {v1alpha1.CellStartupProbe(), &corev1.Probe{
 			ProbeHandler: get("/started"), TimeoutSeconds: 2, PeriodSeconds: 1, SuccessThreshold: 1, FailureThreshold: 60,
 		}},
+		"startup of the guard": {v1alpha1.GuardStartupProbe(), &corev1.Probe{
+			ProbeHandler: get("/guarded"), TimeoutSeconds: 2, PeriodSeconds: 1, SuccessThreshold: 1, FailureThreshold: 60,
+		}},
 		"readiness": {v1alpha1.CellReadinessProbe(), &corev1.Probe{
 			ProbeHandler: get("/ready"), TimeoutSeconds: 2, PeriodSeconds: 2, SuccessThreshold: 2, FailureThreshold: 2,
 		}},
@@ -36,16 +43,63 @@ func TestTheProbesOfAuraCellAreHTTPOnTheProbePort(t *testing.T) {
 			t.Errorf("%s: the port %+v, the host %q, the headers %v", name, c.got.HTTPGet.Port, c.got.HTTPGet.Host, c.got.HTTPGet.HTTPHeaders)
 		}
 	}
+}
 
-	if v1alpha1.ProbePort != 792 || v1alpha1.ProbeStartedPath != "/started" || v1alpha1.ProbeReadyPath != "/ready" {
-		t.Errorf("the probe port %d, the paths %q %q", v1alpha1.ProbePort, v1alpha1.ProbeStartedPath, v1alpha1.ProbeReadyPath)
+// The two containers of a cell are the same here and in aura-cell, which checks its own constants
+// against the same file.
+func TestTheContainersOfACellAreThoseOfTheFile(t *testing.T) {
+	data, err := os.ReadFile("../../../testdata/cell/containers.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type container struct {
+		Name    string   `json:"name"`
+		Command []string `json:"command"`
+	}
+	type containers struct {
+		Description string    `json:"description"`
+		Cell        container `json:"cell"`
+		Guard       container `json:"guard"`
+		GuardUser   int64     `json:"guard_user"`
+		LinkPath    string    `json:"link_path"`
+		CellPort    int32     `json:"cell_port"`
+		GuardPort   int32     `json:"guard_port"`
+		ProbePort   int32     `json:"probe_port"`
+		Started     string    `json:"started"`
+		Guarded     string    `json:"guarded"`
+		Ready       string    `json:"ready"`
+	}
+
+	var file containers
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&file); err != nil {
+		t.Fatal(err)
+	}
+
+	want := containers{
+		Description: file.Description,
+		Cell:        container{v1alpha1.CellName, []string{v1alpha1.CellBinary}},
+		Guard:       container{v1alpha1.GuardName, v1alpha1.GuardCommand()},
+		GuardUser:   v1alpha1.GuardUser,
+		LinkPath:    v1alpha1.CellLinkPath,
+		CellPort:    v1alpha1.CellPort,
+		GuardPort:   v1alpha1.GuardPort,
+		ProbePort:   v1alpha1.ProbePort,
+		Started:     v1alpha1.ProbeStartedPath,
+		Guarded:     v1alpha1.ProbeGuardedPath,
+		Ready:       v1alpha1.ProbeReadyPath,
+	}
+	if !reflect.DeepEqual(file, want) {
+		t.Errorf("the file %+v, want %+v", file, want)
 	}
 }
 
 // Each call gives a new probe: a caller that changes the one it got changes no other.
 func TestEachCallGivesANewProbe(t *testing.T) {
 	for name, probe := range map[string]func() *corev1.Probe{
-		"startup": v1alpha1.CellStartupProbe, "readiness": v1alpha1.CellReadinessProbe,
+		"startup": v1alpha1.CellStartupProbe, "startup of the guard": v1alpha1.GuardStartupProbe, "readiness": v1alpha1.CellReadinessProbe,
 	} {
 		first := probe()
 		first.HTTPGet.Path = "/other"

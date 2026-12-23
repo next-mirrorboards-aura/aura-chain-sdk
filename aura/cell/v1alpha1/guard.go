@@ -17,29 +17,41 @@ import (
 	"filippo.io/edwards25519"
 )
 
-// Strażnik komórki (K17, FW-306, FW-307): dziecko aura-cell, które przyjmuje wywołania usługi
-// najmu i podaje je usłudze za sobą. Jego konfiguracja to koperta `aura_guard` w Cell.spec.guard
+// Strażnik komórki (K17, FW-306, FW-307): osobny kontener z obrazu aura-cell, który przyjmuje
+// wywołania usługi najmu i podaje je usłudze za sobą. Jego konfiguracja to koperta `aura_guard` w Cell.spec.guard
 // (zmienne `AURA_GUARD_*` z env usługi w manifeście i trzy punkty łańcuchów od providera), stałe
-// operatora i adres nasłuchu `korea_server`, który ustawia sama aura-cell; reszta ustawień serwera
+// operatora i adres nasłuchu `korea_server`, który ustawia sama aura-cell; oba kontenery dostają
+// ją jednakową. Reszta ustawień serwera
 // strażnika to wartości domyślne korea w mierzonym obrazie. Skrót całej konfiguracji (FW-306)
 // wiąże wiązanie usługi z najmem (FW-316), więc te zmienne i ich wartości stałe są wspólne dla
 // operatora, providera, strażnika i `x`; plik testdata/cell/guard-environment.json SDK przypina je
 // dla Go i strażnika (aura-cell od cięcia K17).
 const (
+	// GuardName to nazwa kontenera strażnika; kontener najemcy jej nie nosi.
+	GuardName = "aura-guard"
+
+	// GuardArgument to argument CellBinary, z którym jest ona nadzorcą strażnika (GuardCommand).
+	GuardArgument = "guard"
+
+	// GuardUser to użytkownik i grupa kontenera strażnika w każdej klasie (stała GUARD_USER
+	// aura-cell): tylko jemu aura-cell podaje port strażnika i klucz stanu. Kontener najemcy ani
+	// pod nie działa jako on.
+	GuardUser int64 = 64792
+
 	// GuardPort to port strażnika w podzie komórki (stała GUARD_PORT aura-cell): na nim brama
-	// i usługa najmu dosięgają strażnika.
+	// i usługa najmu dosięgają strażnika. Trzyma go aura-cell i podaje strażnikowi.
 	GuardPort int32 = 791
 
 	// GuardStateVolume i GuardStatePath to wolumen stanu strażnika i jego ścieżka: tylko
-	// w aura-cell, emptyDir w pamięci, bo stan strażnika nie wychodzi poza komórkę (restart poda
+	// w kontenerze strażnika, emptyDir w pamięci, bo stan strażnika nie wychodzi poza komórkę (restart poda
 	// zaczyna od punktu kontrolnego z koperty, FW-302). Oba wolumeny w pamięci liczą się do pamięci
-	// aura-cell (CellMemory), który je zapisuje.
+	// strażnika (class.GuardMemory), który je zapisuje.
 	GuardStateVolume       = "aura-guard-state"
 	GuardStatePath         = "/var/lib/aura-guard"
 	GuardStateSize   int64 = 4 << 20
 
-	// GuardTokenVolume i GuardTokenPath to wolumen tokenu strażnika: aura-cell pisze go do
-	// GuardTokenFile, usługa najmu czyta go tylko do odczytu. Podkatalog `guard` zakłada aura-cell
+	// GuardTokenVolume i GuardTokenPath to wolumen tokenu strażnika: strażnik pisze go do
+	// GuardTokenFile, usługa najmu czyta go tylko do odczytu. Podkatalog `guard` zakłada strażnik
 	// z prawem odczytu dla usługi (M9 planu K17).
 	GuardTokenVolume       = "aura-guard-token"
 	GuardTokenPath         = "/run/aura-guard"
@@ -147,7 +159,7 @@ var GuardEndpoints = []GuardEndpoint{
 	{Name: "AURA_GUARD_CHAIN", Attribute: "aura-guard/chain"},
 }
 
-// GuardConstants to zmienne konfiguracji strażnika, które operator ustawia w aura-cell sam,
+// GuardConstants to zmienne konfiguracji strażnika, które operator ustawia w obu kontenerach sam,
 // z tymi wartościami, rosnąco po nazwie.
 func GuardConstants() []GuardVar {
 	return []GuardVar{
@@ -342,7 +354,12 @@ func SplitGuard(env []string) (tenant []string, envelope []GuardVar, err error) 
 	return tenant, envelope, nil
 }
 
-// GuardEnvironment to środowisko konfiguracji strażnika, które operator daje aura-cell: koperta
+// GuardCommand to polecenie kontenera strażnika. Każde wywołanie zwraca nową wartość.
+func GuardCommand() []string {
+	return []string{CellBinary, GuardArgument}
+}
+
+// GuardEnvironment to środowisko konfiguracji strażnika, które operator daje obu kontenerom: koperta
 // i stałe, rosnąco po nazwie. Wołający sprawdził kopertę (CheckGuard).
 func GuardEnvironment(envelope []GuardVar) []GuardVar {
 	environment := append(slices.Clone(envelope), GuardConstants()...)

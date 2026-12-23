@@ -522,6 +522,11 @@ z niezależnego generatora `testdata/gen/connections.py`.
 kluczy i termin (FW-333). Usługa kluczy składa ją i sprawdza tymi samymi regułami, którymi czyta ją komórka: jeden zapis,
 klucze po 32 bajty, zasoby i epoki rosnąco, termin najwyżej 7 dni po podpisie pakietu.
 
+Pod komórki poufnej ma od operatora dwa natywne sidecary z jednego obrazu: `aura-cell` i strażnika
+(`aura-guard`). Ich nazwy, polecenia, użytkownika strażnika, porty, ścieżki sond i wolumen z ich
+gniazdem trzyma `testdata/cell/containers.json`, z którym zgadzają się `aura/cell/v1alpha1`
+i aura-cell. Zasoby obu, czyli narzut ponad klasą, ma `aura/class`.
+
 Nadawca wchodzi do bramy własnym podpisem (`aura/cell/v1alpha1/sender_request.go`, FW-316): kluczem,
 który wskazuje koperta strażnika usługi, podpisuje łańcuch, najem, usługę, trasę, cel, skrót ciała
 i termin. Trasy są cztery: koperta strażnika, strumień stanu komórek, raport w domenie sekretów

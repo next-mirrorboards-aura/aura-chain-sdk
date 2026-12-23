@@ -4,8 +4,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
-
-	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/class"
 )
 
 // Kontener aura-cell, który operator dokłada podowi komórki poufnej, ponad jej klasą (AF-Q219,
@@ -21,32 +19,42 @@ const (
 	// deklaruje. Numer poniżej 1024 chroni port dopiero z sysctl kroku K17 S5.6
 	// (ip_unprivileged_port_start); do tego czasu operator wymaga dwóch sukcesów sondy gotowości.
 	ProbePort int32 = 792
-	// CellMilliCPU, CellMemory i CellEphemeral to zasoby aura-cell, z prośbami równymi limitom
-	// (QoS Guaranteed): operator je stawia, a spis providera rezerwuje je ponad klasą komórki.
-	CellMilliCPU  = class.OverheadMilliCPU
-	CellMemory    = class.OverheadMemory
-	CellEphemeral = class.OverheadEphemeral
 	// CellBinary to binarka aura-cell w jej obrazie.
 	CellBinary = "/usr/local/bin/aura-cell"
+	// CellLinkVolume i CellLinkPath to wolumen z gniazdem, przez które aura-cell podaje strażnikowi
+	// port strażnika i klucz stanu, i jego ścieżka w obu kontenerach (stała CELL_SOCKET aura-cell).
+	// aura-cell montuje go z zapisem, strażnik tylko do odczytu, a kontener najemcy nigdy.
+	CellLinkVolume       = "aura-cell-link"
+	CellLinkPath         = "/run/aura-cell"
+	CellLinkSize   int64 = 1 << 20
 )
 
 // Ścieżki HTTP sond kubeleta aura-cell na ProbePort. Na ProbeStartedPath aura-cell odpowiada 200,
-// gdy jego serwer przyjmuje TLS na porcie komórki i ma łącze ze strażnikiem, a 503 w przeciwnym
-// razie. Na ProbeReadyPath odpowiada 200 `ok`, gdy do tego
-// strażnik ma klucz stanu i powiedział swój stan, a 503 ze zdaniem, na którym kroku stanął.
+// gdy jego serwer przyjmuje TLS na porcie komórki; na strażnika nie czeka, bo kubelet uruchamia go
+// dopiero po tej sondzie. Na ProbeGuardedPath odpowiada 200, gdy ma łącze ze strażnikiem, a 503
+// w przeciwnym razie. Na ProbeReadyPath odpowiada 200 `ok`, gdy do tego strażnik ma klucz stanu
+// i powiedział swój stan, a 503 ze zdaniem, na którym kroku stanął.
 const (
 	ProbeStartedPath = "/started"
+	ProbeGuardedPath = "/guarded"
 	ProbeReadyPath   = "/ready"
 )
 
 // CellStartupProbe to sonda startu aura-cell: GET ProbeStartedPath na liczbowym ProbePort, HTTP,
-// bez hosta i nagłówków, co sekundę, z limitem 2 s i progiem 60 porażek. Kontener najemcy startuje
-// dopiero po niej, a sonda nie czeka na klucz stanu strażnika: komórka, która czeka na nadawcę
-// sekretów, żyje dowolnie długo. Kubelet wymaga progu sukcesu 1 dla sondy startu. Operator daje ją
+// bez hosta i nagłówków, co sekundę, z limitem 2 s i progiem 60 porażek. Kontener strażnika startuje
+// dopiero po niej. Kubelet wymaga progu sukcesu 1 dla sondy startu. Operator daje ją
 // aura-cell, a polityka podów Kata przypina dokładnie ten kształt. Każde wywołanie zwraca nową
 // wartość.
 func CellStartupProbe() *corev1.Probe {
 	return cellProbe(ProbeStartedPath, 1, 60, 1)
+}
+
+// GuardStartupProbe to sonda startu kontenera strażnika: GET ProbeGuardedPath na ProbePort, na
+// którym odpowiada aura-cell, w kształcie CellStartupProbe. Kontener najemcy startuje dopiero po
+// niej, a sonda nie czeka na klucz stanu strażnika: komórka, która czeka na nadawcę sekretów, żyje
+// dowolnie długo. Każde wywołanie zwraca nową wartość.
+func GuardStartupProbe() *corev1.Probe {
+	return cellProbe(ProbeGuardedPath, 1, 60, 1)
 }
 
 // CellReadinessProbe to sonda gotowości aura-cell: GET ProbeReadyPath na liczbowym ProbePort, HTTP,

@@ -28,7 +28,7 @@ type vectors struct {
 	Matches     []matchCase       `json:"matches"`
 }
 
-// overhead to zasoby aura-cell ponad klasą.
+// overhead to zasoby aura-cell i strażnika ponad klasą.
 type overhead struct {
 	MilliCPU  int64 `json:"milli_cpu"`
 	Memory    int64 `json:"memory"`
@@ -43,7 +43,7 @@ type matchCase struct {
 
 const description = "The classes of leases (FW-240...FW-243, AF-Q202, AF-Q217), a closed list in order: the CPU " +
 	"families s, c, g, m, then the GPU models, each family from its smallest class up. Memory, ephemeral disk and " +
-	"card memory are bytes; cpu is milli-vCPU; localnet_price is the most x pays for the class on a localnet, in uact a block, and a GPU class has none. overhead is the resources of aura-cell above the class of a cell, and the price counts them (FW-307). smallest is the class each family wakes in (FW-242); refused are " +
+	"card memory are bytes; cpu is milli-vCPU; localnet_price is the most x pays for the class on a localnet, in uact a block, and a GPU class has none. overhead is the resources of aura-cell and of its guard above the class of a cell, and the price counts them (FW-307). smallest is the class each family wakes in (FW-242); refused are " +
 	"names outside the list; matches are the resources of a lease and the class they are exactly, or none. Go writes the file (go test ./aura/class -update) and checks it; Rust checks its " +
 	"classes against it."
 
