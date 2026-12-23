@@ -7,6 +7,8 @@
 //! `aura/attestation/testdata/report-data.json` z niezależnego generatora.
 
 pub mod connections;
+#[cfg(feature = "secrets")]
+pub mod connector;
 pub mod guard_config;
 pub mod guard_envelope;
 pub mod ingress;

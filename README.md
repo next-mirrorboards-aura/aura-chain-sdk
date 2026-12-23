@@ -515,6 +515,11 @@ trzyma też `testdata/cell/delivery.json`, który czyta aura-cell.
 `AURA_CONNECT_LIST`, limity i pytanie, czy połączenie pozwala na metodę. Oba czytają `testdata/cell/connections.json`
 z niezależnego generatora `testdata/gen/connections.py`.
 
+`cell::connector` (cecha `secrets`) to część łącznika z pakietu sekretów komórki: sekret `connector` z bajtami
+`aura.cell.v1.ConnectorSecrets`, czyli delegacja, klucz podpisu, klucze zasobów z listy połączeń, powody przy zasobach bez
+kluczy i termin (FW-333). Usługa kluczy składa ją i sprawdza tymi samymi regułami, którymi czyta ją komórka: jeden zapis,
+klucze po 32 bajty, zasoby i epoki rosnąco, termin najwyżej 7 dni po podpisie pakietu.
+
 Nadawca wchodzi do bramy własnym podpisem (`aura/cell/v1alpha1/sender_request.go`, FW-316): kluczem,
 który wskazuje koperta strażnika usługi, podpisuje łańcuch, najem, usługę, trasę, cel, skrót ciała
 i termin. Trasy są cztery: koperta strażnika, strumień stanu komórek, raport w domenie sekretów

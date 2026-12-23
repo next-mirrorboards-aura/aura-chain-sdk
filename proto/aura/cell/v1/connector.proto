@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+// Klucze łącznika komórki: część pakietu sekretów, którą składa usługa kluczy, i ramka, w której
+// kontener komórki podaje ją łącznikowi.
+package aura.cell.v1;
+
+import "aura/keys/v1/keys.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1;cellv1";
+
+// ConnectorSecrets to sekret `connector` z pakietu komórki, która ma połączenia. Pakiet jest
+// zapieczętowany dla komórki i podpisany przez usługę kluczy, więc termin też. Każda następna
+// dostawa zastępuje całą poprzednią: zasobu, którego w niej nie ma, łącznik już nie używa.
+message ConnectorSecrets {
+  // Podpisana delegacja roli SERVICE dla klucza podpisu.
+  bytes delegation = 1;
+  // Klucz podpisu wywołań usługi, secp256k1, 32 bajty.
+  bytes signing_key = 2;
+  // Klucze zasobów z listy połączeń, rosnąco po numerze zasobu.
+  repeated aura.keys.v1.ResourceKey resource_keys = 3;
+  // Zasoby z listy połączeń, których kluczy usługa kluczy nie wydała, rosnąco po numerze zasobu.
+  repeated aura.keys.v1.Withheld withheld = 4;
+  // Chwila w sekundach Unix, po której łącznik nie używa niczego z tej dostawy (FW-333): 7 dni po
+  // wcześniejszym z czasu nagłówka, z którego usługa kluczy dowiodła roli, i czasu dostawy.
+  uint64 expires_at = 5;
+}
+
+// ConnectorFrame to jedyna wiadomość od kontenera komórki do łącznika.
+message ConnectorFrame {
+  // Sekret `connector` z pakietu: bajty ConnectorSecrets; puste, gdy usługa nie ma połączeń.
+  bytes secrets = 1;
+  // Lista połączeń z koperty tej komórki, nigdy z pakietu.
+  bytes connections = 2;
+}
