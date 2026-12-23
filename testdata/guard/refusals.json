@@ -1,5 +1,5 @@
 {
-  "description": "The refusals of the guard of a cell: the name at the start of the message of a refusal (<name>: <detail>), by which a caller knows it, and its Connect and gRPC code in the form of Connect, in the order of the table of aura_chain_sdk::guard::Reason; headers are the headers of a refusal with facts of the guard: binding_sequence with unbound, catalog_version with other_guard and no_catalog_entry, guard_time with time_outside_window.",
+  "description": "The refusals of the guard of a cell: the name at the start of the message of a refusal (<name>: <detail>), by which a caller knows it, and its Connect and gRPC code in the form of Connect, in the order of the table of aura_chain_sdk::guard::Reason; headers are the headers of a refusal with facts of the guard: binding_sequence with unbound, caller_binding_sequence with caller_unbound, catalog_version with other_guard and no_catalog_entry, guard_time with time_outside_window.",
   "reasons": [
     [
       "header_missing",
@@ -94,6 +94,26 @@
       "permission_denied"
     ],
     [
+      "client_of_a_service",
+      "permission_denied"
+    ],
+    [
+      "caller_installation",
+      "permission_denied"
+    ],
+    [
+      "caller_not_a_service",
+      "permission_denied"
+    ],
+    [
+      "caller_unbound",
+      "failed_precondition"
+    ],
+    [
+      "caller_lease",
+      "failed_precondition"
+    ],
+    [
       "chain_unavailable",
       "unavailable"
     ],
@@ -140,6 +160,7 @@
   ],
   "headers": {
     "binding_sequence": "aura-binding-sequence",
+    "caller_binding_sequence": "aura-caller-binding-sequence",
     "catalog_version": "aura-catalog-version",
     "guard_time": "aura-guard-time"
   }

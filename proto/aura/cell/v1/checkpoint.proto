@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+// Punkt kontrolny aury w dostawie sekretów komórki (FW-332).
+package aura.cell.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1;cellv1";
+
+// Checkpoint to nagłówek aury, który nadawca sekretów podaje strażnikowi razem z kluczem stanu.
+// Strażnik sprawdza go zwykłym krokiem lekkiego klienta. Zaczyna od niego tylko wtedy, gdy jego własne
+// zaufanie i punkt z koperty wygasły, a poza localnetem tylko z podpisem operatora instalacji.
+message Checkpoint {
+  // Wysokość nagłówka, od 3.
+  uint64 height = 1;
+  // Skrót nagłówka, 32 bajty.
+  bytes hash = 2;
+  // Podpis Ed25519 klucza operatora instalacji pod `aura/checkpoint/v1` || bajty CheckpointContent,
+  // 64 bajty; pusty, gdy operator punktu nie podpisał.
+  bytes operator_signature = 3;
+}
+
+// CheckpointContent to treść, którą podpisuje operator instalacji.
+message CheckpointContent {
+  // Chain-id aury instalacji.
+  string installation = 1;
+  // Wysokość nagłówka.
+  uint64 height = 2;
+  // Skrót nagłówka, 32 bajty.
+  bytes hash = 3;
+}

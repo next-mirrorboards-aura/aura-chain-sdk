@@ -316,6 +316,8 @@ func (m *Identities) GetIds() []uint64 {
 
 // Przestrzenie tożsamości. Przestrzeń to tożsamość najwyższego poziomu i każda tożsamość, której
 // właścicielem jest ta tożsamość (FW-258). Dopasowanie idzie tylko po numerze, nigdy po nazwie.
+// Zgoda obejmuje klientów tych tożsamości, a nie ich działające usługi (delegacja SERVICE): usługę
+// nazywa reguła dla tożsamości. Zakaz obejmuje jednych i drugich.
 type Namespaces struct {
 	// Numery tożsamości najwyższego poziomu, od 1 do 256, bez zera i bez powtórzeń.
 	Ids []uint64 `protobuf:"varint,1,rep,packed,name=ids,proto3" json:"ids,omitempty"`

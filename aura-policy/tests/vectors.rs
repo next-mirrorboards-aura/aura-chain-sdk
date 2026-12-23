@@ -22,7 +22,8 @@ only when they are the canonical encoding of what they decode to. decide: the po
 of a service as proto JSON, the caller (owner null for a top-level identity, roles in the objects \
 of the service, or the text unknown when the guard does not know them until KP6: then only what every \
 set of roles allows is allowed, an allow for a role covers no caller and a deny for a role every \
-caller) and the act: wake and call with the full gRPC path of a method, subscribe with \
+caller; kind is client for a client of the identity and service for the running service itself, \
+which an allow for a namespace does not cover and a deny for a namespace does) and the act: wake and call with the full gRPC path of a method, subscribe with \
 the full proto name of an event. The numbers stand for mania 10, mania/opiekun 11, \
 zamienmieszkanie 20, zamienmieszkanie/stazysta 21, zamienmieszkanie/agent 22, mania-x 30, \
 jan 40. The aura-policy test vectors writes this file (AURA_POLICY_UPDATE_VECTORS=1); the Rust \
@@ -1009,6 +1010,7 @@ fn decide_cases() -> Vec<Value> {
                 "identity": id.to_string(),
                 "owner": owner.map(|owner| owner.to_string()),
                 "roles": roles,
+                "kind": "client",
             },
             "act": act,
             "allow": allow,
@@ -1416,6 +1418,7 @@ fn decide_cases() -> Vec<Value> {
                     "identity": id.to_string(),
                     "owner": owner.map(|owner| owner.to_string()),
                     "roles": "unknown",
+                    "kind": "client",
                 },
                 "act": act,
                 "allow": allow,
@@ -1522,6 +1525,104 @@ fn decide_cases() -> Vec<Value> {
         ])],
         21,
         Some(20),
+        call(ASK),
+        true,
+    );
+
+    // Działająca usługa (delegacja SERVICE): zgoda dla przestrzeni jej nie obejmuje, a zakaz tak.
+    let mut service = |name: &str, policies: Vec<Value>, roles: Value, act: Value, allow: bool| {
+        cases.push(json!({
+            "name": name,
+            "policies": policies,
+            "caller": {
+                "identity": "22",
+                "owner": "20",
+                "roles": roles,
+                "kind": "service",
+            },
+            "act": act,
+            "allow": allow,
+        }));
+    };
+    let none = || json!([]);
+    service(
+        "an allow for a namespace does not cover a service of it",
+        vec![p(vec![call_all("allow", namespaces([20]))])],
+        none(),
+        call(ASK),
+        false,
+    );
+    service(
+        "an allow for a namespace does not let a service of it wake",
+        vec![p(vec![
+            rule("allow", namespaces([20]), true, N::No, N::No),
+            call_all("allow", ids([22])),
+        ])],
+        none(),
+        wake(ASK),
+        false,
+    );
+    service(
+        "an allow for a namespace does not let a service of it subscribe",
+        vec![p(vec![rule(
+            "allow",
+            namespaces([20]),
+            false,
+            N::No,
+            N::All,
+        )])],
+        none(),
+        subscribe(EVENT),
+        false,
+    );
+    service(
+        "an allow for the identity of a service covers the service",
+        vec![p(vec![call_all("allow", ids([22]))])],
+        none(),
+        call(ASK),
+        true,
+    );
+    service(
+        "an allow for anyone covers a service",
+        vec![p(vec![call_all("allow", anyone())])],
+        none(),
+        call(ASK),
+        true,
+    );
+    service(
+        "an allow for a role covers a service with the role",
+        vec![p(vec![call_all("allow", roles(&["client"]))])],
+        json!(["client"]),
+        call(ASK),
+        true,
+    );
+    service(
+        "a deny for a namespace covers a service of it",
+        vec![p(vec![
+            call_all("allow", ids([22])),
+            call_all("deny", namespaces([20])),
+        ])],
+        none(),
+        call(ASK),
+        false,
+    );
+    service(
+        "a deny for a namespace covers a service of unknown roles",
+        vec![p(vec![
+            call_all("allow", anyone()),
+            call_all("deny", namespaces([20])),
+        ])],
+        json!("unknown"),
+        call(ASK),
+        false,
+    );
+    service(
+        "a deny for another namespace does not cover a service",
+        vec![p(vec![
+            call_all("allow", ids([22])),
+            call_all("deny", namespaces([10])),
+        ])],
+        none(),
         call(ASK),
         true,
     );

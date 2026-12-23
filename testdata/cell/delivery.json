@@ -12,7 +12,7 @@
     "signature": "permanent",
     "recipient_guard": "permanent",
     "content": "permanent",
-    "not_a_state_key": "permanent",
+    "wrong_secrets": "permanent",
     "not_for_this_guard": "permanent",
     "key_held": "held",
     "issued_later": "clock_skew"

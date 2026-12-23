@@ -61,6 +61,8 @@ message Identities {
 
 // Przestrzenie tożsamości. Przestrzeń to tożsamość najwyższego poziomu i każda tożsamość, której
 // właścicielem jest ta tożsamość (FW-258). Dopasowanie idzie tylko po numerze, nigdy po nazwie.
+// Zgoda obejmuje klientów tych tożsamości, a nie ich działające usługi (delegacja SERVICE): usługę
+// nazywa reguła dla tożsamości. Zakaz obejmuje jednych i drugich.
 message Namespaces {
   // Numery tożsamości najwyższego poziomu, od 1 do 256, bez zera i bez powtórzeń.
   repeated uint64 ids = 1;

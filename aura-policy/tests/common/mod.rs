@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use aura_policy::proto::aura::policy::v1::ActionPolicy;
-use aura_policy::{Act, Caller, Identity, Policies, Policy, Roles};
+use aura_policy::{Act, Caller, Identity, Kind, Policies, Policy, Roles};
 use buffa::Message;
 use serde::Deserialize;
 
@@ -123,12 +123,13 @@ pub fn policies(all: &[Vec<Spec>]) -> Policies {
 }
 
 /// Fakty testu o dzwoniącym: numer, właściciel (`None` dla tożsamości najwyższego poziomu)
-/// i role w obiektach usługi.
+/// role w obiektach usługi i rodzaj.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Facts {
     pub id: u64,
     pub owner: Option<u64>,
     pub roles: FactRoles,
+    pub kind: Kind,
 }
 
 /// Role dzwoniącego w modelu testu: pełny zbiór albo nieznane (strażnik do KP6).
@@ -188,7 +189,7 @@ impl Facts {
             FactRoles::Complete(roles) => Roles::Complete(roles.iter().cloned().collect()),
             FactRoles::Unknown => Roles::Unknown,
         };
-        Caller::new(identity, roles).unwrap()
+        Caller::new(identity, roles, self.kind).unwrap()
     }
 
     /// Przestrzeń dzwoniącego według FW-258, liczona tu niezależnie od silnika.
@@ -256,7 +257,9 @@ pub fn reference(policies: &[Vec<Spec>], facts: &Facts, want: &Want) -> bool {
     let matches = |spec: &Spec, one: &One| {
         let subject = match &spec.who {
             Subject::Identities(ids) => ids.contains(&facts.id),
-            Subject::Namespaces(ids) => ids.contains(&facts.namespace()),
+            Subject::Namespaces(ids) => {
+                ids.contains(&facts.namespace()) && !(spec.allow && facts.kind == Kind::Service)
+            }
             Subject::Roles(roles) => roles.iter().any(|r| known.contains(r)),
             Subject::Anyone => true,
         };
@@ -370,12 +373,18 @@ pub fn random_spec(rng: &mut Rng) -> Spec {
 pub fn random_facts(rng: &mut Rng) -> Facts {
     let id = 1 + rng.below(8) as u64;
     let owner = (id > 4).then(|| id - 4);
+    let kind = if rng.chance() {
+        Kind::Client
+    } else {
+        Kind::Service
+    };
     // Co piąty dzwoniący ma role nieznane (strażnik do KP6).
     if rng.below(5) == 0 {
         return Facts {
             id,
             owner,
             roles: FactRoles::Unknown,
+            kind,
         };
     }
     let mut roles = BTreeSet::new();
@@ -386,6 +395,7 @@ pub fn random_facts(rng: &mut Rng) -> Facts {
         id,
         owner,
         roles: FactRoles::Complete(roles.into_iter().collect()),
+        kind,
     }
 }
 
@@ -461,6 +471,15 @@ pub struct CallerVector {
     pub identity: String,
     pub owner: Option<String>,
     pub roles: RolesVector,
+    pub kind: KindVector,
+}
+
+/// Rodzaj dzwoniącego w wektorze.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KindVector {
+    Client,
+    Service,
 }
 
 /// Role dzwoniącego w wektorze: lista albo napis `unknown` (role nieznane, strażnik do KP6).
@@ -536,6 +555,10 @@ impl DecideVector {
             roles: match &self.caller.roles {
                 RolesVector::Complete(roles) => FactRoles::Complete(roles.clone()),
                 RolesVector::Unknown(UnknownRoles::Unknown) => FactRoles::Unknown,
+            },
+            kind: match self.caller.kind {
+                KindVector::Client => Kind::Client,
+                KindVector::Service => Kind::Service,
             },
         }
     }

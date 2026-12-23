@@ -138,6 +138,11 @@ coś odpowiada. Robi to każdy, kto czyta wiązanie. Łańcuch zapisuje `Binding
 (`MaxBindingsPerPage`), bez liczenia wszystkich: `count_total` jest odrzucane. Czyta je nadawca
 sekretów (FW-316).
 
+Czy usługa naprawdę działa, mówi moduł Rust `serving`: z dowodzonych odczytów jednej wysokości (cecha
+`Proofs`) łączy wiązanie, stan najmu i środki na koncie depozytu. Samo wiązanie nie wystarcza, bo
+zostaje na łańcuchu po końcu najmu. Powód, dla którego usługa nie działa, to `Idle`, a nieudany odczyt
+to błąd, nigdy „nie działa”. Pytają o to dzwoniący i strażnik, gdy dzwoni usługa.
+
 W Rust wiąże i czyta moduł `binding`. `binding::proven` sprawdza dowód wpisu albo jego braku,
 a `Binding::serving(chain, key)` daje cel (`Target`, z `At::Lease` albo `At::Place`) dopiero wtedy,
 gdy łańcuch Mirrorboards i klucz są tymi, które wołający widzi na najnowszym zaufanym stanie. Wynik,
@@ -332,7 +337,8 @@ wybranych akcji, `subscribe` wszystkich albo wybranych zdarzeń). Reguły nie ma
 - `Policies::decode` czyta wszystkie polityki usługi naraz; nieczytelna jedna czyni nieczytelnym
   cały zbiór, a nieczytelny zbiór to odmowa (FW-256).
 - `Caller` to tożsamość najwyższego poziomu albo członek przestrzeni właściciela, z rolami
-  w składni z FW-277. `Act` przyjmuje tylko nazwy metod i zdarzeń z FW-277.
+  w składni z FW-277 i rodzajem: klient albo działająca usługa. Zgoda dla przestrzeni obejmuje
+  tylko klientów, zakaz obu. `Act` przyjmuje tylko nazwy metod i zdarzeń z FW-277.
 - `decide`: zakaz zawsze wygrywa, bez pasującej zgody odmowa, bez polityk odmowa; kolejność reguł
   i podział na polityki nie mają znaczenia. Obudzenie wymaga zgody na `wake` i na wołaną akcję
   naraz (FW-247). Przestrzeń dzwoniącego to jego właściciel albo, dla tożsamości najwyższego
@@ -506,9 +512,15 @@ generatora `testdata/gen/sender_request.py`.
 Otwarty pakiet (`Delivered`) niesie sekrety, warunki (`Terms`: epoka i skrót konfiguracji są te
 z odbiorcy, czas i wysokość z pakietu) i odbiorcę (`OpenedFor`: najem, usługa, nadawca), dla
 którego komórka go otworzyła. Strażnik komórki dostaje z pakietu tylko klucz stanu z tymi
-danymi: `Delivered::into_state_key` przyjmuje pakiet z jednym sekretem `state-key` o 32 bajtach
-i odmawia każdemu innemu, podając same nazwy. `DeliveredKey` nie ma porównania (klucz nie byłby
+danymi i punkt kontrolny: `Delivered::for_guard` przyjmuje pakiet z dokładnie dwoma sekretami,
+`state-key` o 32 bajtach i `checkpoint`, i odmawia każdemu innemu, podając same nazwy. `DeliveredKey` nie ma porównania (klucz nie byłby
 porównany w stałym czasie) ani klucza w `Debug`.
+
+Punkt kontrolny z dostawy (`aura.cell.v1.Checkpoint`, moduł `checkpoint`) to wysokość i skrót
+nagłówka aury, z podpisem operatora instalacji albo bez (FW-332). Podpis Ed25519 obejmuje domenę
+`aura/checkpoint/v1` i treść z chain-id instalacji (`CheckpointContent`), więc punkt jednej
+instalacji nie przejdzie w drugiej. Czy podpis jest potrzebny, rozstrzyga strażnik.
+
 Komórka, która przyjęła pakiet albo już ma klucz stanu, odpowiada dowodem `held_proof`:
 HMAC-SHA256(klucz stanu, `aura-cell/v1/held` ‖ klucz HPKE tej dostawy). Nadawca sprawdza go
 swoim kluczem stanu (`verify_held`), bo samo „przyjęty” nie mówi, czyj klucz komórka trzyma.

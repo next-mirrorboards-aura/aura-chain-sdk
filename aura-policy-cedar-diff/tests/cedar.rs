@@ -1,8 +1,8 @@
 //! Silnik `aura-policy` i Cedar (`cedar-policy`, FW-257) dają te same decyzje: na wektorach
 //! decyzji i na losowych politykach. Polityka idzie do Cedara przekładem jeden do jednego
-//! (rozpoznanie 2026-12-18, rozdz. 5.2, wariant A): reguła staje się zasadami bez warunków,
-//! jedną na wpis podmiotu, a dzwoniący encją w swojej przestrzeni i w zbiorach uczestników
-//! swoich ról.
+//! (rozpoznanie 2026-12-18, rozdz. 5.2, wariant A): reguła staje się zasadami, jedną
+//! na wpis podmiotu, a dzwoniący encją w swojej przestrzeni i w zbiorach uczestników
+//! swoich ról. Warunek ma tylko zgoda dla przestrzeni: rodzaj dzwoniącego z kontekstu żądania.
 //!
 //! Strona Cedara bierze reguły, fakty o dzwoniącym i czynności z modelu testu, nie z silnika:
 //! przestrzeń dzwoniącego, rozbicie obudzenia na `wake` i wywołanie oraz odmowę przy pustym
@@ -14,9 +14,10 @@ mod common;
 use std::collections::HashSet;
 use std::str::FromStr;
 
-use aura_policy::{Decision, decide};
+use aura_policy::{Decision, Kind, decide};
 use cedar_policy::{
-    Authorizer, Context, Decision as CedarDecision, Entities, Entity, EntityUid, PolicySet, Request,
+    Authorizer, Context, Decision as CedarDecision, Entities, Entity, EntityUid, PolicySet,
+    Request, RestrictedExpression,
 };
 use common::{FactRoles, Facts, Names, One, Spec, Subject, Want};
 
@@ -61,7 +62,7 @@ fn action(one: &One) -> String {
     }
 }
 
-/// Polityki jako zbiór zasad Cedara bez warunków.
+/// Polityki jako zbiór zasad Cedara; warunek ma tylko zgoda dla przestrzeni, bo nie obejmuje usług.
 fn cedar_policies(policies: &[Vec<Spec>]) -> PolicySet {
     let mut text = String::new();
     for spec in policies.iter().flatten() {
@@ -106,9 +107,13 @@ fn cedar_policies(policies: &[Vec<Spec>]) -> PolicySet {
                 .collect(),
             Subject::Anyone => vec!["principal".to_owned()],
         };
+        let condition = match (&spec.who, spec.allow) {
+            (Subject::Namespaces(_), true) => " when { context.client }",
+            _ => "",
+        };
         for principal in principals {
             text.push_str(&format!(
-                "{effect} ({principal}, action in [{actions}], resource == {SERVICE});\n"
+                "{effect} ({principal}, action in [{actions}], resource == {SERVICE}){condition};\n"
             ));
         }
     }
@@ -173,7 +178,11 @@ fn cedar_decide_with(
             uid(&identity(facts.id)),
             uid(&action(one)),
             uid(SERVICE),
-            Context::empty(),
+            Context::from_pairs([(
+                "client".to_owned(),
+                RestrictedExpression::new_bool(facts.kind == Kind::Client),
+            )])
+            .unwrap(),
             None,
         )
         .unwrap();

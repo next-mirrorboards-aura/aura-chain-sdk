@@ -31,7 +31,7 @@ pub const PREFIX: &str = "AURA_GUARD_";
 
 /// Zmienne koperty strażnika, rosnąco: tylko te przyjmuje strażnik, operator i provider. Trzy
 /// punkty łańcuchów ([`ENDPOINTS`]) wpisuje provider, pozostałe najemca.
-pub const NAMES: [&str; 22] = [
+pub const NAMES: [&str; 23] = [
     "AURA_GUARD_AURA",
     "AURA_GUARD_AURA_RPC",
     "AURA_GUARD_BODY_TIMEOUT",
@@ -46,6 +46,7 @@ pub const NAMES: [&str; 22] = [
     "AURA_GUARD_INSTALLATION",
     "AURA_GUARD_LIGHT_TIMEOUT",
     "AURA_GUARD_MAX_CALLS",
+    "AURA_GUARD_OPERATOR",
     "AURA_GUARD_ROOT_REFRESH",
     "AURA_GUARD_SENDER",
     "AURA_GUARD_SERVICE_IDENTITY",
@@ -138,7 +139,7 @@ fn form(name: &str) -> (String, fn(&str) -> bool) {
         "AURA_GUARD_CHECKPOINT_HASH" | WORKLOAD_DIGEST => {
             ("64 lowercase hex digits".to_owned(), is_digest)
         }
-        "AURA_GUARD_SENDER" => (
+        "AURA_GUARD_OPERATOR" | "AURA_GUARD_SENDER" => (
             "64 lowercase hex digits of a point of edwards25519 in its one encoding, outside its small subgroup"
                 .to_owned(),
             is_sender_key,

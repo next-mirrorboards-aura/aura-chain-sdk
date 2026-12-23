@@ -147,7 +147,7 @@ const (
 	RefusalRecipientGuard  Refusal = "recipient_guard"
 	RefusalDecrypt         Refusal = "decrypt"
 	RefusalContent         Refusal = "content"
-	RefusalNotAStateKey    Refusal = "not_a_state_key"
+	RefusalWrongSecrets    Refusal = "wrong_secrets"
 	RefusalKeyHeld         Refusal = "key_held"
 	RefusalIssuedLater     Refusal = "issued_later"
 	RefusalNotForThisGuard Refusal = "not_for_this_guard"
@@ -182,7 +182,7 @@ var Refusals = map[Refusal]Kind{
 	RefusalSignature:       KindPermanent,
 	RefusalRecipientGuard:  KindPermanent,
 	RefusalContent:         KindPermanent,
-	RefusalNotAStateKey:    KindPermanent,
+	RefusalWrongSecrets:    KindPermanent,
 	RefusalNotForThisGuard: KindPermanent,
 	RefusalKeyHeld:         KindHeld,
 	RefusalIssuedLater:     KindClockSkew,

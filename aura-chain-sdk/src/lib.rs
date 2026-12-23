@@ -16,6 +16,7 @@ pub mod catalog;
 pub mod cell;
 #[cfg(feature = "rpc")]
 pub mod chain;
+pub mod checkpoint;
 pub mod class;
 pub mod comet;
 pub mod deployment;
@@ -33,6 +34,7 @@ pub mod provider_token;
 pub mod resource;
 #[cfg(feature = "secrets")]
 pub mod secrets;
+pub mod serving;
 pub mod settlement;
 
 // Zależność tylko dla cechy `zeroize` (klucz prywatny HPKE czyści się przy zwolnieniu).

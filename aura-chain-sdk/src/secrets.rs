@@ -66,6 +66,7 @@ use crate::binding::{ManifestService, Serving};
 use crate::cell::lease::Lease;
 use crate::cell::quote::{self, Isolation, Quote, QuoteError};
 use crate::cell::report_data::{self, HPKE_KEY_BYTES, Service};
+use crate::checkpoint::{self, CHECKPOINT_SECRET};
 
 /// Znacznik podpisu nadawcy i `info` HPKE pakietu.
 pub const PACKAGE_TAG: &[u8] = b"aura-cell/v1/secrets-package";
@@ -94,8 +95,8 @@ impl RngCore for SystemRandom {
 
 impl CryptoRng for SystemRandom {}
 
-/// Nazwa jedynego sekretu pakietu dla strażnika komórki: klucz stanu (FW-302), dokładnie
-/// [`STATE_KEY_BYTES`] bajtów ([`Delivered::into_state_key`]).
+/// Nazwa sekretu pakietu z kluczem stanu strażnika (FW-302), dokładnie [`STATE_KEY_BYTES`] bajtów
+/// ([`Delivered::for_guard`]).
 pub const STATE_KEY_SECRET: &str = "state-key";
 
 /// Długość klucza stanu strażnika.
@@ -556,6 +557,11 @@ impl SenderKey {
     pub fn to_bytes(&self) -> [u8; 32] {
         self.0.to_bytes()
     }
+
+    /// Czy `signature` to podpis tego klucza pod `message` (ZIP-215).
+    pub(crate) fn verifies(&self, signature: &Signature, message: &[u8]) -> bool {
+        self.0.verify(signature, message).is_ok()
+    }
 }
 
 /// Komórka, która otwiera: jej najem i usługa, bieżąca epoka, skrót jej jawnej konfiguracji
@@ -591,13 +597,23 @@ pub struct OpenedFor {
 }
 
 impl Delivered {
-    /// Klucz stanu strażnika z pakietu, który niesie dokładnie jeden sekret [`STATE_KEY_SECRET`]
-    /// o [`STATE_KEY_BYTES`] bajtach, z warunkami pakietu i odbiorcą. Odmowa podaje nazwy
-    /// sekretów, nigdy wartości.
-    pub fn into_state_key(self) -> Result<DeliveredKey, NotAStateKey> {
-        let key = (self.secrets.len() == 1)
-            .then(|| self.secrets.get(STATE_KEY_SECRET))
-            .flatten()
+    /// Klucz stanu i punkt kontrolny dla strażnika z pakietu, który niesie dokładnie sekrety
+    /// [`STATE_KEY_SECRET`] o [`STATE_KEY_BYTES`] bajtach i [`CHECKPOINT_SECRET`], z warunkami pakietu
+    /// i odbiorcą.
+    ///
+    /// # Errors
+    ///
+    /// [`WrongSecrets`] z nazwami sekretów, nigdy z wartościami.
+    pub fn for_guard(self) -> Result<DeliveredKey, WrongSecrets> {
+        let wrong = || WrongSecrets {
+            names: self.secrets.names().map(str::to_owned).collect(),
+        };
+        if self.secrets.len() != 2 {
+            return Err(wrong());
+        }
+        let key = self
+            .secrets
+            .get(STATE_KEY_SECRET)
             .filter(|bytes| bytes.len() == STATE_KEY_BYTES)
             .map(|bytes| {
                 // Wprost na stertę, bez kopii na stosie.
@@ -605,22 +621,28 @@ impl Delivered {
                 key.copy_from_slice(bytes);
                 key
             })
-            .ok_or_else(|| NotAStateKey {
-                names: self.secrets.names().map(str::to_owned).collect(),
-            })?;
+            .ok_or_else(wrong)?;
+        let checkpoint = self
+            .secrets
+            .get(CHECKPOINT_SECRET)
+            .and_then(checkpoint::Delivered::decode)
+            .ok_or_else(wrong)?;
         Ok(DeliveredKey {
             key,
+            checkpoint,
             terms: self.terms,
             opened_for: self.opened_for,
         })
     }
 }
 
-/// Klucz stanu strażnika z otwartego pakietu, warunki pakietu i odbiorca. `Debug` nie pokazuje
+/// Klucz stanu strażnika i punkt kontrolny z otwartego pakietu, warunki pakietu i odbiorca. `Debug` nie pokazuje
 /// klucza, a porównania klucza nie ma (nie byłoby w stałym czasie).
 pub struct DeliveredKey {
     /// Klucz stanu, na stercie.
     pub key: Box<Zeroizing<[u8; STATE_KEY_BYTES]>>,
+    /// Świeży punkt kontrolny aury (FW-332).
+    pub checkpoint: checkpoint::Delivered,
     /// Warunki pakietu.
     pub terms: Terms,
     /// Odbiorca, dla którego komórka otworzyła pakiet.
@@ -631,19 +653,19 @@ impl fmt::Debug for DeliveredKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("DeliveredKey")
+            .field("checkpoint", &self.checkpoint)
             .field("terms", &self.terms)
             .field("opened_for", &self.opened_for)
             .finish_non_exhaustive()
     }
 }
 
-/// Pakiet nie niesie dokładnie jednego sekretu [`STATE_KEY_SECRET`] o [`STATE_KEY_BYTES`]
-/// bajtach.
+/// Pakiet nie niesie dokładnie sekretów [`STATE_KEY_SECRET`] i [`CHECKPOINT_SECRET`] w ich postaci.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error(
-    "the package must hold exactly one secret {STATE_KEY_SECRET} of {STATE_KEY_BYTES} bytes; it holds {names:?}"
+    "the package must hold exactly the secrets {STATE_KEY_SECRET} of {STATE_KEY_BYTES} bytes and {CHECKPOINT_SECRET}, a checkpoint in its one form; it holds {names:?}"
 )]
-pub struct NotAStateKey {
+pub struct WrongSecrets {
     /// Nazwy sekretów pakietu.
     pub names: Vec<String>,
 }
@@ -766,14 +788,13 @@ fn open(
         .filter(|(key, _)| *key != SIGNATURE)
         .cloned()
         .collect();
-    recipient
+    let unsigned = signed(&envelope::encode(FORMAT, header, unsigned));
+    if !recipient
         .sender
-        .0
-        .verify(
-            &Signature::from(signature),
-            &signed(&envelope::encode(FORMAT, header, unsigned)),
-        )
-        .map_err(|_| OpenError::Signature)?;
+        .verifies(&Signature::from(signature), &unsigned)
+    {
+        return Err(OpenError::Signature);
+    }
 
     if lease != recipient.lease.to_string() {
         return Err(OpenError::Recipient("lease"));

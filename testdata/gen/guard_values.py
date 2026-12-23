@@ -2,11 +2,12 @@
 
 One value has one form in the envelope, so one hash of the configuration of the guard: a value
 trimmed, signed, padded, in capitals or in a smaller unit of time is refused, never set right. A
-time is at most a day, in the largest unit that divides it; a sender key is the one encoding of a
-point of edwards25519 outside its small subgroup. A variable left out and the same variable written
-with its default are two configurations, each with its own hash. Go (CheckGuard of
-aura/cell/v1alpha1, at the provider and the operator) and Rust (cell::guard_envelope::check_values,
-in x before a transaction and in the guard at its start) take exactly the cases with no refusal.
+time is at most a day, in the largest unit that divides it; a key of the sender or of the operator
+is the one encoding of a point of edwards25519 outside its small subgroup. A variable left out and
+the same variable written with its default are two configurations, each with its own hash. Go
+(CheckGuard of aura/cell/v1alpha1, at the provider and the operator) and Rust
+(cell::guard_envelope::check_values, in x before a transaction and in the guard at its start) take
+exactly the cases with no refusal.
 
 Run from the repository root:
 
@@ -51,7 +52,8 @@ SPACES = [" ", "\t", "\n", "\r", "\x0b", "\x0c", "\x85", "\xa0", "\u1680", "\u20
 
 TEXTS = ["AURA_GUARD_CHAIN_ID", "AURA_GUARD_INSTALLATION", "AURA_GUARD_SERVICE_IDENTITY",
          "AURA_GUARD_SERVICE_TYPE"]
-DIGESTS = ["AURA_GUARD_CHECKPOINT_HASH", "AURA_GUARD_SENDER", "AURA_GUARD_WORKLOAD_DIGEST"]
+KEYS = ["AURA_GUARD_OPERATOR", "AURA_GUARD_SENDER"]
+DIGESTS = ["AURA_GUARD_CHECKPOINT_HASH", *KEYS, "AURA_GUARD_WORKLOAD_DIGEST"]
 
 # The point arithmetic of edwards25519 (RFC 8032), written apart from the code it checks: a sender
 # key is the one encoding of a point outside the small subgroup.
@@ -172,8 +174,9 @@ def cases():
         one(variable, "0x" + "ab" * 31, False, "with 0x")
         one(variable, " " + "ab" * 32, False, "after a space")
         one(variable, "ag" * 32, False, "not hex")
-    for key, taken, why in SENDER_KEYS:
-        one("AURA_GUARD_SENDER", key, taken, why)
+    for variable in KEYS:
+        for key, taken, why in SENDER_KEYS:
+            one(variable, key, taken, why)
 
     for variable, (least, most) in INTEGERS.items():
         if variable == "AURA_GUARD_MAX_CALLS":

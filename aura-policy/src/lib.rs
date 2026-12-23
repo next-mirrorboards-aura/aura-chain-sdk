@@ -26,14 +26,17 @@
 //!   roli do KP6 nikogo u strażnika nie wpuszcza, a zakaz dla roli zatrzymuje każdego.
 //! - [`Caller`] buduje się z rekordu tożsamości łańcucha: przestrzeń dzwoniącego to właściciel
 //!   z tego rekordu, a nie domysł.
+//! - Zgoda dla przestrzeni obejmuje klientów jej tożsamości, a nie jej usługi ([`Kind`]): kto
+//!   przejmie jedną usługę, nie dostaje przez to wejścia do wszystkich usług tej przestrzeni.
+//!   Zakaz dla przestrzeni obejmuje jednych i drugich.
 
 mod decide;
 mod policy;
 pub mod proto;
 
 pub use decide::{
-    Act, ActError, Caller, CallerError, Decision, Explanation, Identity, Match, Need, Policies,
-    PoliciesError, Roles, Step, decide, explain,
+    Act, ActError, Caller, CallerError, Decision, Explanation, Identity, Kind, Match, Need,
+    Policies, PoliciesError, Roles, Step, decide, explain,
 };
 pub use policy::{
     ANYONE_ROLE, Effect, MAX_ENTRIES, MAX_NAME_BYTES, MAX_POLICY_BYTES, MAX_ROLE_LENGTH, MAX_RULES,

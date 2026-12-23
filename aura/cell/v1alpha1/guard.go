@@ -86,6 +86,7 @@ var GuardEnvelopeNames = []string{
 	"AURA_GUARD_INSTALLATION",
 	"AURA_GUARD_LIGHT_TIMEOUT",
 	"AURA_GUARD_MAX_CALLS",
+	"AURA_GUARD_OPERATOR",
 	"AURA_GUARD_ROOT_REFRESH",
 	"AURA_GUARD_SENDER",
 	"AURA_GUARD_SERVICE_IDENTITY",
@@ -390,7 +391,7 @@ func (f Form) refusal(value string) string {
 
 // GuardForm to jedyny zapis wartości zmiennej koperty name (oprócz adresów, GuardAddress):
 //   - skróty (`CHECKPOINT_HASH`, `WORKLOAD_DIGEST`): 64 małe cyfry hex;
-//   - klucz nadawcy (`SENDER`): 64 małe cyfry hex punktu edwards25519 w jego jedynym zapisie,
+//   - klucz operatora instalacji i klucz nadawcy (`OPERATOR`, `SENDER`): 64 małe cyfry hex punktu edwards25519 w jego jedynym zapisie,
 //     spoza małej podgrupy (jak SenderKey w Rust);
 //   - liczby: zapis dziesiętny bez znaku i zer wiodących (`0` sam), w zakresie zmiennej;
 //   - czasy (`*_TIMEOUT`, `ROOT_REFRESH`): liczba od 1 bez zer wiodących i jednostka `ms`, `s`
@@ -402,7 +403,7 @@ func GuardForm(name string) Form {
 	switch name {
 	case "AURA_GUARD_CHECKPOINT_HASH", GuardWorkloadDigest:
 		return Form{what: "64 lowercase hex digits", takes: isDigest}
-	case "AURA_GUARD_SENDER":
+	case "AURA_GUARD_OPERATOR", "AURA_GUARD_SENDER":
 		return Form{what: "64 lowercase hex digits of a point of edwards25519 in its one encoding, outside its small subgroup", takes: isSenderKey}
 	case "AURA_GUARD_CATALOG_VERSION":
 		return integer(1, math.MaxUint64)

@@ -59,6 +59,19 @@ pub enum Reason {
     PolicyUnavailable,
     /// Przypięta polityka usługi nie wpuszcza dzwoniącego do tej metody.
     PolicyDenied,
+    /// Dzwoni klient tożsamości, która ma wpis usługi: takiej tożsamości używa tylko sama usługa,
+    /// z delegacją `SERVICE`.
+    ClientOfAService,
+    /// Delegacja `SERVICE` jest dla innej instalacji aury niż ta, w której stoi strażnik.
+    CallerInstallation,
+    /// Delegację `SERVICE` pokazuje tożsamość bez wpisu usługi w tej instalacji.
+    CallerNotAService,
+    /// Wiązanie dzwoniącej usługi nie wskazuje najmu ani miejsca z jej delegacji: dzwoni miejsce, w
+    /// którym usługa już nie działa. Odmowa podaje licznik wiązania, które strażnik widzi
+    /// ([`CALLER_BINDING_SEQUENCE_HEADER`]).
+    CallerUnbound,
+    /// Najem, z którego dzwoni usługa, się skończył albo nie ma już środków.
+    CallerLease,
     /// Łańcuch Mirrorboards nie odpowiada.
     ChainUnavailable,
     /// Usługa za strażnikiem nie odpowiada.
@@ -96,7 +109,7 @@ pub enum Reason {
 
 impl Reason {
     /// Wszystkie powody, w kolejności tej tabeli.
-    pub const ALL: [Reason; 34] = [
+    pub const ALL: [Reason; 39] = [
         Self::HeaderMissing,
         Self::HeaderRepeated,
         Self::HeaderInvalid,
@@ -120,6 +133,11 @@ impl Reason {
         Self::BodyTooSlow,
         Self::PolicyUnavailable,
         Self::PolicyDenied,
+        Self::ClientOfAService,
+        Self::CallerInstallation,
+        Self::CallerNotAService,
+        Self::CallerUnbound,
+        Self::CallerLease,
         Self::ChainUnavailable,
         Self::ServiceUnavailable,
         Self::AnswerTooLarge,
@@ -159,6 +177,11 @@ impl Reason {
             Self::BodyTooSlow => "body_too_slow",
             Self::PolicyUnavailable => "policy_unavailable",
             Self::PolicyDenied => "policy_denied",
+            Self::ClientOfAService => "client_of_a_service",
+            Self::CallerInstallation => "caller_installation",
+            Self::CallerNotAService => "caller_not_a_service",
+            Self::CallerUnbound => "caller_unbound",
+            Self::CallerLease => "caller_lease",
             Self::ChainUnavailable => "chain_unavailable",
             Self::ServiceUnavailable => "service_unavailable",
             Self::AnswerTooLarge => "answer_too_large",
@@ -187,8 +210,15 @@ impl Reason {
             | Self::SignatureInvalid
             | Self::TimeOutsideWindow
             | Self::NonceUsed => "unauthenticated",
-            Self::TargetUnknown | Self::TargetNotHere | Self::PolicyDenied => "permission_denied",
+            Self::TargetUnknown
+            | Self::TargetNotHere
+            | Self::PolicyDenied
+            | Self::ClientOfAService
+            | Self::CallerInstallation
+            | Self::CallerNotAService => "permission_denied",
             Self::PolicyUnavailable
+            | Self::CallerUnbound
+            | Self::CallerLease
             | Self::OtherGuard
             | Self::OtherLease
             | Self::OtherPlace
@@ -226,6 +256,11 @@ pub const CATALOG_VERSION_HEADER: &str = "aura-catalog-version";
 /// zostaje dla niego nieznany (jak przy [`CATALOG_VERSION_HEADER`]).
 pub const BINDING_SEQUENCE_HEADER: &str = "aura-binding-sequence";
 
+/// Nagłówek odmowy [`Reason::CallerUnbound`]: licznik wiązania dzwoniącej usługi, które strażnik
+/// widzi, dziesiętnie; 0, gdy nie widzi żadnego. Wyższy od licznika, który zna dzwoniący, mówi mu, że
+/// usługa działa już gdzie indziej.
+pub const CALLER_BINDING_SEQUENCE_HEADER: &str = "aura-caller-binding-sequence";
+
 /// Nagłówek odmowy [`Reason::TimeOutsideWindow`]: czas strażnika w milisekundach od epoki Unix,
 /// dziesiętnie, żeby dzwoniący wiedział, o ile rozjechał się jego zegar.
 pub const GUARD_TIME_HEADER: &str = "aura-guard-time";
@@ -261,6 +296,7 @@ mod tests {
             vectors.headers,
             [
                 ("binding_sequence", BINDING_SEQUENCE_HEADER),
+                ("caller_binding_sequence", CALLER_BINDING_SEQUENCE_HEADER),
                 ("catalog_version", CATALOG_VERSION_HEADER),
                 ("guard_time", GUARD_TIME_HEADER),
             ]

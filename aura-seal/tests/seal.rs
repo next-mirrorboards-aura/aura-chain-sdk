@@ -227,17 +227,17 @@ fn every_refusal_is_named_and_never_shows_the_secret() {
         (
             vec![("--manifest-service", "web")],
             good.clone(),
-            "the binding of the service names another lease",
+            "the binding of the service names another place, lease",
         ),
         (
             vec![("--config-hash", other_config.as_str())],
             good.clone(),
-            "the binding of the service names another lease",
+            "the binding of the service names another place, lease",
         ),
         (
             vec![("--binding", other_lease.as_str())],
             good.clone(),
-            "the binding of the service names another lease",
+            "the binding of the service names another place, lease",
         ),
         (
             vec![("--binding", revoked.as_str())],

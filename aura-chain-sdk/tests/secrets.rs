@@ -7,6 +7,7 @@ use aura_chain_sdk::cell::quote::{
     DEV_MAGIC, Isolation, LOCALNET_CHAIN_ID, NONE_MAGIC, Quote, QuoteError,
 };
 use aura_chain_sdk::cell::report_data::{self, Service};
+use aura_chain_sdk::checkpoint::{self, CHECKPOINT_SECRET};
 use aura_chain_sdk::proto::aura::catalog::v1 as proto;
 use buffa::Message as _;
 use std::cell::RefCell;
@@ -637,10 +638,18 @@ fn the_state_key_is_the_only_secret_of_its_package() {
             },
         }
     };
-    let key = delivered(&[(STATE_KEY_SECRET, &[0x5e; 32])])
-        .into_state_key()
+    let checkpoint = checkpoint::Delivered {
+        height: 70,
+        hash: [7; 32],
+        operator_signature: None,
+    };
+    let point = checkpoint.encode();
+    let point = point.as_slice();
+    let key = delivered(&[(STATE_KEY_SECRET, &[0x5e; 32]), (CHECKPOINT_SECRET, point)])
+        .for_guard()
         .unwrap();
     assert_eq!(**key.key, [0x5e; 32]);
+    assert_eq!(key.checkpoint, checkpoint);
     assert_eq!(key.terms, TERMS);
     assert_eq!(key.opened_for.service.as_str(), "mania/echo");
     // Klucz to bajty 0x5e: ani jako liczby (`94, 94`), ani szesnastkowo (`5e5e`).
@@ -652,23 +661,45 @@ fn the_state_key_is_the_only_secret_of_its_package() {
 
     for (pairs, names) in [
         (
-            vec![(STATE_KEY_SECRET, &[0x5e; 31][..])],
+            vec![(STATE_KEY_SECRET, &[0x5e; 32][..])],
             vec![STATE_KEY_SECRET],
         ),
-        (
-            vec![(STATE_KEY_SECRET, &[0x5e; 33][..])],
-            vec![STATE_KEY_SECRET],
-        ),
-        (vec![("other", &[0x5e; 32][..])], vec!["other"]),
+        (vec![(CHECKPOINT_SECRET, point)], vec![CHECKPOINT_SECRET]),
         (
             vec![
                 (STATE_KEY_SECRET, &[0x5e; 32][..]),
+                (CHECKPOINT_SECRET, &point[1..]),
+            ],
+            vec![CHECKPOINT_SECRET, STATE_KEY_SECRET],
+        ),
+        (
+            vec![
+                (STATE_KEY_SECRET, &[0x5e; 31][..]),
+                (CHECKPOINT_SECRET, point),
+            ],
+            vec![CHECKPOINT_SECRET, STATE_KEY_SECRET],
+        ),
+        (
+            vec![
+                (STATE_KEY_SECRET, &[0x5e; 33][..]),
+                (CHECKPOINT_SECRET, point),
+            ],
+            vec![CHECKPOINT_SECRET, STATE_KEY_SECRET],
+        ),
+        (
+            vec![("other", &[0x5e; 32][..]), (CHECKPOINT_SECRET, point)],
+            vec![CHECKPOINT_SECRET, "other"],
+        ),
+        (
+            vec![
+                (STATE_KEY_SECRET, &[0x5e; 32][..]),
+                (CHECKPOINT_SECRET, point),
                 ("other", &[0x5e; 32][..]),
             ],
-            vec!["other", STATE_KEY_SECRET],
+            vec![CHECKPOINT_SECRET, "other", STATE_KEY_SECRET],
         ),
     ] {
-        let refused = delivered(&pairs).into_state_key().unwrap_err();
+        let refused = delivered(&pairs).for_guard().unwrap_err();
         assert_eq!(refused.names, names);
         let shown = refused.to_string();
         assert!(!shown.contains("94") && !shown.contains("5e"), "{shown}");

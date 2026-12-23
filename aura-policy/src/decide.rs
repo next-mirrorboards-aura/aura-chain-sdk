@@ -34,11 +34,22 @@ pub enum Roles {
     Unknown,
 }
 
+/// Rodzaj dzwoniącego: rodzaj delegacji, którą pokazał.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Klient tożsamości: urządzenie osoby albo narzędzie, z delegacją `CLIENT`.
+    Client,
+    /// Działająca usługa, z delegacją `SERVICE`. Zgoda dla przestrzeni jej nie obejmuje: usługę
+    /// wpuszcza tylko reguła, która ją nazywa, albo reguła dla każdego.
+    Service,
+}
+
 /// Dzwoniący, jak go widzą brama i strażnik po sprawdzeniu podpisu i delegacji.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Caller {
     identity: Identity,
     roles: Roles,
+    kind: Kind,
 }
 
 /// Błąd faktów o dzwoniącym: takich faktów łańcuch ani usługa nie dają.
@@ -56,11 +67,11 @@ pub enum CallerError {
 }
 
 impl Caller {
-    /// Dzwoniący `identity` z rolami `roles` w obiektach usługi, która wskazuje oceniane
-    /// polityki. Wbudowanej roli kitu `anyone` się tu nie podaje: każdego dzwoniącego obejmuje
+    /// Dzwoniący `identity` rodzaju `kind` z rolami `roles` w obiektach usługi, która wskazuje
+    /// oceniane polityki. Wbudowanej roli kitu `anyone` się tu nie podaje: każdego dzwoniącego obejmuje
     /// podmiot `Anyone`, a rola `anyone` w pełnym zbiorze to [`CallerError::Role`]. Role
     /// nieznane ([`Roles::Unknown`]) nie mają składni do sprawdzenia.
-    pub fn new(identity: Identity, roles: Roles) -> Result<Self, CallerError> {
+    pub fn new(identity: Identity, roles: Roles, kind: Kind) -> Result<Self, CallerError> {
         match identity {
             Identity::TopLevel(0) | Identity::Member { id: 0, .. } => {
                 return Err(CallerError::Zero);
@@ -74,7 +85,11 @@ impl Caller {
         {
             return Err(CallerError::Role);
         }
-        Ok(Self { identity, roles })
+        Ok(Self {
+            identity,
+            roles,
+            kind,
+        })
     }
 
     /// Numer tożsamości dzwoniącego.
@@ -103,15 +118,24 @@ impl Caller {
         &self.roles
     }
 
+    /// Rodzaj dzwoniącego.
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
     /// Czy podmiot reguły o skutku `effect` obejmuje dzwoniącego. Przestrzeń obejmuje
     /// dzwoniącego, gdy jest jego przestrzenią; numer tożsamości, która nie jest najwyższego
     /// poziomu, nie wskazuje więc żadnej przestrzeni. Porównanie idzie po numerach, nigdy po
-    /// nazwach. Przy rolach nieznanych zgoda dla ról liczy się jak przy pustym zbiorze ról,
+    /// nazwach. Zgoda dla przestrzeni obejmuje tylko klientów, a zakaz także usługi ([`Kind`]).
+    /// Przy rolach nieznanych zgoda dla ról liczy się jak przy pustym zbiorze ról,
     /// a zakaz jak przy zbiorze wszystkich ról ([`Roles::Unknown`]).
     fn is(&self, who: &Who, effect: Effect) -> bool {
         match (who, &self.roles) {
             (Who::Identities(ids), _) => ids.contains(&self.id()),
-            (Who::Namespaces(ids), _) => ids.contains(&self.namespace()),
+            (Who::Namespaces(ids), _) => {
+                (effect == Effect::Deny || self.kind == Kind::Client)
+                    && ids.contains(&self.namespace())
+            }
             (Who::Participants(roles), Roles::Complete(known)) => !roles.is_disjoint(known),
             // Polityka nie ma pustego zbioru ról (dekoder: `entry_count`), więc zakaz dla ról
             // obejmuje dzwoniącego przy zbiorze wszystkich ról.
@@ -123,10 +147,10 @@ impl Caller {
 
 /// Czynność, o którą prosi dzwoniący; nazwy mają składnię z FW-277.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Act<'a>(Kind<'a>);
+pub struct Act<'a>(Named<'a>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind<'a> {
+enum Named<'a> {
     Wake(&'a str),
     Call(&'a str),
     Subscribe(&'a str),
@@ -142,30 +166,30 @@ impl<'a> Act<'a> {
     /// `wake` i na wywołanie `method` naraz (FW-247).
     pub fn wake(method: &'a str) -> Result<Self, ActError> {
         is_method(method)
-            .then_some(Self(Kind::Wake(method)))
+            .then_some(Self(Named::Wake(method)))
             .ok_or(ActError)
     }
 
     /// Wywołanie metody `method` (pełna ścieżka gRPC).
     pub fn call(method: &'a str) -> Result<Self, ActError> {
         is_method(method)
-            .then_some(Self(Kind::Call(method)))
+            .then_some(Self(Named::Call(method)))
             .ok_or(ActError)
     }
 
     /// Subskrypcja zdarzenia `event` (pełna nazwa proto).
     pub fn subscribe(event: &'a str) -> Result<Self, ActError> {
         is_event(event)
-            .then_some(Self(Kind::Subscribe(event)))
+            .then_some(Self(Named::Subscribe(event)))
             .ok_or(ActError)
     }
 
     /// Czynności, z których każda musi mieć zgodę.
     pub fn needs(self) -> Vec<Need<'a>> {
         match self.0 {
-            Kind::Wake(method) => vec![Need::Wake, Need::Call(method)],
-            Kind::Call(method) => vec![Need::Call(method)],
-            Kind::Subscribe(event) => vec![Need::Subscribe(event)],
+            Named::Wake(method) => vec![Need::Wake, Need::Call(method)],
+            Named::Call(method) => vec![Need::Call(method)],
+            Named::Subscribe(event) => vec![Need::Subscribe(event)],
         }
     }
 }
