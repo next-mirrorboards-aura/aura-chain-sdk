@@ -50,7 +50,8 @@ message WriteContent {
   // po bloku, w którym zapis trafia na łańcuch.
   uint64 expires_at = 13;
   // Konto aury (bech32), z którego jedynie zapis może wejść: łańcuch przyjmuje go tylko
-  // w wiadomości, której podpisującym jest to konto, więc treści nie wyśle nikt, kto ją zobaczył.
+  // w wiadomości, której podpisującym jest to konto, i tylko w transakcji, którą ono podpisało
+  // (nie przez MsgExec konta z grantem ani propozycję), więc treści nie wyśle nikt, kto ją zobaczył.
   string sender = 14;
 }
 

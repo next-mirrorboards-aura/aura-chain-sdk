@@ -47,7 +47,8 @@ type PinContent struct {
 	// odpięciu (polityka 0).
 	Admin string `protobuf:"bytes,7,opt,name=admin,proto3" json:"admin,omitempty"`
 	// Konto aury (bech32), z którego jedynie przypięcie albo odpięcie może wejść: łańcuch przyjmuje je
-	// tylko w wiadomości, której podpisującym jest to konto, więc treści nie wyśle nikt, kto ją zobaczył.
+	// tylko w wiadomości, której podpisującym jest to konto, i tylko w transakcji, którą ono podpisało
+	// (nie przez MsgExec konta z grantem ani propozycję), więc treści nie wyśle nikt, kto ją zobaczył.
 	Sender string `protobuf:"bytes,8,opt,name=sender,proto3" json:"sender,omitempty"`
 }
 

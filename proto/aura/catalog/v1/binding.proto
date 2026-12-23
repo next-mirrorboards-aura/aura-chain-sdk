@@ -38,7 +38,8 @@ message BindingContent {
   // po bloku, w którym wiązanie trafia na łańcuch.
   uint64 expires_at = 11;
   // Konto aury (bech32), z którego jedynie wiązanie albo odwołanie może wejść: łańcuch przyjmuje je
-  // tylko w wiadomości, której podpisującym jest to konto, więc treści nie wyśle nikt, kto ją zobaczył.
+  // tylko w wiadomości, której podpisującym jest to konto, i tylko w transakcji, którą ono podpisało
+  // (nie przez MsgExec konta z grantem ani propozycję), więc treści nie wyśle nikt, kto ją zobaczył.
   string sender = 12;
 }
 

@@ -57,7 +57,8 @@ type BindingContent struct {
 	// po bloku, w którym wiązanie trafia na łańcuch.
 	ExpiresAt uint64 `protobuf:"varint,11,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	// Konto aury (bech32), z którego jedynie wiązanie albo odwołanie może wejść: łańcuch przyjmuje je
-	// tylko w wiadomości, której podpisującym jest to konto, więc treści nie wyśle nikt, kto ją zobaczył.
+	// tylko w wiadomości, której podpisującym jest to konto, i tylko w transakcji, którą ono podpisało
+	// (nie przez MsgExec konta z grantem ani propozycję), więc treści nie wyśle nikt, kto ją zobaczył.
 	Sender string `protobuf:"bytes,12,opt,name=sender,proto3" json:"sender,omitempty"`
 }
 

@@ -28,7 +28,8 @@ message PinContent {
   // odpięciu (polityka 0).
   string admin = 7;
   // Konto aury (bech32), z którego jedynie przypięcie albo odpięcie może wejść: łańcuch przyjmuje je
-  // tylko w wiadomości, której podpisującym jest to konto, więc treści nie wyśle nikt, kto ją zobaczył.
+  // tylko w wiadomości, której podpisującym jest to konto, i tylko w transakcji, którą ono podpisało
+  // (nie przez MsgExec konta z grantem ani propozycję), więc treści nie wyśle nikt, kto ją zobaczył.
   string sender = 8;
 }
 
