@@ -512,7 +512,7 @@ nadawcy) i klient bramy (`SecretsQuote`, `DeliverSecrets`, `LeaseCells`); odmowy
 trzyma też `testdata/cell/delivery.json`, który czyta aura-cell.
 
 `cell::connections` i pakiet Go `aura/cell/connections` to lista połączeń usługi (FW-182): jeden zapis JSON w zmiennej
-`AURA_CONNECT_LIST`, limity i pytanie, czy połączenie pozwala na metodę. Oba czytają `testdata/cell/connections.json`
+`AURA_CONNECTOR_LIST`, limity i pytanie, czy połączenie pozwala na metodę. Oba czytają `testdata/cell/connections.json`
 z niezależnego generatora `testdata/gen/connections.py`.
 
 `cell::connector` (cecha `secrets`) to część łącznika z pakietu sekretów komórki: sekret `connector` z bajtami

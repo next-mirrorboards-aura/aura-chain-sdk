@@ -1,5 +1,5 @@
 //! Lista połączeń usługi: kogo i jakimi metodami jej program może wołać (FW-182, AF-Q330). Jedzie
-//! w kopercie komórki jako [`CONNECT_LIST`], więc obejmuje ją skrót konfiguracji, który wiąże
+//! w kopercie komórki jako [`CONNECTOR_LIST`], więc obejmuje ją skrót konfiguracji, który wiąże
 //! usługę, a zatwierdza ją osoba w `x deploy`. Składa ją `x`, a czytają łącznik (wpuszcza tylko
 //! połączenia z listy), usługa kluczy (daje klucze tylko do zasobów z listy) i provider (otwiera
 //! sieć tylko do usług z listy).
@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Zmienna koperty z listą połączeń; pusta lista to `[]`.
-pub const CONNECT_LIST: &str = "AURA_CONNECT_LIST";
+pub const CONNECTOR_LIST: &str = "AURA_CONNECTOR_LIST";
 
 /// Najwięcej połączeń usługi.
 pub const MOST_CONNECTIONS: usize = 32;
@@ -77,7 +77,7 @@ impl Connections {
         Ok(list)
     }
 
-    /// Lista z wartości [`CONNECT_LIST`]; tylko jej jedyny zapis.
+    /// Lista z wartości [`CONNECTOR_LIST`]; tylko jej jedyny zapis.
     pub fn decode(text: &str) -> Result<Self, ConnectionsError> {
         if text.len() > MOST_LIST_BYTES {
             return Err(ConnectionsError::TooLong(text.len()));

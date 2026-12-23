@@ -18,7 +18,7 @@ import (
 )
 
 // Variable is the variable of the envelope that holds the list; an empty list is "[]".
-const Variable = "AURA_CONNECT_LIST"
+const Variable = "AURA_CONNECTOR_LIST"
 
 const (
 	// MostConnections bounds the connections of a service.
