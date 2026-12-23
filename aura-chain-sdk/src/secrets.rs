@@ -105,10 +105,11 @@ pub const STATE_KEY_BYTES: usize = 32;
 /// Znacznik dowodu, że strażnik trzyma klucz stanu ([`held_proof`]).
 pub const HELD_TAG: &[u8] = b"aura-cell/v1/held";
 
-/// Format koperty pakietu: wersja 1, najwyżej 64 KiB.
+/// Format koperty pakietu: wersja 1, najwyżej 64 KiB, tylko zestaw 1 (podpis nadawcy Ed25519).
 pub const FORMAT: Format = Format {
     version: 1,
     most_bytes: 64 * 1024,
+    suites: &[Suite::One],
 };
 
 /// Najwięcej sekretów w jednym pakiecie.

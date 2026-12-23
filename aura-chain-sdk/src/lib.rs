@@ -6,7 +6,7 @@
 //! rozstrzygnięcie ([`settlement`]), klasy najmów
 //! ([`class`]), opłatę transakcji z ceny gazu ([`fee`]) i jedyny kształt grantu opłat, który
 //! podpisuje skarbiec ([`grant`]), odmowy strażnika komórki ([`guard`]), rejestr zasobów wspólnych usług ([`resource`]), postać kanoniczną pól zasobu programu ([`deploy`]), token do providera ([`provider_token`]) oraz najem, `report_data` i sprawdzenie raportu komórki ([`cell`]) z pakietem jej sekretów (`secrets`,
-//! cecha `secrets`). Te same reguły ma pakiet Go w tym repozytorium (opłatę sprawdza
+//! cecha `secrets`) oraz klucze zasobów z kopertą dla usługi kluczy (`keys`, cecha `keys`). Te same reguły ma pakiet Go w tym repozytorium (opłatę sprawdza
 //! tylko na wektorach, grantu nie ma), a obie implementacje czytają wektory z `testdata/`.
 
 pub mod account;
@@ -25,6 +25,8 @@ pub mod deployment;
 pub mod fee;
 pub mod grant;
 pub mod guard;
+#[cfg(feature = "keys")]
+pub mod keys;
 pub mod light;
 pub mod manifest;
 pub mod market;
@@ -40,5 +42,5 @@ pub mod serving;
 pub mod settlement;
 
 // Zależność tylko dla cechy `zeroize` (klucz prywatny HPKE czyści się przy zwolnieniu).
-#[cfg(feature = "secrets")]
+#[cfg(any(feature = "keys", feature = "secrets"))]
 use x25519_dalek as _;

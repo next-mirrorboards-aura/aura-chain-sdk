@@ -1,0 +1,706 @@
+//! Klucze zasobów (FW-288): ziarno epoki klucza zasobu i wszystko, co z niego wynika, zawinięty
+//! klucz jednej wersji pliku oraz koperta, w której ziarno albo klucz podpisu usługi trafia do usługi
+//! kluczy. Ten sam kod mają skarbiec, usługa kluczy i łącznik komórki.
+//!
+//! **Ziarno epoki** `s_e` (32 losowe bajty, [`Seed`]) daje przez HKDF-SHA256 (bez soli, ikm `s_e`):
+//!
+//! | klucz | `info` |
+//! |---|---|
+//! | `sk_e` (X25519, [`OpenSecret`]), `pk_e` = jego klucz publiczny | [`OPEN_DOMAIN`] ‖ 0x00 ‖ chain-id aury |
+//! | `K_n^e`, klucz nazw schowka | [`NAMES_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (u64 BE) |
+//! | `K_a^e`, klucz znacznika wersji schowka | [`VERSION_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (u64 BE) |
+//!
+//! Domena kończy się bajtem 0x00 (jak `info` w formacie skarbca), chain-id go nie ma, a po chain-id idzie
+//! najwyżej pole stałej długości, więc różne wejścia dają różne `info`. Napisy domen kluczy różnią się od
+//! przedrostków, pod którymi biblioteka zasobu liczy HMAC tymi kluczami.
+//!
+//! **Zawinięty klucz wersji pliku** ([`wrap_file_key`], [`open_file_key`]): HPKE w trybie Base
+//! zestawu 1 do `pk_e`, `info` [`WRAP_INFO`], AAD = chain-id aury ‖ schowek ‖ `id` pliku (32 bajty) ‖
+//! wersja ‖ epoka (liczby u64 BE). Zawinięcie ma [`WRAPPED_BYTES`] bajtów: `enc` i szyfrogram.
+//!
+//! **Koperta sekretu** ([`seal_envelope`], [`read_envelope`]) to koperta FW-208
+//! ([`mirrorboards_chain_sdk::envelope`], format [`ENVELOPE_FORMAT`], tylko zestaw 2) z polami:
+//!
+//! | klucz | pole | typ |
+//! |---|---|---|
+//! | 4 | chain-id aury | napis |
+//! | 5 | chain-id Mirrorboards | napis |
+//! | 6 | organizacja, której klucz tożsamości podpisuje | liczba |
+//! | 7 | rodzaj sekretu (1 ziarno, 2 klucz podpisu usługi) | liczba |
+//! | 8 | usługa przy kluczu podpisu; 0 przy ziarnie | liczba |
+//! | 9 | najem usługi; pusty przy ziarnie i przy miejscu | napis |
+//! | 10 | miejsce usługi; puste przy ziarnie i przy najmie | napis |
+//! | 11 | klucz publiczny sekretu: `pk_e` (32 bajty) albo klucz podpisu (33 bajty) | bajty |
+//! | 12 | odbiorca: numer tożsamości usługi kluczy | liczba |
+//! | 13 | klucz X25519 odbiorcy | 32 bajty |
+//! | 14 | czas utworzenia (sekundy uniksowe) | liczba |
+//! | 15 | `enc` HPKE | 32 bajty |
+//! | 16 | szyfrogram sekretu | 48 bajtów |
+//! | 17 | podpis secp256k1 (r ‖ s, niskie s) | 64 bajty |
+//!
+//! Epoka nagłówka to epoka ziarna albo licznik wiązania, z którym powstał klucz podpisu. HPKE
+//! zestawu 1 z `info` [`ENVELOPE_SEAL`] szyfruje 32 bajty sekretu z AAD = kodowanie koperty z polami
+//! 4–14. Podpis obejmuje SHA-256([`ENVELOPE_SIGN`] ‖ kodowanie koperty z polami 4–16), więc nagłówek,
+//! każde pole i szyfrogram. Czytelnik sprawdza rozmiar, nagłówek, kształt pól i ich zgodność
+//! z rodzajem, potem podpis kluczem, który poda, a dopiero potem odszyfrowuje; otwarty sekret musi
+//! dawać klucz publiczny z pola 11. Każda odmowa ma nazwę ([`KeysError`]).
+//!
+//! Każda kopia sekretu jest w [`Zeroizing`] albo w kluczu, który czyści się przy zwolnieniu.
+
+use std::fmt;
+
+use curve25519_dalek::montgomery::MontgomeryPoint;
+use hkdf::Hkdf;
+use hpke::aead::AesGcm256;
+use hpke::kdf::HkdfSha256;
+use hpke::kem::X25519HkdfSha256;
+use hpke::rand_core::{CryptoRng, RngCore};
+use hpke::{Deserializable, OpModeR, OpModeS, Serializable};
+use k256::ecdsa::signature::Verifier as _;
+use k256::ecdsa::{Signature, SigningKey, VerifyingKey};
+use mirrorboards_chain_sdk::envelope::{self, EnvelopeError, Format, Header, Suite, cbor};
+use sha2::Sha256;
+use thiserror::Error;
+use zeroize::Zeroizing;
+
+type Kem = X25519HkdfSha256;
+
+/// Długość ziarna, klucza nazw, klucza znacznika wersji, klucza wersji pliku i klucza X25519.
+pub const KEY_BYTES: usize = 32;
+
+/// Długość klucza publicznego secp256k1 w kopercie (SEC 1, skompresowany).
+pub const SIGNING_PUBLIC_BYTES: usize = 33;
+
+/// Długość zawiniętego klucza wersji pliku: `enc` (32) i szyfrogram (32 + 16).
+pub const WRAPPED_BYTES: usize = 80;
+
+/// Domena klucza do otwierania epoki (`sk_e`), z bajtem 0x00 na końcu.
+pub const OPEN_DOMAIN: &[u8] = b"aura/resource/open-key/v1\0";
+
+/// Domena klucza nazw schowka XS3 (`K_n^e`), z bajtem 0x00 na końcu.
+pub const NAMES_DOMAIN: &[u8] = b"aura/xs3/names-key/v1\0";
+
+/// Domena klucza znacznika wersji schowka XS3 (`K_a^e`), z bajtem 0x00 na końcu.
+pub const VERSION_DOMAIN: &[u8] = b"aura/xs3/version-key/v1\0";
+
+/// `info` HPKE zawiniętego klucza wersji pliku.
+pub const WRAP_INFO: &[u8] = b"aura/xs3/wrap/v1";
+
+/// `info` HPKE koperty.
+pub const ENVELOPE_SEAL: &[u8] = b"aura/keys/envelope/seal/v1";
+
+/// Znacznik na początku treści, którą podpisuje klucz tożsamości organizacji.
+pub const ENVELOPE_SIGN: &[u8] = b"aura/keys/envelope/sign/v1";
+
+/// Format koperty sekretu: wersja 1, najwyżej 4 KiB, tylko zestaw 2.
+pub const ENVELOPE_FORMAT: Format = Format {
+    version: 1,
+    most_bytes: 4096,
+    suites: &[Suite::Two],
+};
+
+const AURA_CHAIN: u64 = 4;
+const MIRRORBOARDS_CHAIN: u64 = 5;
+const ORGANIZATION: u64 = 6;
+const KIND: u64 = 7;
+const SUBJECT: u64 = 8;
+const LEASE: u64 = 9;
+const PLACE: u64 = 10;
+const PUBLIC_KEY: u64 = 11;
+const RECIPIENT: u64 = 12;
+const RECIPIENT_KEY: u64 = 13;
+const CREATED_AT: u64 = 14;
+const ENC: u64 = 15;
+const CIPHERTEXT: u64 = 16;
+const SIGNATURE: u64 = 17;
+
+/// Odmowa z nazwą.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum KeysError {
+    #[error("the key is not a canonical X25519 public key of the curve outside its small subgroup")]
+    PublicKey,
+    #[error("the wrapped key does not open with this key and these bindings")]
+    Wrapped,
+    #[error("the wrapped key has {0} bytes, not {WRAPPED_BYTES}")]
+    WrappedSize(usize),
+    #[error("the envelope: {0}")]
+    Envelope(#[from] EnvelopeError),
+    #[error("the field {0} of the envelope does not fit its kind of secret")]
+    Field(&'static str),
+    #[error("the signature is not the one of the organization over the envelope")]
+    Signature,
+    #[error("the envelope is not for this recipient key")]
+    Recipient,
+    #[error("the envelope does not open with the key of the recipient")]
+    Opens,
+    #[error("the secret of the envelope does not give its public key")]
+    SecretPublicKey,
+}
+
+/// 32 bajty klucza symetrycznego (klucz nazw, klucz znacznika wersji, klucz wersji pliku);
+/// czyszczone przy zwolnieniu, bez treści w `Debug`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Key32(Zeroizing<[u8; KEY_BYTES]>);
+
+impl Key32 {
+    /// Klucz z bajtów `bytes`.
+    pub fn from_bytes(bytes: [u8; KEY_BYTES]) -> Self {
+        Self(Zeroizing::new(bytes))
+    }
+
+    /// Bajty klucza.
+    pub fn expose(&self) -> &[u8; KEY_BYTES] {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Key32 {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Key32(..)")
+    }
+}
+
+/// Ziarno jednej epoki klucza zasobu.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Seed(Zeroizing<[u8; KEY_BYTES]>);
+
+impl Seed {
+    /// Nowe ziarno z `rng`.
+    pub fn generate<R: CryptoRng + RngCore>(rng: &mut R) -> Self {
+        let mut bytes = Zeroizing::new([0; KEY_BYTES]);
+        rng.fill_bytes(bytes.as_mut());
+        Self(bytes)
+    }
+
+    /// Ziarno z bajtów `bytes` (otwarty rekord skarbca albo otwarta koperta).
+    pub fn from_bytes(bytes: Zeroizing<[u8; KEY_BYTES]>) -> Self {
+        Self(bytes)
+    }
+
+    /// Bajty ziarna; wychodzą tylko do koperty i do rekordu skarbca.
+    pub fn expose(&self) -> &[u8; KEY_BYTES] {
+        &self.0
+    }
+
+    /// Klucz do otwierania tej epoki na aurze `aura_chain_id`.
+    pub fn open_secret(&self, aura_chain_id: &str) -> OpenSecret {
+        let private = self.expand(&[OPEN_DOMAIN, aura_chain_id.as_bytes()]);
+        OpenSecret::from_bytes(private)
+    }
+
+    /// `pk_e`: klucz publiczny do otwierania tej epoki na aurze `aura_chain_id`.
+    pub fn public_key(&self, aura_chain_id: &str) -> [u8; KEY_BYTES] {
+        self.open_secret(aura_chain_id).public
+    }
+
+    /// `K_n^e`: klucz nazw schowka `bucket` na aurze `aura_chain_id`.
+    pub fn names_key(&self, aura_chain_id: &str, bucket: u64) -> Key32 {
+        Key32(self.expand(&[
+            NAMES_DOMAIN,
+            aura_chain_id.as_bytes(),
+            &bucket.to_be_bytes(),
+        ]))
+    }
+
+    /// `K_a^e`: klucz znacznika wersji schowka `bucket` na aurze `aura_chain_id`.
+    pub fn version_key(&self, aura_chain_id: &str, bucket: u64) -> Key32 {
+        Key32(self.expand(&[
+            VERSION_DOMAIN,
+            aura_chain_id.as_bytes(),
+            &bucket.to_be_bytes(),
+        ]))
+    }
+
+    fn expand(&self, info: &[&[u8]]) -> Zeroizing<[u8; KEY_BYTES]> {
+        let mut out = Zeroizing::new([0; KEY_BYTES]);
+        Hkdf::<Sha256>::new(None, self.0.as_ref())
+            .expand_multi_info(info, out.as_mut())
+            .expect("HKDF-SHA256 gives 32 bytes");
+        out
+    }
+}
+
+impl fmt::Debug for Seed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Seed(..)")
+    }
+}
+
+/// Klucz X25519 do otwierania jednej epoki zasobu (`sk_e`) z jego kluczem publicznym.
+pub struct OpenSecret {
+    private: <Kem as hpke::Kem>::PrivateKey,
+    public: [u8; KEY_BYTES],
+}
+
+impl OpenSecret {
+    /// Klucz z bajtów `bytes` (wyprowadzonych z ziarna albo z pakietu łącznika).
+    pub fn from_bytes(bytes: Zeroizing<[u8; KEY_BYTES]>) -> Self {
+        let private = <Kem as hpke::Kem>::PrivateKey::from_bytes(bytes.as_ref())
+            .expect("X25519 takes any 32 bytes as a private key");
+        let public = <Kem as hpke::Kem>::sk_to_pk(&private).to_bytes().into();
+        Self { private, public }
+    }
+
+    /// Bajty klucza prywatnego, do pakietu łącznika.
+    pub fn expose(&self) -> Zeroizing<[u8; KEY_BYTES]> {
+        Zeroizing::new(self.private.to_bytes().into())
+    }
+
+    /// Klucz publiczny (`pk_e`).
+    pub fn public(&self) -> &[u8; KEY_BYTES] {
+        &self.public
+    }
+}
+
+impl fmt::Debug for OpenSecret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("OpenSecret")
+            .field("public", &hex::encode(self.public))
+            .finish_non_exhaustive()
+    }
+}
+
+/// Klucz publiczny X25519 z bajtów z zewnątrz (opis zasobu, wiązanie usługi kluczy): 32 bajty
+/// w zapisie kanonicznym (współrzędna `u` mniejsza od 2^255 − 19), punkt krzywej, nie skrętu, poza
+/// podgrupą małego rzędu.
+pub fn x25519_public(bytes: &[u8]) -> Result<[u8; KEY_BYTES], KeysError> {
+    let bytes: [u8; KEY_BYTES] = bytes.try_into().map_err(|_| KeysError::PublicKey)?;
+    if !canonical(&bytes) {
+        return Err(KeysError::PublicKey);
+    }
+    match MontgomeryPoint(bytes).to_edwards(0) {
+        Some(point) if !point.is_small_order() => Ok(bytes),
+        _ => Err(KeysError::PublicKey),
+    }
+}
+
+/// Czy `u` (little-endian) jest mniejsze od p = 2^255 − 19.
+fn canonical(u: &[u8; KEY_BYTES]) -> bool {
+    if u[31] & 0x80 != 0 {
+        return false;
+    }
+    // u ≥ p tylko wtedy, gdy u[31] = 0x7f, u[1..31] = 0xff i u[0] ≥ 0xed.
+    !(u[31] == 0x7f && u[1..31].iter().all(|b| *b == 0xff) && u[0] >= 0xed)
+}
+
+/// Gdzie leży zawinięty klucz wersji pliku: AAD zawinięcia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WrapPlace<'a> {
+    pub aura_chain_id: &'a str,
+    pub bucket: u64,
+    pub file: [u8; KEY_BYTES],
+    pub version: u64,
+    pub epoch: u64,
+}
+
+impl WrapPlace<'_> {
+    fn aad(&self) -> Vec<u8> {
+        [
+            self.aura_chain_id.as_bytes(),
+            &self.bucket.to_be_bytes(),
+            &self.file,
+            &self.version.to_be_bytes(),
+            &self.epoch.to_be_bytes(),
+        ]
+        .concat()
+    }
+}
+
+/// Zawija klucz wersji pliku `key` do `pk_e` epoki `place.epoch`.
+pub fn wrap_file_key<R: CryptoRng + RngCore>(
+    public_key: &[u8; KEY_BYTES],
+    place: &WrapPlace<'_>,
+    key: &Key32,
+    rng: &mut R,
+) -> Result<[u8; WRAPPED_BYTES], KeysError> {
+    let recipient = <Kem as hpke::Kem>::PublicKey::from_bytes(&x25519_public(public_key)?)
+        .map_err(|_| KeysError::PublicKey)?;
+    let (enc, sealed) = hpke::single_shot_seal::<AesGcm256, HkdfSha256, Kem, R>(
+        &OpModeS::Base,
+        &recipient,
+        WRAP_INFO,
+        key.expose(),
+        &place.aad(),
+        rng,
+    )
+    .map_err(|_| KeysError::PublicKey)?;
+    let mut wrapped = [0; WRAPPED_BYTES];
+    wrapped[..KEY_BYTES].copy_from_slice(&enc.to_bytes());
+    wrapped[KEY_BYTES..].copy_from_slice(&sealed);
+    Ok(wrapped)
+}
+
+/// Otwiera zawinięty klucz wersji pliku kluczem epoki `secret`.
+pub fn open_file_key(
+    secret: &OpenSecret,
+    place: &WrapPlace<'_>,
+    wrapped: &[u8],
+) -> Result<Key32, KeysError> {
+    if wrapped.len() != WRAPPED_BYTES {
+        return Err(KeysError::WrappedSize(wrapped.len()));
+    }
+    let (enc, sealed) = wrapped.split_at(KEY_BYTES);
+    let enc = <Kem as hpke::Kem>::EncappedKey::from_bytes(enc).map_err(|_| KeysError::Wrapped)?;
+    let key = Zeroizing::new(
+        hpke::single_shot_open::<AesGcm256, HkdfSha256, Kem>(
+            &OpModeR::Base,
+            &secret.private,
+            &enc,
+            WRAP_INFO,
+            sealed,
+            &place.aad(),
+        )
+        .map_err(|_| KeysError::Wrapped)?,
+    );
+    let key: [u8; KEY_BYTES] = key.as_slice().try_into().map_err(|_| KeysError::Wrapped)?;
+    Ok(Key32::from_bytes(key))
+}
+
+/// Kto trzyma klucz podpisu usługi: najem albo miejsce.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Holder {
+    /// Najem `owner/dseq/gseq/oseq/provider`.
+    Lease(String),
+    /// Miejsce usługi.
+    Place(String),
+}
+
+/// Sekret koperty z jego kluczem publicznym.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Sealed {
+    /// Ziarno epoki zasobu; `public_key` = `pk_e`.
+    ResourceSeed { public_key: [u8; KEY_BYTES] },
+    /// Klucz podpisu usługi `service` trzymany przez `holder`.
+    ServiceSigning {
+        service: u64,
+        holder: Holder,
+        public_key: [u8; SIGNING_PUBLIC_BYTES],
+    },
+}
+
+/// Jawna część koperty: pola 4–14 i epoka nagłówka.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvelopeHeader {
+    pub aura_chain_id: String,
+    pub mirrorboards_chain_id: String,
+    pub organization: u64,
+    pub epoch: u64,
+    pub sealed: Sealed,
+    pub recipient: u64,
+    pub recipient_key: [u8; KEY_BYTES],
+    pub created_at: u64,
+}
+
+impl EnvelopeHeader {
+    fn fields(&self) -> Vec<(u64, cbor::Value)> {
+        let (kind, subject, lease, place, public_key): (u64, u64, &str, &str, &[u8]) =
+            match &self.sealed {
+                Sealed::ResourceSeed { public_key } => (1, 0, "", "", public_key),
+                Sealed::ServiceSigning {
+                    service,
+                    holder,
+                    public_key,
+                } => match holder {
+                    Holder::Lease(lease) => (2, *service, lease, "", public_key),
+                    Holder::Place(place) => (2, *service, "", place, public_key),
+                },
+            };
+        vec![
+            (AURA_CHAIN, cbor::text(&self.aura_chain_id)),
+            (MIRRORBOARDS_CHAIN, cbor::text(&self.mirrorboards_chain_id)),
+            (ORGANIZATION, cbor::uint(self.organization)),
+            (KIND, cbor::uint(kind)),
+            (SUBJECT, cbor::uint(subject)),
+            (LEASE, cbor::text(lease)),
+            (PLACE, cbor::text(place)),
+            (PUBLIC_KEY, cbor::bytes(public_key)),
+            (RECIPIENT, cbor::uint(self.recipient)),
+            (RECIPIENT_KEY, cbor::bytes(&self.recipient_key)),
+            (CREATED_AT, cbor::uint(self.created_at)),
+        ]
+    }
+
+    fn envelope_header(&self) -> Header {
+        Header {
+            suite: Suite::Two,
+            epoch: self.epoch,
+        }
+    }
+
+    /// Sprawdza zgodność pól z rodzajem sekretu, tak jak czytelnik.
+    fn check(&self) -> Result<(), KeysError> {
+        x25519_public(&self.recipient_key).map_err(|_| KeysError::Field("recipient key"))?;
+        if self.organization == 0 {
+            return Err(KeysError::Field("organization"));
+        }
+        if self.recipient == 0 {
+            return Err(KeysError::Field("recipient"));
+        }
+        if self.aura_chain_id.is_empty() || self.mirrorboards_chain_id.is_empty() {
+            return Err(KeysError::Field("chain"));
+        }
+        match &self.sealed {
+            Sealed::ResourceSeed { public_key } => {
+                x25519_public(public_key).map_err(|_| KeysError::Field("public key"))?;
+                if self.epoch == 0 {
+                    return Err(KeysError::Field("epoch"));
+                }
+            }
+            Sealed::ServiceSigning {
+                service,
+                holder,
+                public_key,
+            } => {
+                signing_public(public_key).ok_or(KeysError::Field("public key"))?;
+                if *service == 0 {
+                    return Err(KeysError::Field("subject"));
+                }
+                match holder {
+                    Holder::Lease(lease) if lease.is_empty() => {
+                        return Err(KeysError::Field("lease"));
+                    }
+                    Holder::Place(place) if place.is_empty() => {
+                        return Err(KeysError::Field("place"));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Skompresowany klucz publiczny secp256k1: 33 bajty, przedrostek 0x02 albo 0x03, punkt krzywej.
+fn signing_public(bytes: &[u8]) -> Option<VerifyingKey> {
+    if bytes.len() != SIGNING_PUBLIC_BYTES || !matches!(bytes[0], 0x02 | 0x03) {
+        return None;
+    }
+    VerifyingKey::from_sec1_bytes(bytes).ok()
+}
+
+/// Koperta przed podpisem: zaszyfrowany sekret i bajty do podpisu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsignedEnvelope {
+    header: EnvelopeHeader,
+    enc: [u8; KEY_BYTES],
+    ciphertext: Vec<u8>,
+}
+
+impl UnsignedEnvelope {
+    /// Jawna część koperty.
+    pub fn header(&self) -> &EnvelopeHeader {
+        &self.header
+    }
+
+    /// Treść, którą podpisuje klucz tożsamości organizacji: [`ENVELOPE_SIGN`] ‖ kodowanie koperty
+    /// z polami 4–16. Podpis to ECDSA secp256k1 nad SHA-256 tej treści, z niskim s.
+    pub fn signed_message(&self) -> Vec<u8> {
+        [ENVELOPE_SIGN, &self.encode(None)].concat()
+    }
+
+    /// Koperta z podpisem `signature` (64 bajty r ‖ s). Podpisu nie sprawdza: robi to czytelnik.
+    pub fn with_signature(&self, signature: &[u8; 64]) -> Vec<u8> {
+        self.encode(Some(signature))
+    }
+
+    fn encode(&self, signature: Option<&[u8; 64]>) -> Vec<u8> {
+        let mut fields = self.header.fields();
+        fields.push((ENC, cbor::bytes(&self.enc)));
+        fields.push((CIPHERTEXT, cbor::bytes(&self.ciphertext)));
+        if let Some(signature) = signature {
+            fields.push((SIGNATURE, cbor::bytes(signature)));
+        }
+        envelope::encode(ENVELOPE_FORMAT, self.header.envelope_header(), fields)
+    }
+}
+
+/// Szyfruje sekret `secret` (ziarno albo klucz prywatny secp256k1) do usługi kluczy z nagłówka.
+/// Sprawdza, że nagłówek jest poprawny, a sekret daje klucz publiczny z nagłówka.
+pub fn seal_envelope<R: CryptoRng + RngCore>(
+    header: EnvelopeHeader,
+    secret: &Zeroizing<[u8; KEY_BYTES]>,
+    rng: &mut R,
+) -> Result<UnsignedEnvelope, KeysError> {
+    header.check()?;
+    if !gives_public_key(&header, secret) {
+        return Err(KeysError::SecretPublicKey);
+    }
+    let recipient = <Kem as hpke::Kem>::PublicKey::from_bytes(&header.recipient_key)
+        .map_err(|_| KeysError::Field("recipient key"))?;
+    let aad = envelope::encode(ENVELOPE_FORMAT, header.envelope_header(), header.fields());
+    let (enc, ciphertext) = hpke::single_shot_seal::<AesGcm256, HkdfSha256, Kem, R>(
+        &OpModeS::Base,
+        &recipient,
+        ENVELOPE_SEAL,
+        secret.as_ref(),
+        &aad,
+        rng,
+    )
+    .map_err(|_| KeysError::Field("recipient key"))?;
+    Ok(UnsignedEnvelope {
+        header,
+        enc: enc.to_bytes().into(),
+        ciphertext,
+    })
+}
+
+fn gives_public_key(header: &EnvelopeHeader, secret: &Zeroizing<[u8; KEY_BYTES]>) -> bool {
+    match &header.sealed {
+        Sealed::ResourceSeed { public_key } => {
+            Seed::from_bytes(secret.clone()).public_key(&header.aura_chain_id) == *public_key
+        }
+        Sealed::ServiceSigning { public_key, .. } => SigningKey::from_slice(secret.as_ref())
+            .is_ok_and(|key| {
+                key.verifying_key().to_encoded_point(true).as_bytes() == public_key.as_slice()
+            }),
+    }
+}
+
+/// Przeczytana koperta: nagłówek sprawdzony z rodzajem, podpis jeszcze nie.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadEnvelope {
+    unsigned: UnsignedEnvelope,
+    signature: [u8; 64],
+}
+
+/// Czyta kopertę z `bytes`: rozmiar, nagłówek FW-208 (wersja, zestaw 2), pola i ich zgodność z rodzajem.
+pub fn read_envelope(bytes: &[u8]) -> Result<ReadEnvelope, KeysError> {
+    let opened = envelope::decode(ENVELOPE_FORMAT, bytes)?.only(&[
+        AURA_CHAIN,
+        MIRRORBOARDS_CHAIN,
+        ORGANIZATION,
+        KIND,
+        SUBJECT,
+        LEASE,
+        PLACE,
+        PUBLIC_KEY,
+        RECIPIENT,
+        RECIPIENT_KEY,
+        CREATED_AT,
+        ENC,
+        CIPHERTEXT,
+        SIGNATURE,
+    ])?;
+    let text =
+        |key| -> Result<String, KeysError> { Ok(cbor::as_text(opened.required(key)?)?.to_owned()) };
+    let uint = |key| -> Result<u64, KeysError> { Ok(cbor::as_uint(opened.required(key)?)?) };
+    let kind = uint(KIND)?;
+    let subject = uint(SUBJECT)?;
+    let lease = text(LEASE)?;
+    let place = text(PLACE)?;
+    let public_key = cbor::as_bytes(opened.required(PUBLIC_KEY)?)?;
+    let sealed = match kind {
+        1 => {
+            if subject != 0 || !lease.is_empty() || !place.is_empty() {
+                return Err(KeysError::Field("resource seed"));
+            }
+            Sealed::ResourceSeed {
+                public_key: public_key
+                    .try_into()
+                    .map_err(|_| KeysError::Field("public key"))?,
+            }
+        }
+        2 => {
+            let holder = match (lease.is_empty(), place.is_empty()) {
+                (false, true) => Holder::Lease(lease),
+                (true, false) => Holder::Place(place),
+                _ => return Err(KeysError::Field("holder")),
+            };
+            Sealed::ServiceSigning {
+                service: subject,
+                holder,
+                public_key: public_key
+                    .try_into()
+                    .map_err(|_| KeysError::Field("public key"))?,
+            }
+        }
+        _ => return Err(KeysError::Field("kind")),
+    };
+    let header = EnvelopeHeader {
+        aura_chain_id: text(AURA_CHAIN)?,
+        mirrorboards_chain_id: text(MIRRORBOARDS_CHAIN)?,
+        organization: uint(ORGANIZATION)?,
+        epoch: opened.header.epoch,
+        sealed,
+        recipient: uint(RECIPIENT)?,
+        recipient_key: cbor::as_array(opened.required(RECIPIENT_KEY)?)?,
+        created_at: uint(CREATED_AT)?,
+    };
+    header.check()?;
+    let ciphertext = cbor::as_bytes(opened.required(CIPHERTEXT)?)?;
+    if ciphertext.len() != KEY_BYTES + 16 {
+        return Err(KeysError::Field("ciphertext"));
+    }
+    Ok(ReadEnvelope {
+        unsigned: UnsignedEnvelope {
+            header,
+            enc: cbor::as_array(opened.required(ENC)?)?,
+            ciphertext: ciphertext.to_vec(),
+        },
+        signature: cbor::as_array(opened.required(SIGNATURE)?)?,
+    })
+}
+
+impl ReadEnvelope {
+    /// Jawna część koperty.
+    pub fn header(&self) -> &EnvelopeHeader {
+        &self.unsigned.header
+    }
+
+    /// Sprawdza podpis kluczem tożsamości `organization_key` (33 bajty), który czytelnik wziął
+    /// z łańcucha dla organizacji z nagłówka. Wysokie s to odmowa.
+    pub fn verify(self, organization_key: &[u8]) -> Result<VerifiedEnvelope, KeysError> {
+        let key = signing_public(organization_key).ok_or(KeysError::Signature)?;
+        let signature = Signature::from_slice(&self.signature).map_err(|_| KeysError::Signature)?;
+        key.verify(&self.unsigned.signed_message(), &signature)
+            .map_err(|_| KeysError::Signature)?;
+        Ok(VerifiedEnvelope(self.unsigned))
+    }
+}
+
+/// Koperta z podpisem sprawdzonym kluczem organizacji.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedEnvelope(UnsignedEnvelope);
+
+impl VerifiedEnvelope {
+    /// Jawna część koperty.
+    pub fn header(&self) -> &EnvelopeHeader {
+        &self.0.header
+    }
+
+    /// Otwiera sekret kluczem odbiorcy `recipient` (prywatny X25519 usługi kluczy) i sprawdza, że
+    /// daje klucz publiczny z nagłówka.
+    pub fn open(
+        &self,
+        recipient: &Zeroizing<[u8; KEY_BYTES]>,
+    ) -> Result<Zeroizing<[u8; KEY_BYTES]>, KeysError> {
+        let header = &self.0.header;
+        let private = <Kem as hpke::Kem>::PrivateKey::from_bytes(recipient.as_ref())
+            .map_err(|_| KeysError::Recipient)?;
+        let public: [u8; KEY_BYTES] = <Kem as hpke::Kem>::sk_to_pk(&private).to_bytes().into();
+        if public != header.recipient_key {
+            return Err(KeysError::Recipient);
+        }
+        let enc = <Kem as hpke::Kem>::EncappedKey::from_bytes(&self.0.enc)
+            .map_err(|_| KeysError::Opens)?;
+        let aad = envelope::encode(ENVELOPE_FORMAT, header.envelope_header(), header.fields());
+        let secret = Zeroizing::new(
+            hpke::single_shot_open::<AesGcm256, HkdfSha256, Kem>(
+                &OpModeR::Base,
+                &private,
+                &enc,
+                ENVELOPE_SEAL,
+                &self.0.ciphertext,
+                &aad,
+            )
+            .map_err(|_| KeysError::Opens)?,
+        );
+        let secret: Zeroizing<[u8; KEY_BYTES]> =
+            Zeroizing::new(secret.as_slice().try_into().map_err(|_| KeysError::Opens)?);
+        if !gives_public_key(header, &secret) {
+            return Err(KeysError::SecretPublicKey);
+        }
+        Ok(secret)
+    }
+}

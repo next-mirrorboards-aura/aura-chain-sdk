@@ -17,6 +17,7 @@ curve25519-dalek = { workspace = true }
 ed25519-consensus = { workspace = true, optional = true }
 hex = { workspace = true }
 getrandom = { workspace = true, optional = true }
+hkdf = { workspace = true, optional = true }
 hmac = { workspace = true, optional = true }
 hpke = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
@@ -56,10 +57,13 @@ rpc = [
 # Pakiet sekretów komórki (`secrets`): HPKE i podpis nadawcy. hpke ciągnie AEAD z `getrandom`
 # 0.2, który nie buduje się do przeglądarki, więc to osobna cecha nadawcy i komórki.
 secrets = ["dep:ed25519-consensus", "dep:getrandom", "dep:hmac", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
+# Klucze zasobów (`keys`): ziarno epoki, zawinięty klucz wersji pliku i koperta sekretu dla usługi
+# kluczy. Też HPKE, więc też poza przeglądarką.
+keys = ["dep:getrandom", "dep:hkdf", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
 
 [dev-dependencies]
 korea-build = { workspace = true }
-aura-chain-sdk = { workspace = true, features = ["rpc", "secrets"] }
+aura-chain-sdk = { workspace = true, features = ["keys", "rpc", "secrets"] }
 aura-chain-testing = { workspace = true }
 connectrpc = { workspace = true, features = ["client", "server"] }
 http = { workspace = true }
@@ -75,7 +79,7 @@ buffa = { workspace = true }
 buffa-descriptor = { workspace = true }
 korea-build = { workspace = true }
 
-# Bez cech `rpc` i `secrets` crate buduje się do przeglądarki; pilnuje tego krok heavy `browser`.
+# Bez cech `keys`, `rpc` i `secrets` crate buduje się do przeglądarki; pilnuje tego krok heavy `browser`.
 [package.metadata.mirrorboards]
 browser = true
 

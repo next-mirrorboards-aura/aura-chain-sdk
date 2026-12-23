@@ -437,11 +437,17 @@ fn every_refusal_of_the_cell_has_its_name() {
         Err(OpenError::Envelope(EnvelopeError::TooLarge))
     );
     let mut unknown = package.clone();
-    unknown[4] = 0x02; // klucz 2 (zestaw) ma wartość 1 w bajcie 4: 0xad 0x01 0x01 0x02 0x01
+    unknown[4] = 0x03; // klucz 2 (zestaw) ma wartość 1 w bajcie 4: 0xad 0x01 0x01 0x02 0x01
     assert_eq!(unknown[3], 0x02);
     assert_eq!(
         open(&unknown),
-        Err(OpenError::Envelope(EnvelopeError::UnknownSuite(2)))
+        Err(OpenError::Envelope(EnvelopeError::UnknownSuite(3)))
+    );
+    // Zestaw 2 jest w rejestrze, ale ma podpis secp256k1, a pakiet podpisuje nadawca Ed25519.
+    unknown[4] = 0x02;
+    assert_eq!(
+        open(&unknown),
+        Err(OpenError::Envelope(EnvelopeError::SuiteNotOfFormat(2)))
     );
     let stale = resigned(
         &package,

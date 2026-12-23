@@ -1,0 +1,175 @@
+{
+  "description": "Keys of a resource from the seed of one epoch, HKDF-SHA256 with no salt: sk_e from aura/resource/open-key/v1 || 0x00 || chain-id, pk_e = X25519(sk_e, 9), K_n from aura/xs3/names-key/v1 || 0x00 || chain-id || bucket u64 BE, K_a from aura/xs3/version-key/v1 || 0x00 || chain-id || bucket u64 BE; and which X25519 public keys from outside are taken (32 bytes, u < p, a point of the curve, not p - 1, not of small order). Written by testdata/gen/keys.py from the standard library of Python only.",
+  "derive": [
+    {
+      "seed": "0101010101010101010101010101010101010101010101010101010101010101",
+      "aura_chain_id": "aura-localnet",
+      "open_key": "4ebb094cd86d5d7112324a11d13a63e5cfbceedef47ee7f6ffc514515a577f46",
+      "public_key": "9c9782d51bdcfa31b6f0618f6343aa922b81459abd80df1936567274c3364d06",
+      "buckets": [
+        {
+          "bucket": 1,
+          "names_key": "6f69b9a538c30999877fa7c54ba1ca41ca961df0deda0c483e4b15238c8bcc59",
+          "version_key": "e1013d21105df803186db38a292d7f54bbd9df26bfc07e33b81386df952aa5de"
+        },
+        {
+          "bucket": 1099511627783,
+          "names_key": "cd4e90991a60e2b574f4ee0ee248f9220cb8b5fb9e6eba6ea68d1e7b38d54edd",
+          "version_key": "a2b6f2fce23baf0ca4340f0d035b7a01360165e42ea2656beddce6d935ae90f8"
+        }
+      ]
+    },
+    {
+      "seed": "0101010101010101010101010101010101010101010101010101010101010101",
+      "aura_chain_id": "aura-1",
+      "open_key": "2a6f7a6c9773482ac726e968719732f09e8631562cda20da6c062e5b5a3160e1",
+      "public_key": "eb8b70e6bccaf4738bb09f3a4647af3a9dd1ad0c9d7b8172e6c879e2c7a27d17",
+      "buckets": [
+        {
+          "bucket": 1,
+          "names_key": "70dd196c7035caaf6feeb70dcb9e3a104adf658b5122d5834c8e5296c067b9ab",
+          "version_key": "8add4f82fc46c024dd96d84a6bd107ac001325e121850388a828d181821068b8"
+        },
+        {
+          "bucket": 1099511627783,
+          "names_key": "f5a43f46ded4c84e27ff436e9bbe9dea694332cc8249867c973db4cdc11e4e87",
+          "version_key": "70ffa522f91947695d5221a6d0b3b6c0e89a957b79a27ca8e5a1ded5bd0b5313"
+        }
+      ]
+    },
+    {
+      "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "aura_chain_id": "aura-localnet",
+      "open_key": "9fe75f83499ae20287f687fa1514fe9668ce0c16b756bc02ebc07b258edd0a91",
+      "public_key": "2da5ae04d84259a3e983a50bca6e55850dd7d247bf3ce759bbf8d50fcc763538",
+      "buckets": [
+        {
+          "bucket": 1,
+          "names_key": "841c900bad770bdac3ecf42e5b0813daa37ff456f542f8532890e9afcbd5b356",
+          "version_key": "43fb5cdede7406d197b0a3596d7c79e59da118827c0b203956fbec71ffcb1f60"
+        },
+        {
+          "bucket": 1099511627783,
+          "names_key": "f704b24e5b689281ecf4a8ea703732c8c15ac068fde808c333359db0eb522036",
+          "version_key": "84d2ce168f699536e72e3eb3055c67ed6155a6e7d8407dce362f626253cdb68b"
+        }
+      ]
+    },
+    {
+      "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "aura_chain_id": "aura-1",
+      "open_key": "581d5cef2536872616e270c44704040141dd028dcbf9ae8708b58c0ea28933bc",
+      "public_key": "144c55878d4b9f24564fef69c7481c303d0be9680dddf88b73e44c00329a0646",
+      "buckets": [
+        {
+          "bucket": 1,
+          "names_key": "a9bae6ff0f4ddb8eace3be0b51b9345e1a1e8871ac13e9e3738170af651dc01e",
+          "version_key": "dd4bc13fce40d1eb7ba2a6d68c32a5ee66b81d7fede960d83a86eac2c2bfb860"
+        },
+        {
+          "bucket": 1099511627783,
+          "names_key": "18719d6b03f22a655eaff5992c9d08224e2eabf8df81f6a9a10c40e35546f761",
+          "version_key": "f42771589e749e49a7a443b38612ce74e953353228eaf9910a48629313b25806"
+        }
+      ]
+    },
+    {
+      "seed": "c1aca02ba3852a27a739af2682a5a0f99b52c7032c98ca0393962e961830120f",
+      "aura_chain_id": "aura-localnet",
+      "open_key": "1b1d033f655584c6923b1307224d55b8c1c523c402dc82bcc03dac9e33c60565",
+      "public_key": "119e73c9c6e92bd1e4f86368cea40b48c77cb247304f3f7cd0ae6f4e760b0264",
+      "buckets": [
+        {
+          "bucket": 1,
+          "names_key": "83c7d8792ada79c12f7ef58e3952232a9e95167728dddc323c091160a56d9433",
+          "version_key": "6b83dbf0c3a09a6ab80af744b05d2d8916091877dcb68e60f192434b065504cc"
+        },
+        {
+          "bucket": 1099511627783,
+          "names_key": "8582d63c69993e94ae48fa68c6676abaa21665a3257b78102162dd44e4ec7a64",
+          "version_key": "3d6aa15c9a27286343afec2057e987dfdb3f94744eed0b80df24cd383759102d"
+        }
+      ]
+    },
+    {
+      "seed": "c1aca02ba3852a27a739af2682a5a0f99b52c7032c98ca0393962e961830120f",
+      "aura_chain_id": "aura-1",
+      "open_key": "fcdcc6a48b2102cb92d014e39d83b49b5b9af4888ad4c204a67dc68a56266a46",
+      "public_key": "ccb3819f91408b81ed4b88d73c87099d934b687a7528e03097052124ec03024e",
+      "buckets": [
+        {
+          "bucket": 1,
+          "names_key": "c81c6687632b41a444c74aebd98998ae4555b73de949927f768909b444bb77cc",
+          "version_key": "dece9369efcbeed36c7bd5ac4bb02b820b45edc316fd0e611b2553aa1f7336f2"
+        },
+        {
+          "bucket": 1099511627783,
+          "names_key": "190e704fd7707c9572e81cda152cfeec392c51de0e340cdef1fffe0dd333c563",
+          "version_key": "097a933a543c28b6c742266c05d97d35aec138a642865d456e78e36506341bc6"
+        }
+      ]
+    }
+  ],
+  "public_keys": [
+    {
+      "name": "the key of the first vector",
+      "key": "9c9782d51bdcfa31b6f0618f6343aa922b81459abd80df1936567274c3364d06",
+      "accepted": true
+    },
+    {
+      "name": "the base point",
+      "key": "0900000000000000000000000000000000000000000000000000000000000000",
+      "accepted": true
+    },
+    {
+      "name": "u = 0, the point of order 2",
+      "key": "0000000000000000000000000000000000000000000000000000000000000000",
+      "accepted": false
+    },
+    {
+      "name": "u = 1, a point of order 4",
+      "key": "0100000000000000000000000000000000000000000000000000000000000000",
+      "accepted": false
+    },
+    {
+      "name": "a point of order 8",
+      "key": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+      "accepted": false
+    },
+    {
+      "name": "u = p - 1",
+      "key": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "accepted": false
+    },
+    {
+      "name": "u = p, the non-canonical zero",
+      "key": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "accepted": false
+    },
+    {
+      "name": "u = p + 9, the non-canonical base point",
+      "key": "f6ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "accepted": false
+    },
+    {
+      "name": "the top bit set on the base point",
+      "key": "0900000000000000000000000000000000000000000000000000000000000080",
+      "accepted": false
+    },
+    {
+      "name": "the first point of the twist",
+      "key": "0200000000000000000000000000000000000000000000000000000000000000",
+      "accepted": false
+    },
+    {
+      "name": "31 bytes",
+      "key": "09000000000000000000000000000000000000000000000000000000000000",
+      "accepted": false
+    },
+    {
+      "name": "33 bytes",
+      "key": "090000000000000000000000000000000000000000000000000000000000000000",
+      "accepted": false
+    }
+  ]
+}

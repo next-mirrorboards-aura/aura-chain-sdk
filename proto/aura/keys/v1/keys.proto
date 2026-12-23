@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+// Klucze zasobów: klucze jednego schowka i jednej wersji pliku dla biblioteki zasobu oraz klucze
+// zasobów w pakiecie łącznika komórki. Wyprowadzenia, zawijanie i kopertę sekretu (FW-208) ma moduł
+// `keys` crate'a aura-chain-sdk.
+package aura.keys.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/keys/v1;keysv1";
+
+// Keys oddaje bibliotece zasobu klucze jednego schowka i otwiera klucz jednej wersji pliku. Ta sama
+// usługa jest w demonie skarbca (dla osoby, która ma ziarno) i w łączniku komórki (dla usługi z rolą
+// w opisie zasobu).
+service Keys {
+  // BucketKeys zwraca klucz nazw i klucz znacznika wersji jednej epoki schowka.
+  rpc BucketKeys(BucketKeysRequest) returns (BucketKeysResponse);
+  // OpenFileKey otwiera zawinięty klucz jednej wersji pliku; tylko dla roli do odczytu.
+  rpc OpenFileKey(OpenFileKeyRequest) returns (OpenFileKeyResponse);
+}
+
+// Prośba o klucze jednej epoki schowka.
+message BucketKeysRequest {
+  // Numer zasobu.
+  uint64 resource = 1;
+  // Epoka klucza zasobu; 0 to bieżąca. Rola tylko do zapisu dostaje wyłącznie bieżącą.
+  uint64 epoch = 2;
+}
+
+// Klucze jednej epoki schowka.
+message BucketKeysResponse {
+  // Epoka, której są klucze (także gdy prośba miała 0).
+  uint64 epoch = 1;
+  // Klucz nazw tej epoki, 32 bajty; pusty dla epoki starszej niż bieżąca.
+  bytes names_key = 2;
+  // Klucz znacznika wersji tej epoki, 32 bajty.
+  bytes version_key = 3;
+}
+
+// Prośba o otwarcie klucza jednej wersji pliku.
+message OpenFileKeyRequest {
+  // Numer zasobu.
+  uint64 resource = 1;
+  // Epoka klucza zasobu, do której klucz wersji jest zawinięty; bez 0.
+  uint64 epoch = 2;
+  // Identyfikator pliku, 32 bajty.
+  bytes file = 3;
+  // Wersja pliku.
+  uint64 version = 4;
+  // Zawinięty klucz wersji: `enc` HPKE (32 bajty) i szyfrogram (48 bajtów).
+  bytes wrapped = 5;
+}
+
+// Klucz jednej wersji pliku.
+message OpenFileKeyResponse {
+  // Klucz wersji, 32 bajty.
+  bytes key = 1;
+}
+
+// Klucz do otwierania jednej epoki zasobu, dla roli do odczytu.
+message OpenKey {
+  // Epoka.
+  uint64 epoch = 1;
+  // Klucz prywatny X25519 tej epoki, 32 bajty.
+  bytes key = 2;
+  // Klucz znacznika wersji tej epoki, 32 bajty.
+  bytes version_key = 3;
+}
+
+// Klucze jednego zasobu w pakiecie łącznika.
+message ResourceKey {
+  // Numer zasobu.
+  uint64 resource = 1;
+  // Bieżąca epoka.
+  uint64 epoch = 2;
+  // Klucz nazw bieżącej epoki, 32 bajty.
+  bytes names_key = 3;
+  // Klucz znacznika wersji bieżącej epoki, 32 bajty.
+  bytes version_key = 4;
+  // Klucze do otwierania każdej epoki rosnąco; tylko dla roli do odczytu.
+  repeated OpenKey open = 5;
+}
+
+// Zasób z listy połączeń, którego kluczy usługa kluczy nie wydała, z powodem.
+message Withheld {
+  // Numer zasobu.
+  uint64 resource = 1;
+  // Powód: `closed`, `absent`, `envelope_missing`, `description_missing` albo `role`.
+  string reason = 2;
+}
