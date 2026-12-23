@@ -52,6 +52,7 @@ struct Write {
     entry: EntryVector,
     sequence: String,
     expires_at: String,
+    sender: String,
     content: String,
     sign_bytes: String,
     signature: String,
@@ -179,6 +180,7 @@ fn the_contents_and_their_signatures_follow_the_vectors() {
             id,
             accepted: number(&write.sequence),
             expires_at: number(&write.expires_at),
+            sender: &write.sender,
         };
         let content = resource::content(scope, &entry);
         assert_eq!(content, unhex(&write.content), "{}", write.name);
@@ -201,6 +203,7 @@ fn the_contents_and_their_signatures_follow_the_vectors() {
                 entry,
                 accepted: number(&write.sequence),
                 expires_at: number(&write.expires_at),
+                sender: write.sender.clone(),
             })
         );
         // Pole, którego treść nie ma, i pole zapisane drugi raz.

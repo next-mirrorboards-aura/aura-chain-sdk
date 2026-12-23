@@ -49,6 +49,9 @@ message WriteContent {
   // Czas bloku aury w sekundach od epoki Unix, po którym podpis nie przechodzi; najwyżej godzinę
   // po bloku, w którym zapis trafia na łańcuch.
   uint64 expires_at = 13;
+  // Konto aury (bech32), z którego jedynie zapis może wejść: łańcuch przyjmuje go tylko
+  // w wiadomości, której podpisującym jest to konto, więc treści nie wyśle nikt, kto ją zobaczył.
+  string sender = 14;
 }
 
 // Wpis zasobu w stanie modułu, pod kluczem przedrostka 3 i numeru zasobu u64 BE. Zostaje na

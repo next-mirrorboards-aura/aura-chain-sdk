@@ -181,6 +181,8 @@ pub struct Scope<'a> {
     pub accepted: u64,
     /// Czas bloku aury w sekundach od epoki Unix, po którym podpis nie przechodzi.
     pub expires_at: u64,
+    /// Konto aury (bech32), z którego jedynie zapis może wejść.
+    pub sender: &'a str,
 }
 
 /// Pola `state` i `delete_from` stanu `state`.
@@ -209,6 +211,7 @@ pub fn content(scope: Scope<'_>, entry: &Entry) -> Vec<u8> {
         description_hash: entry.description_hash.to_vec(),
         sequence: scope.accepted,
         expires_at: scope.expires_at,
+        sender: scope.sender.to_owned(),
         ..Default::default()
     }
     .encode_to_vec()
@@ -229,6 +232,8 @@ pub struct Content {
     pub accepted: u64,
     /// Koniec ważności podpisu w sekundach Unix.
     pub expires_at: u64,
+    /// Konto aury, z którego jedynie zapis może wejść.
+    pub sender: String,
 }
 
 impl Content {
@@ -252,6 +257,7 @@ impl Content {
             entry,
             accepted: read.sequence,
             expires_at: read.expires_at,
+            sender: read.sender,
         };
         let scope = Scope {
             aura_chain_id: &read.aura_chain_id,
@@ -259,6 +265,7 @@ impl Content {
             id: read.id,
             accepted: read.accepted,
             expires_at: read.expires_at,
+            sender: &read.sender,
         };
         (content(scope, &read.entry) == bytes).then_some(read)
     }

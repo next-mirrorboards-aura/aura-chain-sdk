@@ -19,6 +19,7 @@ import (
 	"cosmossdk.io/store/rootmulti"
 	storetypes "cosmossdk.io/store/types"
 	dbm "github.com/cosmos/cosmos-db"
+	"github.com/cosmos/cosmos-sdk/types/bech32"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
 
@@ -81,6 +82,7 @@ type (
 		Entry               Entry  `json:"entry"`
 		Sequence            uint64 `json:"sequence,string"`
 		ExpiresAt           uint64 `json:"expires_at,string"`
+		Sender              string `json:"sender"`
 		Content             string `json:"content"`
 		SignBytes           string `json:"sign_bytes"`
 		Signature           string `json:"signature"`
@@ -164,6 +166,7 @@ func content(t *testing.T, w Write) *resourcev1.WriteContent {
 		AuraChainId: w.AuraChainID, MirrorboardsChainId: w.MirrorboardsChainID, Id: w.ID,
 		Owner: w.Entry.Owner, Payer: w.Entry.Payer, Type: w.Entry.Type, Service: w.Entry.Service, State: states[w.Entry.State], DeleteFrom: w.Entry.DeleteFrom,
 		DescriptionVersion: w.Entry.DescriptionVersion, DescriptionHash: unhex(t, w.Entry.DescriptionHash), Sequence: w.Sequence, ExpiresAt: w.ExpiresAt,
+		Sender: w.Sender,
 	}
 }
 
@@ -185,7 +188,13 @@ func buildVectors(t *testing.T) Vectors {
 	signer := secp256k1.PrivKeyFromBytes(seed[:])
 	key := signer.PubKey().SerializeCompressed()
 
-	from := Write{AuraChainID: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", ExpiresAt: 1_797_500_000}
+	// Konto, które wysyła zapisy wektorów: adres z ustalonych bajtów, bez klucza.
+	account := sha256.Sum256([]byte(resourcev1.WriteDomain + " vector sender"))
+	sender, err := bech32.ConvertAndEncode("akash", account[:20])
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := Write{AuraChainID: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", ExpiresAt: 1_797_500_000, Sender: sender}
 	write := func(name string, id, sequence uint64, entry Entry) Write {
 		w := from
 		w.Name, w.ID, w.Sequence, w.Entry = name, id, sequence, entry

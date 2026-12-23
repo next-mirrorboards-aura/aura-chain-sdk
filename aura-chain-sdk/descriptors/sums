@@ -68,7 +68,7 @@ e0b84132c784a1297916402449b0ea09482b128331c2026cc4620aeacded5d59 core/aura/aura-
 f1eb418ae9ad21039053627c78db74e66749fd5562fa588e4cc78f8c095404bf core/aura/aura-chain/aura-chain-sdk/proto aura/cell/v1/checkpoint.proto
 a88b01cd3ae9ee159666ec893cef027cd7f46bc3bc8c7793b6632dac85636ec6 core/aura/aura-chain/aura-chain-sdk/proto aura/deploy/v1/deploy.proto
 3dd4ce00487591763493c4a2ba318a60e04f135543e38d4ad1874b4605e83404 core/aura/aura-chain/aura-chain-sdk/proto aura/guard/v1/guard.proto
-1bfe32629a3afc3dbb5df4e96a68aebd0559b4d87a9862b7072e5778aff35348 core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/resource.proto
+6af12e3ea7bb9bbb70a976c4512f60f87f2620229ce7bd69b523030bd2c558d8 core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/resource.proto
 add0d06d0f91b95b0d6acf184a48e71f592562ec6466b5b33b2c8624dac74cf9 core/aura/aura-chain/aura-chain-sdk/proto aura/guard/v1/ledger.proto
 3499ac2c12bba351cb06aa2c5e059632663c4239d83a5ed82f48af94013ba960 core/aura/aura-chain/aura-chain-sdk/proto aura/mirrorlink/v1/mirrorlink.proto
 ca297686d3f24b51236208034e0a78d79278b33de438bcb3ea53f8557545cb00 core/aura/aura-chain/aura-chain-sdk/proto aura/mirrorlink/v1/genesis.proto
