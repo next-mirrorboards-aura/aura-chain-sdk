@@ -168,21 +168,25 @@ impl fmt::Debug for Key32 {
     }
 }
 
-/// Ziarno jednej epoki klucza zasobu.
-#[derive(Clone)]
-pub struct Seed(Zeroizing<[u8; KEY_BYTES]>);
+/// Ziarno jednej epoki klucza zasobu. Bajty leżą na stercie, więc przeniesienie ziarna nie
+/// zostawia ich kopii na stosie; czyszczone przy zwolnieniu. Ziarna nie da się sklonować:
+/// każda kopia to jawne [`Seed::copy_of`].
+pub struct Seed(Box<Zeroizing<[u8; KEY_BYTES]>>);
 
 impl Seed {
     /// Nowe ziarno z `rng`.
     pub fn generate<R: CryptoRng + RngCore>(rng: &mut R) -> Self {
-        let mut bytes = Zeroizing::new([0; KEY_BYTES]);
-        rng.fill_bytes(bytes.as_mut());
-        Self(bytes)
+        let mut seed = Self(Box::new(Zeroizing::new([0; KEY_BYTES])));
+        rng.fill_bytes(&mut seed.0[..]);
+        seed
     }
 
-    /// Ziarno z bajtów `bytes` (otwarty rekord skarbca albo otwarta koperta).
-    pub fn from_bytes(bytes: Zeroizing<[u8; KEY_BYTES]>) -> Self {
-        Self(bytes)
+    /// Ziarno z kopią bajtów `bytes` (otwarty rekord skarbca albo otwarta koperta), zapisaną
+    /// wprost na stercie.
+    pub fn copy_of(bytes: &[u8; KEY_BYTES]) -> Self {
+        let mut seed = Self(Box::new(Zeroizing::new([0; KEY_BYTES])));
+        seed.0.copy_from_slice(bytes);
+        seed
     }
 
     /// Bajty ziarna; wychodzą tylko do koperty i do rekordu skarbca.
@@ -221,7 +225,7 @@ impl Seed {
 
     fn expand(&self, info: &[&[u8]]) -> Zeroizing<[u8; KEY_BYTES]> {
         let mut out = Zeroizing::new([0; KEY_BYTES]);
-        Hkdf::<Sha256>::new(None, self.0.as_ref())
+        Hkdf::<Sha256>::new(None, &self.0[..])
             .expand_multi_info(info, out.as_mut())
             .expect("HKDF-SHA256 gives 32 bytes");
         out
@@ -581,7 +585,7 @@ pub fn seal_envelope<R: CryptoRng + RngCore>(
 fn gives_public_key(header: &EnvelopeHeader, secret: &Zeroizing<[u8; KEY_BYTES]>) -> bool {
     match &header.sealed {
         Sealed::ResourceSeed { public_key } => {
-            Seed::from_bytes(secret.clone()).public_key(&header.aura_chain_id) == *public_key
+            Seed::copy_of(secret).public_key(&header.aura_chain_id) == *public_key
         }
         Sealed::ServiceSigning { public_key, .. } => SigningKey::from_slice(secret.as_ref())
             .is_ok_and(|key| {

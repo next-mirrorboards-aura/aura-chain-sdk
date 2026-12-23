@@ -78,7 +78,7 @@ fn the_keys_of_a_seed_are_the_ones_of_the_generator() {
     let derived = derived();
     assert!(!derived.derive.is_empty());
     for case in &derived.derive {
-        let seed = Seed::from_bytes(Zeroizing::new(bytes32(&case.seed)));
+        let seed = Seed::copy_of(&bytes32(&case.seed));
         let open = seed.open_secret(&case.aura_chain_id);
         assert_eq!(hex::encode(*open.expose()), case.open_key);
         assert_eq!(hex::encode(open.public()), case.public_key);
@@ -139,8 +139,8 @@ fn the_golden_vector_holds_for_a_checker_written_from_the_format_alone() {
 
 #[test]
 fn every_key_of_a_seed_differs_by_its_domain_its_chain_and_its_bucket() {
-    let seed = Seed::from_bytes(Zeroizing::new([7; 32]));
-    let other = Seed::from_bytes(Zeroizing::new([8; 32]));
+    let seed = Seed::copy_of(&[7; 32]);
+    let other = Seed::copy_of(&[8; 32]);
     let all = [
         *seed.open_secret(CHAIN).expose(),
         *seed.names_key(CHAIN, 1).expose(),
@@ -312,7 +312,7 @@ fn service_header(service: &SigningKey, recipient: &Recipient, holder: Holder) -
             public_key: public_of(service).try_into().unwrap(),
         },
         epoch: 3,
-        ..seed_header(&Seed::from_bytes(Zeroizing::new([0; 32])), recipient)
+        ..seed_header(&Seed::copy_of(&[0; 32]), recipient)
     }
 }
 
@@ -779,7 +779,7 @@ fn a_signed_envelope_whose_secret_does_not_give_its_public_key_does_not_open() {
 
 #[test]
 fn the_debug_of_a_key_shows_no_secret() {
-    let seed = Seed::from_bytes(Zeroizing::new([0xab; 32]));
+    let seed = Seed::copy_of(&[0xab; 32]);
     let open = seed.open_secret(CHAIN);
     let names = seed.names_key(CHAIN, 1);
     let texts = [
@@ -859,7 +859,7 @@ fn the_wrap_and_the_envelope_are_the_bytes_of_the_vector() {
     assert_eq!(stored, vector, "kod daje inne bajty niż złoty wektor");
 
     // Odbiorca otwiera bajty z pliku, nie z pamięci testu.
-    let secret = Seed::from_bytes(Zeroizing::new(bytes32(&stored.seed))).open_secret(CHAIN);
+    let secret = Seed::copy_of(&bytes32(&stored.seed)).open_secret(CHAIN);
     let opened =
         keys::open_file_key(&secret, &place(2), &hex::decode(&stored.wrapped).unwrap()).unwrap();
     assert_eq!(hex::encode(opened.expose()), stored.file_key);
