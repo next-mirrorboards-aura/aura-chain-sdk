@@ -585,10 +585,11 @@ const (
 	slack           = time.Second
 )
 
-// senderFixture is a provider with its certificate on the chain, a lease of it and the key of a
-// sender.
+// senderFixture is a provider with its certificate (own) on the chain, a lease of it and the key of
+// a sender.
 type senderFixture struct {
 	provider sdk.AccAddress
+	own      tls.Certificate
 	chain    onChain
 	key      ed25519.PrivateKey
 	lease    mtypes.LeaseID
@@ -605,6 +606,7 @@ func newSenderFixture(t *testing.T) senderFixture {
 
 	return senderFixture{
 		provider: provider,
+		own:      own,
 		chain:    onChain{provider.String() + "/7": own.Leaf},
 		key:      key,
 		lease:    mtypes.LeaseID{Owner: account(3).String(), DSeq: 1, GSeq: 1, OSeq: 1, Provider: provider.String()},
@@ -763,8 +765,15 @@ func TestTheSenderConnectsToTheLeastAddressAlone(t *testing.T) {
 
 	// The least address took a connection of each call; the other address took none, so the first
 	// connection it accepts is one made here after all the calls.
+	if t.Failed() {
+		return
+	}
 	for range len(orders) * len(senderCalls) {
-		<-leastAccepted
+		select {
+		case <-leastAccepted:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the least address did not take a connection of each call")
+		}
 	}
 	after, err := net.Dial("tcp", other)
 	if err != nil {
@@ -777,9 +786,11 @@ func TestTheSenderConnectsToTheLeastAddressAlone(t *testing.T) {
 }
 
 // Every failure of a connection to the gateway ends at its deadline, counted from before DNS, with
-// ErrGatewaySilent alone and one error of each call: no answer of DNS, an answer the rules of an
-// address refuse, a port that refuses, a silent one, one that answers the ClientHello with no TLS
-// and one with the certificate of another provider.
+// ErrGatewaySilent alone and one error of each call, after one question to DNS: no answer of DNS, an
+// answer the rules of an address refuse, a port that refuses, a silent one, one that answers the
+// ClientHello with no TLS, and a handshake with a certificate that is not the provider's on the
+// chain: another provider's, the name and serial of the provider's with another key, one the
+// parser does not read, none at all, or the provider's own with another after it.
 func TestEveryFailureOfAConnectionEndsAtItsDeadlineWithOneError(t *testing.T) {
 	f := newSenderFixture(t)
 	silent, _ := tcpListener(t, mute)
@@ -791,6 +802,22 @@ func TestEveryFailureOfAConnectionEndsAtItsDeadlineWithOneError(t *testing.T) {
 			_, _ = io.Copy(io.Discard, server)
 		}
 	})
+	own := f.own
+	tlsServer := func(certificate tls.Certificate) string {
+		addr, _ := tcpListener(t, func(conn net.Conn) {
+			server := tls.Server(conn, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{certificate}})
+			if server.Handshake() == nil {
+				_, _ = io.Copy(io.Discard, server)
+			}
+		})
+		return addr
+	}
+	// impostor has the name and the serial of the certificate of the provider on the chain, which
+	// the querier gives for that serial, but bytes and a key of its own.
+	impostor := tlsServer(selfIssued(t, f.provider.String(), 7))
+	unread := tlsServer(tls.Certificate{Certificate: [][]byte{[]byte("not a certificate")}, PrivateKey: own.PrivateKey})
+	empty := tlsServer(tls.Certificate{PrivateKey: own.PrivateKey})
+	twice := tlsServer(tls.Certificate{Certificate: [][]byte{own.Certificate[0], others.Certificate[0]}, PrivateKey: own.PrivateKey})
 	var many []string
 	for n := range address.MostAddresses + 1 {
 		many = append(many, netip.AddrFrom4([4]byte{8, 8, byte(n + 1), 8}).String())
@@ -809,6 +836,10 @@ func TestEveryFailureOfAConnectionEndsAtItsDeadlineWithOneError(t *testing.T) {
 		"a silent port":                 {public, silent},
 		"a port with no TLS":            {public, notTLS},
 		"another certificate":           {public, another},
+		"the serial with another key":   {public, impostor},
+		"a certificate not read":        {public, unread},
+		"no certificate":                {public, empty},
+		"two certificates":              {public, twice},
 	}
 	var mu sync.Mutex
 	errs := map[string][]string{}
@@ -817,12 +848,19 @@ func TestEveryFailureOfAConnectionEndsAtItsDeadlineWithOneError(t *testing.T) {
 			for call, do := range senderCalls {
 				t.Run(name+"/"+call, func(t *testing.T) {
 					t.Parallel()
-					gateway, _ := f.publicGateway(t, c.resolve, map[string]string{"1.1.1.1:443": c.at})
+					var asked atomic.Int32
+					gateway, _ := f.publicGateway(t, func(ctx context.Context, host string) ([]netip.Addr, error) {
+						asked.Add(1)
+						return c.resolve(ctx, host)
+					}, map[string]string{"1.1.1.1:443": c.at})
 					start := time.Now()
 					err := do(context.Background(), gateway, f.lease)
 					took := time.Since(start)
 					if !errors.Is(err, ErrGatewaySilent) || took < testDialTimeout || took >= testDialTimeout+slack {
 						t.Errorf("%v after %v", err, took)
+					}
+					if asked.Load() != 1 {
+						t.Errorf("DNS asked %d times", asked.Load())
 					}
 					if err != nil {
 						mu.Lock()
@@ -877,5 +915,37 @@ func TestACallerThatEndsFirstEndsAFailedCallWithItsError(t *testing.T) {
 		if len(texts) != 2 || texts[0] != texts[1] {
 			t.Errorf("%s: the errors differ: %q", call, texts)
 		}
+	}
+}
+
+// A gateway asks DNS once at each connection, whatever the connection before it gave: it keeps
+// neither a good answer nor a bad one.
+func TestTheSenderAsksDNSOnceAtEachConnection(t *testing.T) {
+	f := newSenderFixture(t)
+	server, reached := quoteServer(t, f.own, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"guard":[]}`))
+	})
+	var asked atomic.Int32
+	var fail atomic.Bool
+	gateway, _ := f.publicGateway(t, func(ctx context.Context, host string) ([]netip.Addr, error) {
+		asked.Add(1)
+		if fail.Load() {
+			return nil, errors.New("no such host")
+		}
+		return answer("1.1.1.1")(ctx, host)
+	}, map[string]string{"1.1.1.1:443": server.Listener.Addr().String()})
+
+	for i, failing := range []bool{false, false, true, true, false, true} {
+		fail.Store(failing)
+		_, err := gateway.Guard(context.Background(), f.lease, "echo")
+		if failing != errors.Is(err, ErrGatewaySilent) || failing == (err == nil) {
+			t.Fatalf("connection %d: %v", i, err)
+		}
+		if asked.Load() != int32(i+1) {
+			t.Fatalf("connection %d: DNS asked %d times in all", i, asked.Load())
+		}
+	}
+	if reached.Load() != 3 {
+		t.Fatalf("%d requests reached the gateway", reached.Load())
 	}
 }
