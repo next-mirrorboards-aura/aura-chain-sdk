@@ -70,6 +70,7 @@ struct Fields {
     guard_config_hash: String,
     sequence: String,
     expires_at: String,
+    sender: String,
 }
 
 #[derive(Deserialize)]
@@ -185,6 +186,7 @@ fn the_content_and_its_signature_follow_the_vectors() {
                 service: fields.service.parse().unwrap(),
                 accepted: fields.sequence.parse().unwrap(),
                 expires_at: fields.expires_at.parse().unwrap(),
+                sender: &fields.sender,
             },
             target.as_ref(),
         );
@@ -192,6 +194,7 @@ fn the_content_and_its_signature_follow_the_vectors() {
         let read = Content::read(&content).expect("a content this module wrote");
         assert_eq!(read.target, target);
         assert_eq!(read.accepted.to_string(), fields.sequence);
+        assert_eq!(read.sender, fields.sender);
         assert_eq!(Content::read(&[&content[..], &[0x78, 1]].concat()), None);
         assert_eq!(
             [binding::DOMAIN.as_bytes(), &content].concat(),

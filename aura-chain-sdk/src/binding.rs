@@ -239,6 +239,8 @@ pub struct Scope<'a> {
     pub accepted: u64,
     /// Czas bloku aury w sekundach od epoki Unix, po którym podpis nie przechodzi.
     pub expires_at: u64,
+    /// Konto aury (bech32), które jedynie może wysłać treść: łańcuch przyjmuje ją tylko od niego.
+    pub sender: &'a str,
 }
 
 /// Zakodowana treść wiązania z `target`, a przy `None` odwołania, którą podpisuje klucz
@@ -250,6 +252,7 @@ pub fn content(scope: Scope<'_>, target: Option<&Target>) -> Vec<u8> {
         service: scope.service,
         sequence: scope.accepted,
         expires_at: scope.expires_at,
+        sender: scope.sender.to_owned(),
         ..Default::default()
     };
     if let Some(target) = target {
@@ -285,6 +288,8 @@ pub struct Content {
     pub accepted: u64,
     /// Koniec ważności podpisu w sekundach Unix.
     pub expires_at: u64,
+    /// Konto aury, które jedynie może wysłać treść.
+    pub sender: String,
     /// Gdzie działa usługa; `None` odwołuje wiązanie.
     pub target: Option<Target>,
 }
@@ -307,6 +312,7 @@ impl Content {
             service: read.service,
             accepted: read.sequence,
             expires_at: read.expires_at,
+            sender: read.sender,
             target,
         };
         let scope = Scope {
@@ -315,6 +321,7 @@ impl Content {
             service: read.service,
             accepted: read.accepted,
             expires_at: read.expires_at,
+            sender: &read.sender,
         };
         (content(scope, read.target.as_ref()) == bytes).then_some(read)
     }

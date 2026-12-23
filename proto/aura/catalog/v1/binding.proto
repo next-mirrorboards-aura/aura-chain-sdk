@@ -37,6 +37,9 @@ message BindingContent {
   // Czas bloku aury w sekundach od epoki Unix, po którym podpis nie przechodzi; najwyżej godzinę
   // po bloku, w którym wiązanie trafia na łańcuch.
   uint64 expires_at = 11;
+  // Konto aury (bech32), z którego jedynie wiązanie albo odwołanie może wejść: łańcuch przyjmuje je
+  // tylko w wiadomości, której podpisującym jest to konto, więc treści nie wyśle nikt, kto ją zobaczył.
+  string sender = 12;
 }
 
 // Wiązanie usługi w stanie katalogu, pod kluczem przedrostka 5 i numeru usługi u64 BE.

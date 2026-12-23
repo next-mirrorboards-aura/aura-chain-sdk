@@ -84,6 +84,7 @@ type BindingFields struct {
 	GuardConfigHash     string `json:"guard_config_hash"`
 	Sequence            uint64 `json:"sequence,string"`
 	ExpiresAt           uint64 `json:"expires_at,string"`
+	Sender              string `json:"sender"`
 }
 
 // BindingProof to dowód wiązania usługi Service sprawdzany korzeniem Root: obecność Value albo, przy
@@ -162,6 +163,7 @@ func buildBinding(t *testing.T) BindingVectors {
 			GuardConfigHash:     hash,
 			Sequence:            fields.Sequence,
 			ExpiresAt:           fields.ExpiresAt,
+			Sender:              fields.Sender,
 		}).Marshal()
 		if err != nil {
 			t.Fatal(err)
@@ -176,6 +178,7 @@ func buildBinding(t *testing.T) BindingVectors {
 	bind := BindingFields{
 		AuraChainID: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", Service: 12, Lease: lease(t),
 		ManifestService: "service", GuardConfigHash: hex.EncodeToString(config[:]), Sequence: 0, ExpiresAt: 1_797_500_000,
+		Sender: account(t, 3),
 	}
 	place := bind
 	place.Lease, place.ManifestService, place.Sequence = "", "", 1
