@@ -394,7 +394,8 @@ pub fn digest(bytes: &[u8]) -> [u8; 32] {
 }
 
 /// Nazwa zasobu: `[a-z0-9-]{1,63}` bez myślnika na brzegu.
-fn is_name(name: &str) -> bool {
+#[must_use]
+pub fn is_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= MAX_NAME_LENGTH
         && name
