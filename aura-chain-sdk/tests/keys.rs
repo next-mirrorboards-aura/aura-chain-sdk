@@ -617,6 +617,10 @@ fn every_refusal_of_an_envelope_has_its_name() {
         field(&|f| set(f, 5, cbor::text(""))),
         Err(KeysError::Field("chain"))
     );
+    assert_eq!(
+        field(&|f| set(f, 13, cbor::bytes(&[0; 32]))),
+        Err(KeysError::Field("recipient key"))
+    );
     let epoch_0 = resigned(
         &bytes,
         &organization,
@@ -693,6 +697,37 @@ fn every_refusal_of_an_envelope_has_its_name() {
     assert_eq!(opened(&flipped), Err(KeysError::Opens));
     let moved = resigned(&bytes, &organization, None, |f| set(f, 14, cbor::uint(1)));
     assert_eq!(opened(&moved), Err(KeysError::Opens));
+}
+
+#[test]
+fn an_envelope_of_a_signing_key_with_a_public_key_off_the_curve_is_refused() {
+    let mut rng = ChaCha20Rng::from_seed([10; 32]);
+    let recipient = recipient(3);
+    let organization = identity(4);
+    let service = identity(5);
+    let header = service_header(
+        &service,
+        &recipient,
+        Holder::Place("provider-a/echo".to_owned()),
+    );
+    let secret = Zeroizing::new(<[u8; 32]>::from(service.to_bytes()));
+    let unsigned = keys::seal_envelope(header, &secret, &mut rng).unwrap();
+    let bytes = unsigned.with_signature(&sign(&unsigned.signed_message(), &organization));
+    // x = 5 nie leży na krzywej (5³ + 7 nie jest resztą kwadratową).
+    let mut off_curve = [0; 33];
+    off_curve[0] = 0x02;
+    off_curve[32] = 5;
+    for public_key in [off_curve, [0x04; 33], [0x00; 33]] {
+        let changed = resigned(&bytes, &organization, None, |f| {
+            set(f, 11, cbor::bytes(&public_key));
+        });
+        assert_eq!(
+            keys::read_envelope(&changed).map(|_| ()),
+            Err(KeysError::Field("public key")),
+            "{:02x}",
+            public_key[0]
+        );
+    }
 }
 
 #[test]

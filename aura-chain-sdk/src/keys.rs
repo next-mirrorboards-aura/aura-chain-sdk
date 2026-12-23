@@ -498,9 +498,10 @@ impl EnvelopeHeader {
     }
 }
 
-/// Skompresowany klucz publiczny secp256k1: 33 bajty, przedrostek 0x02 albo 0x03, punkt krzywej.
+/// Skompresowany klucz publiczny secp256k1: 33 bajty, punkt krzywej. Przy 33 bajtach SEC 1 bierze
+/// tylko postać skompresowaną, z przedrostkiem 0x02 albo 0x03.
 fn signing_public(bytes: &[u8]) -> Option<VerifyingKey> {
-    if bytes.len() != SIGNING_PUBLIC_BYTES || !matches!(bytes[0], 0x02 | 0x03) {
+    if bytes.len() != SIGNING_PUBLIC_BYTES {
         return None;
     }
     VerifyingKey::from_sec1_bytes(bytes).ok()
