@@ -9,30 +9,25 @@ use crate::cell::lease::Lease;
 use crate::market::{Escrow, LeaseState, Leased};
 
 /// Wpisy aury z dowodem, wszystkie spod jednego nagłówka, któremu ufa wołający.
-pub trait Proofs: Sync {
+#[expect(
+    async_fn_in_trait,
+    reason = "each caller names its own proofs, so the compiler sees whether a future is Send"
+)]
+pub trait Proofs {
     /// Dlaczego wpisu nie da się przeczytać.
-    type Error: Send;
+    type Error;
 
     /// Wysokość tego nagłówka.
     fn height(&self) -> u64;
 
     /// Wiązanie usługi `service`; `None` z dowodem braku.
-    fn binding(
-        &self,
-        service: u64,
-    ) -> impl Future<Output = Result<Option<Binding>, Self::Error>> + Send;
+    async fn binding(&self, service: u64) -> Result<Option<Binding>, Self::Error>;
 
     /// Najem `lease` na rynku; `None` z dowodem braku.
-    fn lease(
-        &self,
-        lease: &Lease,
-    ) -> impl Future<Output = Result<Option<Leased>, Self::Error>> + Send;
+    async fn lease(&self, lease: &Lease) -> Result<Option<Leased>, Self::Error>;
 
     /// Otwarte konto z depozytem wdrożenia, do którego należy `lease`; `None`, gdy go nie ma.
-    fn escrow(
-        &self,
-        lease: &Lease,
-    ) -> impl Future<Output = Result<Option<Escrow>, Self::Error>> + Send;
+    async fn escrow(&self, lease: &Lease) -> Result<Option<Escrow>, Self::Error>;
 }
 
 /// Dowód, że usługa teraz nigdzie nie działa.
