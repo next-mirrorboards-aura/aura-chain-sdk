@@ -77,6 +77,10 @@ message ResourceKey {
   bytes version_key = 4;
   // Klucze do otwierania każdej epoki rosnąco; tylko dla roli do odczytu.
   repeated OpenKey open = 5;
+  // `pk_e` bieżącej epoki, 32 bajty: klucz z opisu zasobu, którego skrót usługa kluczy sprawdziła
+  // własnym dowodem wpisu, nigdy z prośby nadawcy. Łącznik zawija do niego klucze wersji i odmawia
+  // opisu z innym kluczem.
+  bytes public_key = 6;
 }
 
 // Zasób z listy połączeń, którego kluczy usługa kluczy nie wydała, z powodem.
