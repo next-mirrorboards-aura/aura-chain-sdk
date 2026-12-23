@@ -311,8 +311,10 @@ const STACK_BURN: usize = 32 * 1024;
 
 /// Wynik `work` wykonanego w osobnej ramce, po którym ta sama część stosu jest wyzerowana: stan
 /// HMAC (PRK) i kopie kluczy, których `hkdf`, `sha2` i `hpke` same nie czyszczą, nie zostają
-/// w pamięci wątku, która może trafić do swapu.
-fn burned<R>(work: impl FnOnce() -> R) -> R {
+/// w pamięci wątku, która może trafić do swapu. Rejestrów (także SIMD) nie czyści. Wynik wraca
+/// przez ramkę wołającego, więc sekret w wyniku ma leżeć na stercie ([`Key32`]). Wołają go też
+/// skarbce, które otwierają ziarno kluczem z HKDF.
+pub fn burned<R>(work: impl FnOnce() -> R) -> R {
     let result = beneath(work);
     burn_stack();
     result
@@ -841,18 +843,12 @@ impl VerifiedEnvelope {
 
     /// Otwiera sekret kluczem odbiorcy `recipient` (prywatny X25519 usługi kluczy) i sprawdza, że
     /// daje klucz publiczny z nagłówka.
-    pub fn open(
-        &self,
-        recipient: &Zeroizing<[u8; KEY_BYTES]>,
-    ) -> Result<Zeroizing<[u8; KEY_BYTES]>, KeysError> {
+    pub fn open(&self, recipient: &Zeroizing<[u8; KEY_BYTES]>) -> Result<Key32, KeysError> {
         burned(|| self.open_in(recipient))
     }
 
     /// [`VerifiedEnvelope::open`] w ramce, którą wołający czyści.
-    fn open_in(
-        &self,
-        recipient: &Zeroizing<[u8; KEY_BYTES]>,
-    ) -> Result<Zeroizing<[u8; KEY_BYTES]>, KeysError> {
+    fn open_in(&self, recipient: &Zeroizing<[u8; KEY_BYTES]>) -> Result<Key32, KeysError> {
         let header = &self.0.header;
         let private = <Kem as hpke::Kem>::PrivateKey::from_bytes(recipient.as_ref())
             .map_err(|_| KeysError::Recipient)?;
@@ -883,6 +879,6 @@ impl VerifiedEnvelope {
         if !gives_public_key(header, &secret) {
             return Err(KeysError::SecretPublicKey);
         }
-        Ok(secret)
+        Ok(Key32::copy_of(&secret))
     }
 }

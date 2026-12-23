@@ -365,7 +365,7 @@ fn a_seed_goes_through_an_envelope_to_the_key_service() {
     assert_eq!(read.header(), &seed_header(&seed, &recipient));
     let verified = read.verify(&public_of(&organization)).unwrap();
     let opened = verified.open(&recipient.private).unwrap();
-    assert_eq!(*opened, *seed.expose());
+    assert_eq!(opened.expose(), seed.expose());
 }
 
 #[test]
@@ -387,7 +387,7 @@ fn a_signing_key_of_a_service_goes_through_an_envelope_for_a_lease_and_for_a_pla
             .verify(&public_of(&organization))
             .unwrap();
         assert_eq!(opened.header(), &header);
-        assert_eq!(*opened.open(&recipient.private).unwrap(), *secret);
+        assert_eq!(opened.open(&recipient.private).unwrap().expose(), &*secret);
     }
 }
 
@@ -891,7 +891,7 @@ fn the_wrap_and_the_envelope_are_the_bytes_of_the_vector() {
         .unwrap()
         .open(&Zeroizing::new(bytes32(&stored.recipient_private)))
         .unwrap();
-    assert_eq!(hex::encode(*opened), stored.seed);
+    assert_eq!(hex::encode(opened.expose()), stored.seed);
 }
 
 #[test]
