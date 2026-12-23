@@ -33,8 +33,9 @@ pub enum Reason {
     TimeOutsideWindow,
     /// Ten nonce już był.
     NonceUsed,
-    /// Przydział nonce tożsamości dzwoniącego jest pełny żywych wpisów.
-    NonceMemoryFull,
+    /// Wywołanie nie jest podpisane później niż te, które strażnik już zapomniał, więc nie wiadomo,
+    /// czy ten podpis już przeszedł; odmowa podaje czas strażnika ([`GUARD_TIME_HEADER`]).
+    CallOvertaken,
     /// Tożsamość albo strażnik ma pełny limit wywołań w locie.
     CallsExhausted,
     /// Strażnik ma pełny limit bajtów ciał w locie.
@@ -121,7 +122,7 @@ impl Reason {
         Self::SignatureInvalid,
         Self::TimeOutsideWindow,
         Self::NonceUsed,
-        Self::NonceMemoryFull,
+        Self::CallOvertaken,
         Self::CallsExhausted,
         Self::BodiesExhausted,
         Self::TargetUnknown,
@@ -165,7 +166,7 @@ impl Reason {
             Self::SignatureInvalid => "signature_invalid",
             Self::TimeOutsideWindow => "time_outside_window",
             Self::NonceUsed => "nonce_used",
-            Self::NonceMemoryFull => "nonce_memory_full",
+            Self::CallOvertaken => "call_overtaken",
             Self::CallsExhausted => "calls_exhausted",
             Self::BodiesExhausted => "bodies_exhausted",
             Self::TargetUnknown => "target_unknown",
@@ -226,7 +227,7 @@ impl Reason {
             | Self::Unbound => "failed_precondition",
             Self::Moved => "aborted",
             Self::ServiceNotHere | Self::RequestNotSupported => "unimplemented",
-            Self::NonceMemoryFull
+            Self::CallOvertaken
             | Self::CallsExhausted
             | Self::BodiesExhausted
             | Self::BodyTooLarge
@@ -261,7 +262,7 @@ pub const BINDING_SEQUENCE_HEADER: &str = "aura-binding-sequence";
 /// usługa działa już gdzie indziej.
 pub const CALLER_BINDING_SEQUENCE_HEADER: &str = "aura-caller-binding-sequence";
 
-/// Nagłówek odmowy [`Reason::TimeOutsideWindow`]: czas strażnika w milisekundach od epoki Unix,
+/// Nagłówek odmów [`Reason::TimeOutsideWindow`] i [`Reason::CallOvertaken`]: czas strażnika w milisekundach od epoki Unix,
 /// dziesiętnie, żeby dzwoniący wiedział, o ile rozjechał się jego zegar.
 pub const GUARD_TIME_HEADER: &str = "aura-guard-time";
 
