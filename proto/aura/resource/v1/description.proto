@@ -28,6 +28,11 @@ message Description {
   // Pola typu: kanoniczne bajty wiadomości, którą wskazuje opcja kitu `resource` typu. Bajty, nie
   // wiadomość zagnieżdżona: pola tej wiadomości sprawdza dekoder typu, z opisu z katalogu.
   bytes spec = 6;
+  // Wersja wpisu katalogu typu, na której opis powstał, od 1. Usługa obsługuje opis z wersją nie
+  // wyższą niż swoja (`Aura-Catalog-Version` od strażnika) i czyta `spec` dekoderem swojej wersji,
+  // więc `spec` nowej wersji typu czyta `spec` starszych. Nowe bajty `spec` i zmiana tej liczby
+  // tylko w wersji, którą usługa obsługuje; zmiana ról, nazwy albo klucza ją zostawia.
+  uint64 catalog_version = 7;
 }
 
 // Rola w zasobie i tożsamości, które ją mają.

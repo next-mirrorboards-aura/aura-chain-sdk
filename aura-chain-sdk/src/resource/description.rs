@@ -62,6 +62,7 @@ pub struct Description {
     key: Option<Key>,
     salt: [u8; SALT_BYTES],
     spec: Vec<u8>,
+    catalog_version: u64,
     digest: [u8; 32],
 }
 
@@ -139,6 +140,9 @@ pub enum DescriptionError {
     /// Sól innej długości niż 32 bajty.
     #[error("the salt does not have {SALT_BYTES} bytes")]
     Salt,
+    /// Wersja katalogu zero albo brak wersji.
+    #[error("the description names no version of the catalog")]
+    CatalogVersion,
     /// Rola, której typ nie deklaruje.
     #[error("the type does not declare the role {0}")]
     RoleUndeclared(String),
@@ -168,6 +172,7 @@ impl DescriptionError {
             Self::KeyPublic => "key_public",
             Self::Transferable => "transferable",
             Self::Salt => "salt",
+            Self::CatalogVersion => "catalog_version",
             Self::RoleUndeclared(_) => "role_undeclared",
             Self::KeyKind(_) => "key_kind",
         }
@@ -262,12 +267,16 @@ impl Description {
             .as_slice()
             .try_into()
             .map_err(|_| DescriptionError::Salt)?;
+        if message.catalog_version == 0 {
+            return Err(DescriptionError::CatalogVersion);
+        }
         Ok(Self {
             name: message.name.clone(),
             roles,
             key,
             salt,
             spec: message.spec.clone(),
+            catalog_version: message.catalog_version,
             digest,
         })
     }
@@ -279,6 +288,7 @@ impl Description {
         key: Option<Key>,
         salt: [u8; SALT_BYTES],
         spec: &[u8],
+        catalog_version: u64,
     ) -> Result<Vec<u8>, DescriptionError> {
         let message = pb::Description {
             name: name.to_owned(),
@@ -299,6 +309,7 @@ impl Description {
                 .into(),
             salt: salt.to_vec(),
             spec: spec.to_vec(),
+            catalog_version,
             ..Default::default()
         };
         let bytes = message.encode_to_vec();
@@ -361,6 +372,11 @@ impl Description {
     /// Kanoniczne bajty pól typu.
     pub fn spec(&self) -> &[u8] {
         &self.spec
+    }
+
+    /// Wersja wpisu katalogu typu, na której opis powstał.
+    pub fn catalog_version(&self) -> u64 {
+        self.catalog_version
     }
 
     /// Skrót opisu, który stoi we wpisie zasobu.

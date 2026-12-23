@@ -92,8 +92,13 @@ fn key(version: u64, public: &[u8]) -> Wire {
     }
 }
 
-/// Opis z nazwą, rolami, kluczem, solą i polami typu, w postaci kanonicznej.
+/// Opis z nazwą, rolami, kluczem, solą, polami typu i wersją katalogu 1, w postaci kanonicznej.
 fn described(name: &str, roles: &[Wire], key: Option<Wire>, spec: &[u8]) -> Wire {
+    unversioned(name, roles, key, spec).uint(7, 1)
+}
+
+/// Opis bez wersji katalogu: wszystko poza polem 7.
+fn unversioned(name: &str, roles: &[Wire], key: Option<Wire>, spec: &[u8]) -> Wire {
     let mut wire = Wire::default();
     if !name.is_empty() {
         wire = wire.text(1, name);
@@ -351,7 +356,16 @@ fn cases() -> Vec<(&'static str, Wire)> {
                 &[],
             ),
         ),
-        ("an unknown field", plain().uint(7, 1)),
+        ("an unknown field", plain().uint(8, 1)),
+        ("no catalog version", unversioned("x", &[], None, &[])),
+        (
+            "a catalog version written as zero",
+            unversioned("x", &[], None, &[]).uint(7, 0),
+        ),
+        (
+            "the largest catalog version",
+            unversioned("x", &[], None, &[]).uint(7, u64::MAX),
+        ),
         (
             "an unknown field in a role",
             described("x", &[role("reader", &[1]).uint(3, 1)], None, &[]),
@@ -439,6 +453,7 @@ fn every_refusal_has_a_vector() {
         "key_public",
         "transferable",
         "salt",
+        "catalog_version",
     ] {
         assert!(codes.contains(&code), "no vector is refused with {code}");
     }
@@ -511,12 +526,15 @@ fn the_vectors_say_what_each_case_is_meant_to_show() {
         ("a cut field", Some("malformed")),
         ("a name that is not UTF-8", Some("malformed")),
         ("nothing", Some("name")),
+        ("no catalog version", Some("catalog_version")),
+        ("a catalog version written as zero", Some("non_canonical")),
+        ("the largest catalog version", None),
     ] {
         assert_eq!(error(name).as_deref(), expected, "{name}");
     }
     assert_eq!(
         vectors.cases.len(),
-        54,
+        57,
         "every case has its expectation above"
     );
 }
@@ -537,13 +555,14 @@ fn a_description_reads_back_what_it_was_made_of() {
         version: 2,
         public_key: PUBLIC,
     };
-    let bytes = Description::encode("photos", &roles, Some(key), SALT, b"\x08\x01").unwrap();
+    let bytes = Description::encode("photos", &roles, Some(key), SALT, b"\x08\x01", 3).unwrap();
     let found = Description::decode(&bytes).unwrap();
     assert_eq!(found.name(), "photos");
     assert_eq!(found.roles(), roles.as_slice());
     assert_eq!(found.key(), Some(key));
     assert_eq!(found.salt(), &SALT);
     assert_eq!(found.spec(), b"\x08\x01");
+    assert_eq!(found.catalog_version(), 3);
     assert_eq!(found.digest(), description::digest(&bytes));
     assert!(found.has(3, "reader"));
     assert!(found.has(7, "writer"));
@@ -576,9 +595,14 @@ fn encode_refuses_what_decode_refuses() {
         None,
         SALT,
         &[],
+        1,
     )
     .unwrap_err();
     assert_eq!(error, DescriptionError::RoleReserved("owner".to_owned()));
+    assert_eq!(
+        Description::encode("photos", &[], None, SALT, &[], 0),
+        Err(DescriptionError::CatalogVersion)
+    );
 }
 
 #[test]
