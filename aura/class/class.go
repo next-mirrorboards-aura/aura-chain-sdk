@@ -31,8 +31,10 @@ type Class struct {
 	DedicatedCPU bool `json:"dedicated_cpu"`
 	// GPU to karty klasy GPU, nil w klasie CPU.
 	GPU *GPU `json:"gpu,omitempty"`
-	// LocalnetPrice to najwyższa cena najmu klasy na localnecie, w uact za blok: tyle, ile bierze
-	// jego provider. Zero w klasie GPU, której localnet nie ma. Cennika innych sieci tu nie ma.
+	// LocalnetPrice to najwyższa cena najmu komórki poufnej tej klasy na localnecie, w uact za blok:
+	// tyle, ile bierze jego provider, razem z zasobami aura-cell. Za zwykłą komórkę, która jej nie
+	// dostaje, bierze o te zasoby mniej. Zero w klasie GPU, której localnet nie ma. Cennika innych
+	// sieci tu nie ma.
 	LocalnetPrice int64 `json:"localnet_price,omitempty"`
 }
 
@@ -47,7 +49,7 @@ type GPU struct {
 }
 
 // Zasoby aura-cell ponad klasą komórki: operator daje je kontenerowi aura-cell, spis providera je
-// rezerwuje, a cena najmu je liczy (FW-307).
+// rezerwuje, a cena najmu je liczy, dziś tylko w komórce poufnej (FW-307).
 const (
 	OverheadMilliCPU  int64 = 100
 	OverheadMemory    int64 = 64 << 20

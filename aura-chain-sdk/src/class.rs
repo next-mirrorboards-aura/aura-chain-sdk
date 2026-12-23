@@ -93,13 +93,14 @@ pub struct Class {
     pub dedicated_cpu: bool,
     /// Karty klasy GPU, `None` w klasie CPU.
     pub gpu: Option<Gpu>,
-    /// Najwyższa cena najmu klasy na localnecie, w uact za blok: tyle, ile bierze jego provider.
-    /// `None` w klasie GPU, której localnet nie ma. Cennika innych sieci tu nie ma.
+    /// Najwyższa cena najmu komórki poufnej tej klasy na localnecie, w uact za blok: tyle, ile bierze
+    /// jego provider, razem z zasobami `aura-cell`. Za zwykłą komórkę, która jej nie dostaje, bierze
+    /// o te zasoby mniej. `None` w klasie GPU, której localnet nie ma. Cennika innych sieci tu nie ma.
     pub localnet_price: Option<u64>,
 }
 
 /// Zasoby `aura-cell` ponad klasą komórki: operator daje je kontenerowi `aura-cell`, spis providera je
-/// rezerwuje, a cena najmu je liczy (FW-307).
+/// rezerwuje, a cena najmu je liczy, dziś tylko w komórce poufnej (FW-307).
 pub const OVERHEAD_MILLI_CPU: u64 = 100;
 /// Pamięć `aura-cell` w bajtach.
 pub const OVERHEAD_MEMORY: u64 = 64 * MIB;
