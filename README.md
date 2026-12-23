@@ -442,9 +442,11 @@ Instalacje Mirrorboards płacą opłaty transakcji aury z grantu opłat (moduł 
 (`grant`, tylko Rust):
 
 - `Any` z `AllowedMsgAllowance`, której `allowed_messages` to dokładnie `grant::MESSAGES`, w tej
-  kolejności: `MsgPinPolicyRequest` katalogu i `MsgCreatePolicyRequest`,
+  kolejności: `MsgPinPolicyRequest` katalogu, `MsgCreatePolicyRequest`,
   `MsgWritePolicyRequest`, `MsgOfferPolicyAdminRequest`, `MsgAcceptPolicyAdminRequest` modułu
-  polityk;
+  polityk, `MsgBindServiceRequest` katalogu, `MsgWriteRequest` zasobów (zapisy zasobów płaci
+  operator aury, jak usługi) oraz `MsgCreateDeployment`, `MsgUpdateDeployment`,
+  `MsgCloseDeployment`, `MsgAccountDeposit` i `MsgCreateLease` Akasha;
 - w niej `Any` z `PeriodicAllowance`: `basic.spend_limit` jedna moneta bez `expiration`, okres
   w pełnych sekundach od `LEAST_PERIOD_SECONDS` (godzina) do `MOST_PERIOD_SECONDS` (30 dni),
   `period_spend_limit` jedna moneta tej samej nazwy, bez `period_can_spend` i z `period_reset`

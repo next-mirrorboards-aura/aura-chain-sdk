@@ -560,6 +560,7 @@ var messages = []string{
 	"/aura.policy.v1.MsgOfferPolicyAdminRequest",
 	"/aura.policy.v1.MsgAcceptPolicyAdminRequest",
 	"/aura.catalog.v1.MsgBindServiceRequest",
+	"/aura.resource.v1.MsgWriteRequest",
 	"/akash.deployment.v1beta4.MsgCreateDeployment",
 	"/akash.deployment.v1beta4.MsgUpdateDeployment",
 	"/akash.deployment.v1beta4.MsgCloseDeployment",

@@ -11,6 +11,7 @@ use aura_chain_sdk::proto::aura::policy::v1::{
     MsgAcceptPolicyAdminRequest, MsgCreatePolicyRequest, MsgOfferPolicyAdminRequest,
     MsgWritePolicyRequest,
 };
+use aura_chain_sdk::proto::aura::resource::v1::MsgWriteRequest;
 use buffa::{Message, MessageName};
 use buffa_types::google::protobuf::Any;
 use serde::Deserialize;
@@ -159,6 +160,7 @@ fn the_messages_are_the_messages_compiled_in_the_sdk() {
         MsgOfferPolicyAdminRequest::FULL_NAME,
         MsgAcceptPolicyAdminRequest::FULL_NAME,
         MsgBindServiceRequest::FULL_NAME,
+        MsgWriteRequest::FULL_NAME,
         MsgCreateDeployment::FULL_NAME,
         MsgUpdateDeployment::FULL_NAME,
         MsgCloseDeployment::FULL_NAME,
