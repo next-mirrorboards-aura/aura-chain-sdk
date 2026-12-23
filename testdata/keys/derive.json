@@ -162,6 +162,11 @@
       "accepted": false
     },
     {
+      "name": "a point of the curve whose bytes are next to those of p",
+      "key": "f0feffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "accepted": true
+    },
+    {
       "name": "31 bytes",
       "key": "09000000000000000000000000000000000000000000000000000000000000",
       "accepted": false

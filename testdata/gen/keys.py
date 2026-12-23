@@ -13,8 +13,9 @@ The seed s_e of one epoch gives, by HKDF-SHA256 with no salt and ikm s_e:
 - K_a = HKDF(info "aura/xs3/version-key/v1" || 0x00 || aura chain-id || bucket u64 BE).
 
 A public X25519 key from outside is taken when it has 32 bytes, its u is below p (so the top bit is
-clear), it is a point of the curve and not of its twist (u^3 + A u^2 + u is a nonzero square), u is not
-p - 1 (no Edwards point) and 8 times it is not the neutral point.
+clear), it is a point of the curve and not of its twist (u^3 + A u^2 + u is a nonzero square) and 8
+times it is not the neutral point. u = p - 1 is a point of the twist, so the square test refuses it;
+the reader checks it apart as well.
 """
 
 import hashlib
@@ -121,6 +122,16 @@ def twist_point():
         u += 1
 
 
+def near_p():
+    """The first point of the curve, not of small order, whose u is below p but has the top byte and
+    the low byte of p: u[31] = 0x7f, u[2..31] = 0xff, u[1] = 0xfe, u[0] >= 0xed."""
+    for low in range(0xED, 0x100):
+        key = bytes([low, 0xFE]) + bytes([0xFF] * 29) + bytes([0x7F])
+        if accepted(key):
+            return key
+    raise AssertionError("no point of the curve next to p")
+
+
 def public_cases():
     le = lambda u: u.to_bytes(32, "little")
     yield {"name": "the key of the first vector", "key": public(hkdf(SEEDS[0], b"aura/resource/open-key/v1\x00aura-localnet")).hex()}
@@ -133,6 +144,7 @@ def public_cases():
     yield {"name": "u = p + 9, the non-canonical base point", "key": le(P + 9).hex()}
     yield {"name": "the top bit set on the base point", "key": (le(9)[:31] + bytes([0x80])).hex()}
     yield {"name": "the first point of the twist", "key": le(twist_point()).hex()}
+    yield {"name": "a point of the curve whose bytes are next to those of p", "key": near_p().hex()}
     yield {"name": "31 bytes", "key": le(9)[:31].hex()}
     yield {"name": "33 bytes", "key": (le(9) + b"\x00").hex()}
 
@@ -157,6 +169,9 @@ def main():
     text = json.dumps(vectors(), indent=2) + "\n"
     if sys.argv[1:] == ["--check"]:
         sys.exit(0 if path.exists() and path.read_text() == text else 1)
+    if sys.argv[1:]:
+        print("usage: python3 -B testdata/gen/keys.py [--check]", file=sys.stderr)
+        sys.exit(2)
     path.parent.mkdir(exist_ok=True)
     path.write_text(text)
 

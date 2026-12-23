@@ -19,8 +19,8 @@ service Keys {
 
 // Prośba o klucze jednej epoki schowka.
 message BucketKeysRequest {
-  // Numer zasobu.
-  uint64 resource = 1;
+  // Schowek: numer jego zasobu.
+  uint64 bucket = 1;
   // Epoka klucza zasobu; 0 to bieżąca. Rola tylko do zapisu dostaje wyłącznie bieżącą.
   uint64 epoch = 2;
 }
@@ -37,8 +37,8 @@ message BucketKeysResponse {
 
 // Prośba o otwarcie klucza jednej wersji pliku.
 message OpenFileKeyRequest {
-  // Numer zasobu.
-  uint64 resource = 1;
+  // Schowek: numer jego zasobu.
+  uint64 bucket = 1;
   // Epoka klucza zasobu, do której klucz wersji jest zawinięty; bez 0.
   uint64 epoch = 2;
   // Identyfikator pliku, 32 bajty.

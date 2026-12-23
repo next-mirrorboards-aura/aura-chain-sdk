@@ -6,8 +6,8 @@
 #![cfg(feature = "keys")]
 
 use aura_chain_sdk::keys::{
-    self, ENVELOPE_FORMAT, ENVELOPE_SIGN, EnvelopeHeader, Holder, Key32, KeysError, OpenSecret,
-    Sealed, Seed, WrapPlace,
+    self, ENVELOPE_FORMAT, ENVELOPE_SEAL, ENVELOPE_SIGN, EnvelopeHeader, Holder, Key32, KeysError,
+    OpenSecret, Sealed, Seed, WrapPlace,
 };
 use hpke::rand_core::{RngCore, SeedableRng};
 use k256::ecdsa::signature::Signer as _;
@@ -143,6 +143,12 @@ fn every_key_of_a_seed_differs_by_its_domain_its_chain_and_its_bucket() {
     }
 }
 
+/// Bajty otwartego klucza wersji: klucze nie mają `PartialEq`, żeby nikt nie porównał sekretów
+/// w czasie zależnym od danych.
+fn opened(result: Result<Key32, KeysError>) -> Result<[u8; 32], KeysError> {
+    result.map(|key| *key.expose())
+}
+
 fn place(epoch: u64) -> WrapPlace<'static> {
     WrapPlace {
         aura_chain_id: CHAIN,
@@ -158,10 +164,13 @@ fn a_wrapped_key_opens_only_with_its_epoch_and_its_place() {
     let mut rng = ChaCha20Rng::from_seed([1; 32]);
     let seed = Seed::generate(&mut rng);
     let secret = seed.open_secret(CHAIN);
-    let key = Key32::from_bytes([9; 32]);
+    let key = Key32::from_bytes(Zeroizing::new([9; 32]));
     let wrapped = keys::wrap_file_key(secret.public(), &place(2), &key, &mut rng).unwrap();
     assert_eq!(wrapped.len(), keys::WRAPPED_BYTES);
-    assert_eq!(keys::open_file_key(&secret, &place(2), &wrapped), Ok(key));
+    assert_eq!(
+        opened(keys::open_file_key(&secret, &place(2), &wrapped)),
+        Ok(*key.expose())
+    );
 
     let changed = [
         WrapPlace {
@@ -184,32 +193,59 @@ fn a_wrapped_key_opens_only_with_its_epoch_and_its_place() {
     ];
     for other in &changed {
         assert_eq!(
-            keys::open_file_key(&secret, other, &wrapped),
+            opened(keys::open_file_key(&secret, other, &wrapped)),
             Err(KeysError::Wrapped),
             "{other:?}"
         );
     }
     let another = Seed::generate(&mut rng).open_secret(CHAIN);
     assert_eq!(
-        keys::open_file_key(&another, &place(2), &wrapped),
+        opened(keys::open_file_key(&another, &place(2), &wrapped)),
         Err(KeysError::Wrapped)
     );
     let mut flipped = wrapped;
     flipped[40] ^= 1;
     assert_eq!(
-        keys::open_file_key(&secret, &place(2), &flipped),
+        opened(keys::open_file_key(&secret, &place(2), &flipped)),
         Err(KeysError::Wrapped)
     );
     assert_eq!(
-        keys::open_file_key(&secret, &place(2), &wrapped[..79]),
+        opened(keys::open_file_key(&secret, &place(2), &wrapped[..79])),
         Err(KeysError::WrappedSize(79))
     );
 }
 
 #[test]
+fn a_wrap_place_without_a_chain_or_with_epoch_0_is_refused() {
+    let mut rng = ChaCha20Rng::from_seed([8; 32]);
+    let secret = Seed::generate(&mut rng).open_secret(CHAIN);
+    let key = Key32::from_bytes(Zeroizing::new([9; 32]));
+    let wrapped = keys::wrap_file_key(secret.public(), &place(1), &key, &mut rng).unwrap();
+    for (other, field) in [
+        (
+            WrapPlace {
+                aura_chain_id: "",
+                ..place(1)
+            },
+            "chain",
+        ),
+        (place(0), "epoch"),
+    ] {
+        assert_eq!(
+            keys::wrap_file_key(secret.public(), &other, &key, &mut rng),
+            Err(KeysError::Field(field))
+        );
+        assert_eq!(
+            opened(keys::open_file_key(&secret, &other, &wrapped)),
+            Err(KeysError::Field(field))
+        );
+    }
+}
+
+#[test]
 fn a_key_is_not_wrapped_to_a_public_key_of_small_order() {
     let mut rng = ChaCha20Rng::from_seed([2; 32]);
-    let key = Key32::from_bytes([9; 32]);
+    let key = Key32::from_bytes(Zeroizing::new([9; 32]));
     assert_eq!(
         keys::wrap_file_key(&[0; 32], &place(1), &key, &mut rng),
         Err(KeysError::PublicKey)
@@ -380,6 +416,23 @@ fn a_header_that_does_not_fit_its_kind_is_not_sealed() {
             },
             "chain",
         ),
+        (
+            EnvelopeHeader {
+                mirrorboards_chain_id: String::new(),
+                ..base.clone()
+            },
+            "chain",
+        ),
+        (
+            EnvelopeHeader {
+                aura_chain_id: "a".repeat(4096),
+                sealed: Sealed::ResourceSeed {
+                    public_key: seed.public_key(&"a".repeat(4096)),
+                },
+                ..base.clone()
+            },
+            "size",
+        ),
     ];
     for (header, field) in cases {
         assert_eq!(
@@ -395,6 +448,45 @@ fn a_header_that_does_not_fit_its_kind_is_not_sealed() {
     ] {
         assert_eq!(
             keys::seal_envelope(service_header(&service, &recipient, holder), &key, &mut rng),
+            Err(KeysError::Field(field))
+        );
+    }
+    let place = Holder::Place("provider-a/echo".to_owned());
+    let base = service_header(&service, &recipient, place.clone());
+    let public_key = public_of(&service).try_into().unwrap();
+    for (header, field) in [
+        (
+            EnvelopeHeader {
+                epoch: 0,
+                ..base.clone()
+            },
+            "epoch",
+        ),
+        (
+            EnvelopeHeader {
+                sealed: Sealed::ServiceSigning {
+                    service: 0,
+                    holder: place,
+                    public_key,
+                },
+                ..base.clone()
+            },
+            "subject",
+        ),
+        (
+            EnvelopeHeader {
+                sealed: Sealed::ServiceSigning {
+                    service: 52,
+                    holder: Holder::Place("p".repeat(4096)),
+                    public_key,
+                },
+                ..base
+            },
+            "size",
+        ),
+    ] {
+        assert_eq!(
+            keys::seal_envelope(header, &key, &mut rng),
             Err(KeysError::Field(field))
         );
     }
@@ -495,6 +587,32 @@ fn every_refusal_of_an_envelope_has_its_name() {
         field(&|f| set(f, 7, cbor::uint(2))),
         Err(KeysError::Field("holder"))
     );
+    assert_eq!(
+        field(&|f| set(f, 10, cbor::text("provider-a/echo"))),
+        Err(KeysError::Field("resource seed"))
+    );
+    assert_eq!(
+        field(&|f| set(f, 6, cbor::uint(0))),
+        Err(KeysError::Field("organization"))
+    );
+    assert_eq!(
+        field(&|f| set(f, 12, cbor::uint(0))),
+        Err(KeysError::Field("recipient"))
+    );
+    assert_eq!(
+        field(&|f| set(f, 5, cbor::text(""))),
+        Err(KeysError::Field("chain"))
+    );
+    let epoch_0 = resigned(
+        &bytes,
+        &organization,
+        Some(Header {
+            suite: Suite::Two,
+            epoch: 0,
+        }),
+        |_| {},
+    );
+    assert_eq!(read(&epoch_0), Err(KeysError::Field("epoch")));
 
     // Podpis: inny klucz, inna treść, wysokie s.
     assert_eq!(
@@ -564,6 +682,53 @@ fn every_refusal_of_an_envelope_has_its_name() {
 }
 
 #[test]
+fn a_signed_envelope_whose_secret_does_not_give_its_public_key_does_not_open() {
+    let mut rng = ChaCha20Rng::from_seed([9; 32]);
+    let (_, recipient, organization, bytes) = sealed_seed(&mut rng);
+    // Organizacja podpisuje kopertę z innym sekretem pod tym samym `pk_e`: szyfrogram jest dobry,
+    // podpis też, tylko sekret nie daje klucza z nagłówka.
+    use hpke::{Deserializable as _, Serializable as _};
+    let swapped = resigned(&bytes, &organization, None, |f| {
+        f.retain(|(key, _)| *key < 15);
+        let aad = envelope::encode(
+            ENVELOPE_FORMAT,
+            Header {
+                suite: Suite::Two,
+                epoch: 2,
+            },
+            f.clone(),
+        );
+        let public =
+            <hpke::kem::X25519HkdfSha256 as hpke::Kem>::PublicKey::from_bytes(&recipient.public)
+                .unwrap();
+        let (enc, sealed) = hpke::single_shot_seal::<
+            hpke::aead::AesGcm256,
+            hpke::kdf::HkdfSha256,
+            hpke::kem::X25519HkdfSha256,
+            _,
+        >(
+            &hpke::OpModeS::Base,
+            &public,
+            ENVELOPE_SEAL,
+            &[8; 32],
+            &aad,
+            &mut rng,
+        )
+        .unwrap();
+        f.push((15, cbor::bytes(&enc.to_bytes())));
+        f.push((16, cbor::bytes(&sealed)));
+    });
+    let verified = keys::read_envelope(&swapped)
+        .unwrap()
+        .verify(&public_of(&organization))
+        .unwrap();
+    assert_eq!(
+        verified.open(&recipient.private).map(|_| ()),
+        Err(KeysError::SecretPublicKey)
+    );
+}
+
+#[test]
 fn the_debug_of_a_key_shows_no_secret() {
     let seed = Seed::from_bytes(Zeroizing::new([0xab; 32]));
     let open = seed.open_secret(CHAIN);
@@ -614,7 +779,7 @@ fn the_wrap_and_the_envelope_are_the_bytes_of_the_vector() {
     let rng_seed = [0x42; 32];
     let mut rng = ChaCha20Rng::from_seed(rng_seed);
     let seed = Seed::generate(&mut rng);
-    let file_key = Key32::from_bytes([0x33; 32]);
+    let file_key = Key32::from_bytes(Zeroizing::new([0x33; 32]));
     let wrapped =
         keys::wrap_file_key(&seed.public_key(CHAIN), &place(2), &file_key, &mut rng).unwrap();
     let recipient = recipient(3);

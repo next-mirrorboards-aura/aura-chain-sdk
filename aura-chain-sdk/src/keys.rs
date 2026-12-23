@@ -1,4 +1,4 @@
-//! Klucze zasobów (FW-288): ziarno epoki klucza zasobu i wszystko, co z niego wynika, zawinięty
+//! Klucze zasobów: ziarno epoki klucza zasobu i wszystko, co z niego wynika, zawinięty
 //! klucz jednej wersji pliku oraz koperta, w której ziarno albo klucz podpisu usługi trafia do usługi
 //! kluczy. Ten sam kod mają skarbiec, usługa kluczy i łącznik komórki.
 //!
@@ -7,8 +7,8 @@
 //! | klucz | `info` |
 //! |---|---|
 //! | `sk_e` (X25519, [`OpenSecret`]), `pk_e` = jego klucz publiczny | [`OPEN_DOMAIN`] ‖ 0x00 ‖ chain-id aury |
-//! | `K_n^e`, klucz nazw schowka | [`NAMES_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (u64 BE) |
-//! | `K_a^e`, klucz znacznika wersji schowka | [`VERSION_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (u64 BE) |
+//! | `K_n^e`, klucz nazw schowka | [`NAMES_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (numer jego zasobu, u64 BE) |
+//! | `K_a^e`, klucz znacznika wersji schowka | [`VERSION_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (numer jego zasobu, u64 BE) |
 //!
 //! Domena kończy się bajtem 0x00 (jak `info` w formacie skarbca), chain-id go nie ma, a po chain-id idzie
 //! najwyżej pole stałej długości, więc różne wejścia dają różne `info`. Napisy domen kluczy różnią się od
@@ -17,6 +17,7 @@
 //! **Zawinięty klucz wersji pliku** ([`wrap_file_key`], [`open_file_key`]): HPKE w trybie Base
 //! zestawu 1 do `pk_e`, `info` [`WRAP_INFO`], AAD = chain-id aury ‖ schowek ‖ `id` pliku (32 bajty) ‖
 //! wersja ‖ epoka (liczby u64 BE). Zawinięcie ma [`WRAPPED_BYTES`] bajtów: `enc` i szyfrogram.
+//! Miejsce zawinięcia ma niepusty chain-id i epokę od 1.
 //!
 //! **Koperta sekretu** ([`seal_envelope`], [`read_envelope`]) to koperta FW-208
 //! ([`mirrorboards_chain_sdk::envelope`], format [`ENVELOPE_FORMAT`], tylko zestaw 2) z polami:
@@ -43,7 +44,14 @@
 //! 4–14. Podpis obejmuje SHA-256([`ENVELOPE_SIGN`] ‖ kodowanie koperty z polami 4–16), więc nagłówek,
 //! każde pole i szyfrogram. Czytelnik sprawdza rozmiar, nagłówek, kształt pól i ich zgodność
 //! z rodzajem, potem podpis kluczem, który poda, a dopiero potem odszyfrowuje; otwarty sekret musi
-//! dawać klucz publiczny z pola 11. Każda odmowa ma nazwę ([`KeysError`]).
+//! dawać klucz publiczny z pola 11. Każda odmowa ma nazwę ([`KeysError`]). Nadawca nie zapieczętuje
+//! koperty, której czytelnik by nie przeczytał: za długa to odmowa `size`.
+//!
+//! Czego moduł nie sprawdza, bo nie zna stanu łańcucha: że odbiorca (pole 12) to usługa kluczy
+//! czytelnika, a chain-id to jego aura i jego łańcuch Mirrorboards; że klucz organizacji podany do
+//! [`ReadEnvelope::verify`] pochodzi z łańcucha dla organizacji z nagłówka; że `pk_e` to klucz tej
+//! epoki w opisie zasobu na łańcuchu; że epoka nie cofa się względem koperty, którą czytelnik już ma
+//! (powtórka starszej koperty); ani czasu utworzenia. To robi wołający.
 //!
 //! Każda kopia sekretu jest w [`Zeroizing`] albo w kluczu, który czyści się przy zwolnieniu.
 
@@ -139,13 +147,13 @@ pub enum KeysError {
 
 /// 32 bajty klucza symetrycznego (klucz nazw, klucz znacznika wersji, klucz wersji pliku);
 /// czyszczone przy zwolnieniu, bez treści w `Debug`.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Key32(Zeroizing<[u8; KEY_BYTES]>);
 
 impl Key32 {
     /// Klucz z bajtów `bytes`.
-    pub fn from_bytes(bytes: [u8; KEY_BYTES]) -> Self {
-        Self(Zeroizing::new(bytes))
+    pub fn from_bytes(bytes: Zeroizing<[u8; KEY_BYTES]>) -> Self {
+        Self(bytes)
     }
 
     /// Bajty klucza.
@@ -161,7 +169,7 @@ impl fmt::Debug for Key32 {
 }
 
 /// Ziarno jednej epoki klucza zasobu.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Seed(Zeroizing<[u8; KEY_BYTES]>);
 
 impl Seed {
@@ -243,7 +251,9 @@ impl OpenSecret {
 
     /// Bajty klucza prywatnego, do pakietu łącznika.
     pub fn expose(&self) -> Zeroizing<[u8; KEY_BYTES]> {
-        Zeroizing::new(self.private.to_bytes().into())
+        let mut out = Zeroizing::new([0; KEY_BYTES]);
+        out.copy_from_slice(&self.private.to_bytes());
+        out
     }
 
     /// Klucz publiczny (`pk_e`).
@@ -295,6 +305,16 @@ pub struct WrapPlace<'a> {
 }
 
 impl WrapPlace<'_> {
+    fn check(&self) -> Result<(), KeysError> {
+        if self.aura_chain_id.is_empty() {
+            return Err(KeysError::Field("chain"));
+        }
+        if self.epoch == 0 {
+            return Err(KeysError::Field("epoch"));
+        }
+        Ok(())
+    }
+
     fn aad(&self) -> Vec<u8> {
         [
             self.aura_chain_id.as_bytes(),
@@ -314,6 +334,7 @@ pub fn wrap_file_key<R: CryptoRng + RngCore>(
     key: &Key32,
     rng: &mut R,
 ) -> Result<[u8; WRAPPED_BYTES], KeysError> {
+    place.check()?;
     let recipient = <Kem as hpke::Kem>::PublicKey::from_bytes(&x25519_public(public_key)?)
         .map_err(|_| KeysError::PublicKey)?;
     let (enc, sealed) = hpke::single_shot_seal::<AesGcm256, HkdfSha256, Kem, R>(
@@ -337,6 +358,7 @@ pub fn open_file_key(
     place: &WrapPlace<'_>,
     wrapped: &[u8],
 ) -> Result<Key32, KeysError> {
+    place.check()?;
     if wrapped.len() != WRAPPED_BYTES {
         return Err(KeysError::WrappedSize(wrapped.len()));
     }
@@ -353,8 +375,12 @@ pub fn open_file_key(
         )
         .map_err(|_| KeysError::Wrapped)?,
     );
-    let key: [u8; KEY_BYTES] = key.as_slice().try_into().map_err(|_| KeysError::Wrapped)?;
-    Ok(Key32::from_bytes(key))
+    if key.len() != KEY_BYTES {
+        return Err(KeysError::Wrapped);
+    }
+    let mut out = Zeroizing::new([0; KEY_BYTES]);
+    out.copy_from_slice(&key);
+    Ok(Key32::from_bytes(out))
 }
 
 /// Kto trzyma klucz podpisu usługi: najem albo miejsce.
@@ -440,12 +466,13 @@ impl EnvelopeHeader {
         if self.aura_chain_id.is_empty() || self.mirrorboards_chain_id.is_empty() {
             return Err(KeysError::Field("chain"));
         }
+        // Epoka ziarna i licznik wiązania liczą się od 1.
+        if self.epoch == 0 {
+            return Err(KeysError::Field("epoch"));
+        }
         match &self.sealed {
             Sealed::ResourceSeed { public_key } => {
                 x25519_public(public_key).map_err(|_| KeysError::Field("public key"))?;
-                if self.epoch == 0 {
-                    return Err(KeysError::Field("epoch"));
-                }
             }
             Sealed::ServiceSigning {
                 service,
@@ -538,11 +565,16 @@ pub fn seal_envelope<R: CryptoRng + RngCore>(
         rng,
     )
     .map_err(|_| KeysError::Field("recipient key"))?;
-    Ok(UnsignedEnvelope {
+    let unsigned = UnsignedEnvelope {
         header,
         enc: enc.to_bytes().into(),
         ciphertext,
-    })
+    };
+    // Podpis ma stałą długość, więc koperta z dowolnym podpisem ma rozmiar koperty podpisanej.
+    if unsigned.encode(Some(&[0; 64])).len() > ENVELOPE_FORMAT.most_bytes {
+        return Err(KeysError::Field("size"));
+    }
+    Ok(unsigned)
 }
 
 fn gives_public_key(header: &EnvelopeHeader, secret: &Zeroizing<[u8; KEY_BYTES]>) -> bool {
@@ -696,8 +728,12 @@ impl VerifiedEnvelope {
             )
             .map_err(|_| KeysError::Opens)?,
         );
-        let secret: Zeroizing<[u8; KEY_BYTES]> =
-            Zeroizing::new(secret.as_slice().try_into().map_err(|_| KeysError::Opens)?);
+        if secret.len() != KEY_BYTES {
+            return Err(KeysError::Opens);
+        }
+        let mut out = Zeroizing::new([0; KEY_BYTES]);
+        out.copy_from_slice(&secret);
+        let secret = out;
         if !gives_public_key(header, &secret) {
             return Err(KeysError::SecretPublicKey);
         }
