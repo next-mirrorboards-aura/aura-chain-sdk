@@ -1,5 +1,5 @@
 //! Adres providera, z którym łączy się dzwoniący (K18.7 §4): `x` woła usługę pod hostem wejścia jej
-//! najmu, a nadawca sekretów bramę providera; oba biorą host i jego adresy tylko przez [`dial`].
+//! najmu, a nadawca sekretów bramę providera; oba biorą host i jego adres tylko przez [`dial`].
 //! Te same reguły ma pakiet Go `aura/address`; oba czytają `testdata/address` z niezależnego
 //! generatora.
 //!
@@ -8,18 +8,24 @@
 //! - sprawdza host URI w zapisie z łańcucha, który jest jedyny (bez kodowania procentowego, bez
 //!   użytkownika, ścieżki i zapytania), i tego samego napisu używa jako nazwy TLS;
 //! - pyta DNS tylko, gdy [`Reach::resolves`], raz na połączenie, o host z kropką na końcu (bez
-//!   domeny wyszukiwania), o adresy obu rodzin, i łączy się dokładnie z adresami, które da
-//!   [`dial`], nigdy z nazwą, bez `scope_id` z resolvera;
+//!   domeny wyszukiwania), o adresy obu rodzin, i łączy się z jednym adresem, który da [`dial`],
+//!   nigdy z nazwą ani z innym adresem z odpowiedzi, bez `scope_id` z resolvera: ten adres zależy
+//!   tylko od zbioru adresów odpowiedzi, nie od ich kolejności, którą resolver wołającego układa
+//!   według własnych tras;
 //! - nie wysyła ani bajtu danych przed sprawdzeniem certyfikatu providera w uzgadnianiu: poza
 //!   `aura-localnet` tylko TLS, bez wznowienia sesji, bez 0-RTT;
 //! - nie bierze proxy ze środowiska i nie idzie za przekierowaniem;
-//! - nie mówi providerowi ani człowiekowi, czemu połączenie się nie udało, poza tym, że się nie
-//!   udało: port otwarty, zamknięty i dziwny wyglądają tak samo, inaczej połączenie skanowałoby
-//!   sieć wołającego. Różnica zostaje najwyżej w jego własnym logu.
+//! - kończy każdą porażkę połączenia (odpowiedź DNS, reguły [`dial`], TCP, TLS) w jednej chwili,
+//!   po stałym czasie od startu połączenia, liczonym przed pytaniem DNS, jedną klasą błędu, a jego
+//!   ponowienia i przerwy po niej nie zależą od tego, co zawiodło: chwila i wynik nieudanego
+//!   połączenia nie mówią providerowi ani człowiekowi nic o sieci wołającego. Kontekst jego
+//!   własnego wołającego, który skończy się wcześniej, kończy połączenie sobą, cokolwiek zawiodło.
+//!   Różnica zostaje najwyżej w jego własnym logu.
 //!
 //! Żadna tabela nie odróżni wewnętrznego celu z adresem publicznym od publicznego; warunki wyżej
 //! zostawiają z takiego celu ślepe połączenie i ClientHello (open.typ, K18.7 §4).
 
+use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// Gdzie jest provider: wołający podaje to z aury, z którą pracuje, nigdy nie zgaduje z hosta.
@@ -58,7 +64,14 @@ pub enum Refused {
         /// Pierwszy adres, który nie jest publiczny.
         address: IpAddr,
     },
+    /// DNS dał hostowi więcej niż [`MOST_ADDRESSES`] różnych adresów.
+    #[error("the host {0:?} has more addresses than a caller takes")]
+    TooMany(String),
 }
+
+/// Najwięcej różnych adresów hosta, każdy w zapisie do połączenia: odpowiedź DNS z większą liczbą
+/// odrzuca całość.
+pub const MOST_ADDRESSES: usize = 16;
 
 /// Najdłuższa nazwa DNS i jej etykieta.
 const MOST_NAME_BYTES: usize = 253;
@@ -148,26 +161,32 @@ fn is_label(label: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-/// Adresy, z którymi wołający łączy się dla `host` przy `reach`, gdy `resolved` to odpowiedź DNS:
-/// 127.0.0.1 na `aura-localnet`, gdzie `resolved` musi być puste, a gdzie indziej każdy adres
-/// z `resolved`, w jego kolejności i w zapisie do połączenia (IPv4 mapowany w IPv6 jako IPv4), gdy
-/// każdy jest publiczny. Jeden adres, który nie jest publiczny, odrzuca wszystkie.
+/// Jedyny adres, z którym wołający łączy się dla `host` przy `reach`, gdy `resolved` to odpowiedź
+/// DNS: 127.0.0.1 na `aura-localnet`, gdzie `resolved` musi być puste, a gdzie indziej najmniejszy
+/// adres z `resolved` w zapisie do połączenia (IPv4 mapowany w IPv6 jako IPv4), gdy każdy jest
+/// publiczny, a różnych jest najwyżej [`MOST_ADDRESSES`]. Jeden adres, który nie jest publiczny,
+/// odrzuca wszystkie; za dużo adresów też.
+///
+/// Najmniejszy według [`Ord`] dla [`IpAddr`]: każdy IPv4 przed każdym IPv6, a w rodzinie według
+/// bajtów adresu, ten sam porządek co `netip.Addr.Compare` w Go. Zależy tylko od zbioru adresów
+/// z `resolved`, nigdy od ich kolejności.
 ///
 /// # Errors
 ///
-/// [`Refused`] z pierwszą regułą, której host albo adres nie spełnia.
-pub fn dial(host: &str, reach: Reach, resolved: &[IpAddr]) -> Result<Vec<IpAddr>, Refused> {
+/// [`Refused`] z pierwszą regułą, której host albo adres nie spełnia, w kolejności: host, brak
+/// adresu, pierwszy adres, który nie jest publiczny, za dużo adresów.
+pub fn dial(host: &str, reach: Reach, resolved: &[IpAddr]) -> Result<IpAddr, Refused> {
     check_host(host, reach)?;
     if reach == Reach::Localnet {
         if !resolved.is_empty() {
             return Err(Refused::Resolved);
         }
-        return Ok(vec![LOOPBACK]);
+        return Ok(LOOPBACK);
     }
     if resolved.is_empty() {
         return Err(Refused::NoAddress(host.to_owned()));
     }
-    resolved
+    let distinct = resolved
         .iter()
         .map(|address| {
             public_address(*address).ok_or_else(|| Refused::Address {
@@ -175,7 +194,14 @@ pub fn dial(host: &str, reach: Reach, resolved: &[IpAddr]) -> Result<Vec<IpAddr>
                 address: *address,
             })
         })
-        .collect()
+        .collect::<Result<BTreeSet<IpAddr>, Refused>>()?;
+    if distinct.len() > MOST_ADDRESSES {
+        return Err(Refused::TooMany(host.to_owned()));
+    }
+    distinct
+        .first()
+        .copied()
+        .ok_or_else(|| Refused::NoAddress(host.to_owned()))
 }
 
 /// `address` w zapisie do połączenia, gdy jest publiczny: IPv4 spoza [`NOT_PUBLIC_V4`], IPv6
@@ -230,7 +256,7 @@ mod tests {
         reach: String,
         resolved: Vec<IpAddr>,
         refused: Option<String>,
-        dial: Option<Vec<IpAddr>>,
+        dial: Option<IpAddr>,
     }
 
     fn vectors() -> Vectors {
@@ -270,7 +296,8 @@ mod tests {
         }
     }
 
-    /// [`dial`] gives the addresses of the vectors, or refuses with the refusal they name.
+    /// [`dial`] gives the one address of the vectors, or refuses with the refusal they name, and
+    /// the same for the answer of DNS in every order it is turned to.
     #[test]
     fn the_dials_of_the_vectors() {
         for case in vectors().dials {
@@ -285,15 +312,27 @@ mod tests {
                 Refused::NoAddress(_) => "no_address",
                 Refused::Resolved => "resolved",
                 Refused::Address { .. } => "address",
+                Refused::TooMany(_) => "too_many",
             });
             assert_eq!(name, case.refused.as_deref(), "{case:?}");
-            assert_eq!(got.ok(), case.dial, "{case:?}");
+            assert_eq!(got.clone().ok(), case.dial, "{case:?}");
+            if got.is_err() {
+                continue;
+            }
+            for turn in 0..case.resolved.len() {
+                let mut order = case.resolved.clone();
+                order.rotate_left(turn);
+                assert_eq!(dial(&case.host, reach, &order), got, "{order:?}");
+                order.reverse();
+                assert_eq!(dial(&case.host, reach, &order), got, "{order:?}");
+            }
         }
     }
 
-    /// Only the localnet keeps DNS out, and a refused address is the first one that is not public.
+    /// Only the localnet keeps DNS out, a refused address is the first one that is not public, and
+    /// no answer of DNS passes with more than [`MOST_ADDRESSES`] distinct addresses.
     #[test]
-    fn the_reach_and_the_first_address_refused() {
+    fn the_reach_the_first_address_refused_and_the_most_addresses() {
         assert!(Reach::Public.resolves());
         assert!(!Reach::Localnet.resolves());
         let resolved = ["8.8.8.8", "10.0.0.1", "127.0.0.1"].map(|text| text.parse().unwrap());
@@ -303,6 +342,14 @@ mod tests {
                 host: "provider.example".to_owned(),
                 address: resolved[1],
             })
+        );
+        let many: Vec<IpAddr> = (1..=MOST_ADDRESSES + 1)
+            .map(|n| IpAddr::V4(Ipv4Addr::new(8, 8, u8::try_from(n).unwrap(), 8)))
+            .collect();
+        assert!(dial("provider.example", Reach::Public, &many[..MOST_ADDRESSES]).is_ok());
+        assert_eq!(
+            dial("provider.example", Reach::Public, &many),
+            Err(Refused::TooMany("provider.example".to_owned()))
         );
     }
 }

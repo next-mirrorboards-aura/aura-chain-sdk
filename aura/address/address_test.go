@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/netip"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -26,7 +27,7 @@ type vectors struct {
 		Reach    string   `json:"reach"`
 		Resolved []string `json:"resolved"`
 		Refused  *string  `json:"refused"`
-		Dial     []string `json:"dial"`
+		Dial     *string  `json:"dial"`
 	} `json:"dials"`
 }
 
@@ -87,11 +88,12 @@ func TestTheHostsOfTheVectors(t *testing.T) {
 	}
 }
 
-// Dial gives the addresses of the vectors, or refuses with the error they name.
+// Dial gives the one address of the vectors, or refuses with the error they name, and the same
+// for the answer of DNS in every order it is turned to.
 func TestTheDialsOfTheVectors(t *testing.T) {
 	refusals := map[string]error{
-		"host": address.ErrHost, "no_address": address.ErrNoAddress,
-		"resolved": address.ErrResolved, "address": address.ErrAddress,
+		"host": address.ErrHost, "no_address": address.ErrNoAddress, "resolved": address.ErrResolved,
+		"address": address.ErrAddress, "too_many": address.ErrTooManyAddresses,
 	}
 	for _, tc := range load(t).Dials {
 		var resolved []netip.Addr
@@ -101,16 +103,43 @@ func TestTheDialsOfTheVectors(t *testing.T) {
 		dial, err := address.Dial(tc.Host, reach(t, tc.Reach), resolved)
 		if tc.Refused != nil {
 			require.ErrorIs(t, err, refusals[*tc.Refused], "%v", tc)
-			require.Nil(t, dial)
+			require.False(t, dial.IsValid(), "%v", tc)
 			continue
 		}
 		require.NoError(t, err, "%v", tc)
-		texts := make([]string, len(dial))
-		for i, addr := range dial {
-			texts[i] = addr.String()
+		require.NotNil(t, tc.Dial, "%v", tc)
+		require.Equal(t, *tc.Dial, dial.String(), "%v", tc)
+
+		for turn := range resolved {
+			turned := append(slices.Clone(resolved[turn:]), resolved[:turn]...)
+			backward := slices.Clone(turned)
+			slices.Reverse(backward)
+			for _, order := range [][]netip.Addr{turned, backward} {
+				again, err := address.Dial(tc.Host, reach(t, tc.Reach), order)
+				require.NoError(t, err, "%v", order)
+				require.Equal(t, dial, again, "%v", order)
+			}
 		}
-		require.Equal(t, tc.Dial, texts)
 	}
+}
+
+// A refusal of an address names the first one that is not public, and no answer of DNS passes
+// with more than MostAddresses distinct addresses.
+func TestTheFirstAddressRefusedAndTheMostAddresses(t *testing.T) {
+	resolved := []netip.Addr{netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("10.0.0.1"), netip.MustParseAddr("127.0.0.1")}
+	_, err := address.Dial("provider.example", address.Public, resolved)
+	require.ErrorIs(t, err, address.ErrAddress)
+	require.Contains(t, err.Error(), "10.0.0.1")
+	require.NotContains(t, err.Error(), "127.0.0.1")
+
+	var many []netip.Addr
+	for n := range address.MostAddresses + 1 {
+		many = append(many, netip.AddrFrom4([4]byte{8, 8, byte(n + 1), 8}))
+	}
+	_, err = address.Dial("provider.example", address.Public, many[:address.MostAddresses])
+	require.NoError(t, err)
+	_, err = address.Dial("provider.example", address.Public, many)
+	require.ErrorIs(t, err, address.ErrTooManyAddresses)
 }
 
 // Only the localnet keeps DNS out, and an address with a zone or none at all is never public.

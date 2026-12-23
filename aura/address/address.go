@@ -1,7 +1,7 @@
 // Package address holds the rules of the address of a provider a caller connects to (K18.7 §4):
 // x calls a service at the ingress host of its lease and sends a manifest to the gateway of a
 // provider, the sender of the secrets calls that gateway, and all of them take the host and its
-// addresses only through Dial. The same rules are aura_chain_sdk::address in Rust; both read
+// address only through Dial. The same rules are aura_chain_sdk::address in Rust; both read
 // testdata/address from an independent generator.
 //
 // Asking DNS and connecting stay with the caller, which:
@@ -10,14 +10,19 @@
 //   - checks the host of the URI as it is written on the chain, which is in its one form (no
 //     percent-encoding, no user, path or query), and uses that string for the name of TLS;
 //   - asks DNS only when Reach.Resolves, once a connection, for the host with a dot at its end (no
-//     search domain), for addresses of both families, and connects to exactly the addresses Dial
-//     gives, never to the name;
+//     search domain), for addresses of both families, and connects to the one address Dial gives,
+//     never to the name and never to another address of the answer: that address depends only on
+//     the set of addresses in the answer, not on their order, which the resolver of the caller
+//     sorts by its own routes;
 //   - sends no byte of data before it checks the certificate of the provider in the handshake: TLS
 //     only outside aura-localnet, no resumption of a session, no 0-RTT;
 //   - takes no proxy of the environment and follows no redirect;
-//   - tells the provider and the person nothing of why a connection failed beyond that it did: an
-//     open, a closed and a strange port look the same, or the connection would scan the network
-//     of the caller. The difference stays at most in its own log.
+//   - ends every failure of a connection (the answer of DNS, the rules of Dial, TCP, TLS) at one
+//     moment, a fixed time after the connection starts, before it asks DNS, with one class of
+//     error, and makes its retries and waits after it independent of what failed: the moment and
+//     the outcome of a failed connection tell the provider and the person nothing of the network
+//     of the caller. A context of its own caller that ends first ends the connection with that
+//     context, whatever failed. The difference stays at most in its own log.
 //
 // No table tells an internal target with a public address from a public one; the conditions
 // above leave of such a target a blind connection and a ClientHello (open.typ, K18.7 §4).
@@ -53,7 +58,13 @@ var (
 	ErrResolved = errors.New("an address of a host on aura-localnet, where the caller asks no DNS")
 	// ErrAddress is an address of a host that is not public.
 	ErrAddress = errors.New("an address of the host is not public")
+	// ErrTooManyAddresses is a host DNS gave more than MostAddresses distinct addresses for.
+	ErrTooManyAddresses = errors.New("the host has more addresses than a caller takes")
 )
+
+// MostAddresses bounds the distinct addresses of a host, each in its form to dial: an answer of DNS
+// with more is refused whole.
+const MostAddresses = 16
 
 // loopback is the address of every host on aura-localnet.
 var loopback = netip.AddrFrom4([4]byte{127, 0, 0, 1})
@@ -133,34 +144,47 @@ func isLabel(label string) bool {
 	return true
 }
 
-// Dial gives the addresses a caller connects to for host at reach, resolved being what DNS gave for
-// it: 127.0.0.1 on aura-localnet, where resolved must be empty, and elsewhere every address of
-// resolved, in its order and in the form to dial (an IPv4 address mapped into IPv6 as IPv4), when
-// each one is public. One address that is not public refuses them all.
-func Dial(host string, reach Reach, resolved []netip.Addr) ([]netip.Addr, error) {
+// Dial gives the one address a caller connects to for host at reach, resolved being what DNS gave
+// for it: 127.0.0.1 on aura-localnet, where resolved must be empty, and elsewhere the least address
+// of resolved in its form to dial (an IPv4 address mapped into IPv6 as IPv4), when each one is public
+// and there are at most MostAddresses distinct ones. One address that is not public refuses them
+// all, and so do too many; a refusal names the host first, then an empty answer, then the first
+// address that is not public, then too many addresses.
+//
+// The least address is by netip.Addr.Compare: every IPv4 address before every IPv6 address, and
+// within a family by the bytes of the address, the same order as Ord of IpAddr in Rust. It depends
+// only on the set of addresses of resolved, never on their order.
+func Dial(host string, reach Reach, resolved []netip.Addr) (netip.Addr, error) {
 	if err := CheckHost(host, reach); err != nil {
-		return nil, err
+		return netip.Addr{}, err
 	}
 	if reach == Localnet {
 		if len(resolved) != 0 {
-			return nil, ErrResolved
+			return netip.Addr{}, ErrResolved
 		}
 
-		return []netip.Addr{loopback}, nil
+		return loopback, nil
 	}
 	if len(resolved) == 0 {
-		return nil, fmt.Errorf("%w: %q", ErrNoAddress, host)
+		return netip.Addr{}, fmt.Errorf("%w: %q", ErrNoAddress, host)
 	}
-	dial := make([]netip.Addr, len(resolved))
-	for i, addr := range resolved {
+	distinct := make(map[netip.Addr]struct{}, len(resolved))
+	var least netip.Addr
+	for _, addr := range resolved {
 		public, ok := PublicAddr(addr)
 		if !ok {
-			return nil, fmt.Errorf("%w: %s of %q", ErrAddress, addr, host)
+			return netip.Addr{}, fmt.Errorf("%w: %s of %q", ErrAddress, addr, host)
 		}
-		dial[i] = public
+		distinct[public] = struct{}{}
+		if !least.IsValid() || public.Compare(least) < 0 {
+			least = public
+		}
+	}
+	if len(distinct) > MostAddresses {
+		return netip.Addr{}, fmt.Errorf("%w: %d of %q", ErrTooManyAddresses, len(distinct), host)
 	}
 
-	return dial, nil
+	return least, nil
 }
 
 // PublicAddr gives addr in the form to dial when it is public: an IPv4 address outside notPublic4, an

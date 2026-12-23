@@ -33,16 +33,18 @@ import (
 // package with a proof of the key it holds.
 
 // LocalnetChainID is the only aura chain on which the gateway of a provider is at localhost
-// (address.Localnet): the localnet runs every provider on loopback.
+// (address.Localnet): the localnet runs every provider on loopback. A sender names the reach of its
+// chain itself, from its configuration, and NewSenderGateway refuses a reach that does not agree
+// with the chain.
 const LocalnetChainID = "aura-localnet"
 
 // senderCallTimeout bounds one call of a sender to the gateway, the handshake of the stream
 // included.
 const senderCallTimeout = 30 * time.Second
 
-// senderDialTimeout bounds the connection and the handshake of TLS within a call, so that they end
-// before the call and their failure is ErrGatewaySilent alone, never the timeout of the call: an
-// open port that answers nothing looks like a closed one.
+// senderDialTimeout is the time of a connection to the gateway within a call, from before its
+// question to DNS to the end of the handshake of TLS: every failure of the connection ends exactly
+// then, before the call, with ErrGatewaySilent alone (dialTLS).
 const senderDialTimeout = senderCallTimeout * 2 / 3
 
 // mostHeaderBytes bounds the header of an answer of the gateway, the answer to the handshake of the
@@ -53,14 +55,11 @@ const mostHeaderBytes = 16 << 10
 // end within mostHeaderBytes.
 var errHeaderTooLarge = fmt.Errorf("the header of the answer of the gateway is above %d bytes", mostHeaderBytes)
 
-// ErrPrivateGateway is a gateway whose host has no address the rules of an address (package
-// address) let a sender call: no answer of DNS, no address, or one not public. It names neither the
-// answer of DNS nor the address, which the provider could read from the state of the sender.
-var ErrPrivateGateway = errors.New("the gateway of the provider is at a private address")
-
-// ErrGatewaySilent is every failure to reach the gateway at an address it passed: a closed port,
-// a silent one and one that answers with no certificate of the provider look the same to whoever
-// reads the error, or a provider would scan the network of the sender with its host URI.
+// ErrGatewaySilent is every failure of a connection to the gateway (dialTLS): no answer of DNS, an
+// answer the rules of an address (package address) refuse, a port that refuses, one that is silent
+// and one that answers with no certificate of the provider. All of them end at the same moment of
+// the connection with this one error, so that the moment and the outcome of a failed connection
+// tell nothing of the network of the sender.
 var ErrGatewaySilent = errors.New("the gateway of the provider does not answer as the provider")
 
 // SenderGateway is the gateway of one provider as a sender calls it.
@@ -75,16 +74,24 @@ type SenderGateway struct {
 	now func() time.Time
 	// resolve gives the addresses of a host, which dialTLS gives with a dot at its end;
 	// net.DefaultResolver outside tests. The localnet never asks it.
+	// connect opens TCP to the address address.Dial gives; net.Dialer outside tests, where it
+	// takes a public address to a listener on loopback.
 	// dialTimeout is senderDialTimeout outside tests.
 	dialTimeout time.Duration
 	resolve     func(ctx context.Context, host string) ([]netip.Addr, error)
+	connect     func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
 // NewSenderGateway is the gateway at gateway (the host URI of provider on the chain) of provider,
-// for the sender with key on the aura chain chainID. The host passes the rules of an address
-// (address.CheckHost) at the reach of the chain; its certificate passes only as the provider's on
-// the chain (certs), never through WebPKI; no proxy of the environment stands between them.
-func NewSenderGateway(provider sdk.AccAddress, gateway string, certs atls.CertificateQuerier, chainID string, key ed25519.PrivateKey) (*SenderGateway, error) {
+// for the sender with key on the aura chain chainID, which it signs into each request. reach comes
+// from the configuration of the sender, as chainID does, and the two agree: address.Localnet only
+// with LocalnetChainID, address.Public with every other chain. The host passes the rules of an
+// address (address.CheckHost) at reach; the certificate of the gateway passes only as the
+// provider's on the chain, never through WebPKI; no proxy of the environment stands between them.
+//
+// certs is the querier of the own trusted node of the sender, which gives a certificate only in its
+// valid state: a certificate it gives is the one the gateway must show.
+func NewSenderGateway(provider sdk.AccAddress, gateway string, certs atls.CertificateQuerier, chainID string, reach address.Reach, key ed25519.PrivateKey) (*SenderGateway, error) {
 	uri, err := url.Parse(gateway)
 	if err != nil {
 		return nil, err
@@ -94,9 +101,13 @@ func NewSenderGateway(provider sdk.AccAddress, gateway string, certs atls.Certif
 	if uri.Scheme != schemeHTTPS || (gateway != schemeHTTPS+"://"+uri.Host && gateway != schemeHTTPS+"://"+uri.Host+"/") || !onePort(uri) {
 		return nil, fmt.Errorf("the gateway %q: want https://<host>[:<port>]", gateway)
 	}
-	reach := address.Public
-	if chainID == LocalnetChainID {
-		reach = address.Localnet
+	switch {
+	case reach == address.Localnet && chainID != LocalnetChainID:
+		return nil, fmt.Errorf("the reach of the localnet with the chain %q", chainID)
+	case reach == address.Public && chainID == LocalnetChainID:
+		return nil, fmt.Errorf("a public reach with the chain %q", chainID)
+	case reach != address.Localnet && reach != address.Public:
+		return nil, fmt.Errorf("the reach %d", reach)
 	}
 	if err := address.CheckHost(uri.Hostname(), reach); err != nil {
 		return nil, fmt.Errorf("the gateway %q: %w", gateway, err)
@@ -117,6 +128,7 @@ func NewSenderGateway(provider sdk.AccAddress, gateway string, certs atls.Certif
 		resolve: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		},
+		connect: new(net.Dialer).DialContext,
 	}, nil
 }
 
@@ -454,12 +466,17 @@ func (c *handshakeConn) handshakeDone() {
 	c.left.Store(-1)
 }
 
-// dialTLS connects to exactly the addresses of the host of the gateway the rules of an address give
-// (address.Dial: 127.0.0.1 on the localnet with no DNS, elsewhere every address from DNS, all
-// public), and checks the certificate of the provider on the chain in the handshake, before a byte
-// of the request: no resumption of a session, no early data. Whatever fails past the rules is
-// ErrGatewaySilent alone.
+// dialTLS connects to the one address of the host of the gateway the rules of an address give
+// (address.Dial: 127.0.0.1 on the localnet with no DNS, elsewhere the least address from DNS when
+// all are public), and checks the certificate of the provider on the chain in the handshake, before
+// a byte of the request: no resumption of a session, no early data.
+//
+// The connection has one deadline, g.dialTimeout from its start, before DNS. Every failure of it
+// (DNS, the rules, TCP, TLS) closes what it opened and ends at that deadline with ErrGatewaySilent
+// alone, or earlier with the error of ctx when ctx ends first, whatever failed: the moment and the
+// outcome of a failed connection tell nothing of the target.
 func (g *SenderGateway) dialTLS(ctx context.Context, network, hostPort string) (net.Conn, error) {
+	start := time.Now()
 	host, port, err := net.SplitHostPort(hostPort)
 	if err != nil {
 		return nil, err
@@ -467,22 +484,44 @@ func (g *SenderGateway) dialTLS(ctx context.Context, network, hostPort string) (
 	if host != g.host.Hostname() {
 		return nil, fmt.Errorf("a connection to %q, not to the gateway", host)
 	}
-	ctx, stop := context.WithTimeout(ctx, g.dialTimeout)
+	deadline := start.Add(g.dialTimeout)
+	dial, stop := context.WithDeadline(ctx, deadline)
 	defer stop()
-	var resolved []netip.Addr
-	if g.reach.Resolves() {
-		if resolved, err = g.resolve(ctx, host+"."); err != nil {
-			return nil, ErrPrivateGateway
-		}
-	}
-	addrs, err := address.Dial(host, g.reach, resolved)
-	if err != nil {
-		return nil, ErrPrivateGateway
+	if conn, err := g.handshake(dial, network, host, port); err == nil {
+		return conn, nil
 	}
 
-	raw, err := dialFirst(ctx, network, addrs, port, g.dialTimeout)
+	wait := time.NewTimer(time.Until(deadline))
+	defer wait.Stop()
+	select {
+	case <-ctx.Done():
+	case <-wait.C:
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	return nil, ErrGatewaySilent
+}
+
+// handshake is the connection of dialTLS up to its first failure, which it gives as it is: an error
+// of DNS, a refusal of the rules, of TCP or of TLS. It leaves no socket open after a failure.
+func (g *SenderGateway) handshake(ctx context.Context, network, host, port string) (net.Conn, error) {
+	var resolved []netip.Addr
+	if g.reach.Resolves() {
+		var err error
+		if resolved, err = g.resolve(ctx, host+"."); err != nil {
+			return nil, err
+		}
+	}
+	addr, err := address.Dial(host, g.reach, resolved)
 	if err != nil {
-		return nil, ErrGatewaySilent
+		return nil, err
+	}
+
+	raw, err := g.connect(ctx, network, net.JoinHostPort(addr.String(), port))
+	if err != nil {
+		return nil, err
 	}
 	conn := tls.Client(raw, &tls.Config{
 		MinVersion:             tls.VersionTLS13,
@@ -494,27 +533,10 @@ func (g *SenderGateway) dialTLS(ctx context.Context, network, hostPort string) (
 	})
 	if err := conn.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
-		return nil, ErrGatewaySilent
+		return nil, err
 	}
 
 	return conn, nil
-}
-
-// dialFirst connects to the first of addrs that answers: a host may have addresses of both families
-// and a gateway may listen on one. An address that is silent leaves the others their share of the
-// time of a call.
-func dialFirst(ctx context.Context, network string, addrs []netip.Addr, port string, timeout time.Duration) (net.Conn, error) {
-	dialer := net.Dialer{Timeout: timeout / time.Duration(len(addrs)+1)}
-	var failed []error
-	for _, addr := range addrs {
-		raw, err := dialer.DialContext(ctx, network, net.JoinHostPort(addr.String(), port))
-		if err == nil {
-			return raw, nil
-		}
-		failed = append(failed, err)
-	}
-
-	return nil, errors.Join(failed...)
 }
 
 // verifyOnChain passes only one self-signed certificate of the provider of the gateway that is its

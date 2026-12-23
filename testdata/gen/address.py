@@ -1,7 +1,7 @@
 """Vectors of the address of a provider a caller connects to: testdata/address/vectors.json.
 
 x calls a service at the ingress host of its lease and the sender of the secrets calls the gateway
-of a provider; both take the host and its addresses only by these rules (K18.7 section 4). Go
+of a provider; both take the host and its address only by these rules (K18.7 section 4). Go
 (package aura/address) and Rust (aura_chain_sdk::address) take exactly the cases with no refusal.
 Run from the repository root:
 
@@ -14,12 +14,15 @@ begins with a letter; outside aura-localnet it has at least two labels, since a 
 search domain after one label alone (the caller asks DNS for the host with a dot at its end). On
 aura-localnet, a reach the caller names, never one it guesses from a name,
 the host is localhost or under it, the caller asks no DNS and connects to 127.0.0.1. On every other
-aura the caller connects to the addresses of the host from DNS, exactly those, and only when every
-one is public: an IPv4 address outside the blocks below, an IPv6 address in 2000::/3 outside the
+aura the caller connects to one address of the host from DNS, and only when every address of the
+answer is public: an IPv4 address outside the blocks below, an IPv6 address in 2000::/3 outside the
 blocks below, or an IPv4 address written in IPv6 (mapped ::ffff:0:0/96, which the caller dials as
-IPv4, or the NAT64 prefix 64:ff9b::/96) whose IPv4 address is public. A refusal names host,
-no_address (DNS gave none), resolved (an address given on aura-localnet) or address (the first
-address that is not public).
+IPv4, or the NAT64 prefix 64:ff9b::/96) whose IPv4 address is public, and when the answer has at
+most 16 distinct addresses in their form to dial. The one address is the least of them: every IPv4
+address before every IPv6 address, and within a family by the bytes of the address, whatever the
+order of the answer. A refusal names host, no_address (DNS gave none), resolved (an address given on
+aura-localnet), address (the first address that is not public) or too_many (more than 16 distinct
+addresses), the first of them that holds in this order.
 """
 
 import ipaddress
@@ -41,6 +44,9 @@ NOT_PUBLIC_V4 = [
 NOT_PUBLIC_V6 = ["2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20"]
 
 LOCALNET, PUBLIC = "localnet", "public"
+
+# The most distinct addresses of a host a caller takes.
+MOST_ADDRESSES = 16
 
 
 def public(text):
@@ -132,6 +138,24 @@ def is_host(text, reach):
     return local if reach == LOCALNET else not local and len(labels) > 1
 
 
+def one_address(host, reach, resolved):
+    """The rule of the docstring for a dial: (refusal, None) or (None, the one address)."""
+    if not is_host(host, reach):
+        return "host", None
+    if reach == LOCALNET:
+        return ("resolved", None) if resolved else (None, "127.0.0.1")
+    if not resolved:
+        return "no_address", None
+    dials = [public(text) for text in resolved]
+    if None in dials:
+        return "address", None
+    distinct = {ipaddress.ip_address(text) for text in dials}
+    if len(distinct) > MOST_ADDRESSES:
+        return "too_many", None
+    least = min(distinct, key=lambda address: (address.version, address.packed))
+    return None, str(least)
+
+
 LABEL63 = "a" * 63
 INGRESS = "dtbcvh3b0ubccmda3r4q32bbi6vn6epif2qnlueamd9fv1ghh4h0"
 
@@ -193,6 +217,51 @@ HOSTS = [
 ]
 
 
+# Sixteen and seventeen distinct public addresses, in an order that is not theirs.
+SIXTEEN = [f"8.8.{n}.8" for n in range(16, 0, -1)]
+SEVENTEEN = SIXTEEN + ["2606:4700:4700::1111"]
+
+DIALS = [
+    # (host, reach, resolved, refusal, the one address), written by hand: the generator checks them
+    # against one_address() so that the rule and these lines must agree.
+    ("localhost", LOCALNET, [], None, "127.0.0.1"),
+    (INGRESS + ".localhost", LOCALNET, [], None, "127.0.0.1"),
+    ("localhost", LOCALNET, ["127.0.0.1"], "resolved", None),
+    ("localhost", PUBLIC, ["127.0.0.1"], "host", None),
+    ("provider.example", LOCALNET, [], "host", None),
+    ("provider.example", PUBLIC, [], "no_address", None),
+    ("provider.example", PUBLIC, ["8.8.8.8"], None, "8.8.8.8"),
+    ("provider.example", PUBLIC, ["::ffff:8.8.8.8"], None, "8.8.8.8"),
+    ("provider.example", PUBLIC, ["2606:4700:4700::1111"], None, "2606:4700:4700::1111"),
+    # The least address, whatever the order and the families of the answer.
+    ("provider.example", PUBLIC, ["8.8.8.8", "2606:4700:4700::1111", "::ffff:1.1.1.1", "64:ff9b::808:808"], None, "1.1.1.1"),
+    ("provider.example", PUBLIC, ["64:ff9b::808:808", "::ffff:1.1.1.1", "2606:4700:4700::1111", "8.8.8.8"], None, "1.1.1.1"),
+    ("provider.example", PUBLIC, ["2606:4700:4700::1111", "8.8.8.8"], None, "8.8.8.8"),
+    ("provider.example", PUBLIC, ["2606:4700:4700::1111", "223.255.255.255"], None, "223.255.255.255"),
+    ("provider.example", PUBLIC, ["2606:4700:4700::1111", "64:ff9b::808:808"], None, "64:ff9b::808:808"),
+    ("provider.example", PUBLIC, ["2a00:1450:4001:80b::200e", "2606:4700:4700::1111"], None, "2606:4700:4700::1111"),
+    # By the value of the address, not its text: 9 before 11, db9 before 1000.
+    ("provider.example", PUBLIC, ["11.0.0.1", "9.9.9.9"], None, "9.9.9.9"),
+    ("provider.example", PUBLIC, ["2001:1000::", "2001:db9::"], None, "2001:db9::"),
+    ("provider.example", PUBLIC, ["::ffff:9.9.9.9", "::ffff:11.0.0.1"], None, "9.9.9.9"),
+    # One address that is not public refuses them all, the first of them named.
+    ("provider.example", PUBLIC, ["8.8.8.8", "10.0.0.1"], "address", None),
+    ("provider.example", PUBLIC, ["::ffff:10.0.0.1", "8.8.8.8"], "address", None),
+    ("provider.example", PUBLIC, ["8.8.8.8", "64:ff9b::a00:1"], "address", None),
+    ("provider.example", PUBLIC, ["2606:4700:4700::1111", "fe80::1"], "address", None),
+    # At most sixteen distinct addresses, each counted once in its form to dial.
+    ("provider.example", PUBLIC, SIXTEEN, None, "8.8.1.8"),
+    ("provider.example", PUBLIC, SEVENTEEN, "too_many", None),
+    ("provider.example", PUBLIC, SEVENTEEN[::-1], "too_many", None),
+    ("provider.example", PUBLIC, SIXTEEN + SIXTEEN[::-1] + ["::ffff:" + text for text in SIXTEEN], None, "8.8.1.8"),
+    # A refusal of an address comes before too many.
+    ("provider.example", PUBLIC, SEVENTEEN + ["10.0.0.1"], "address", None),
+    ("provider.example", PUBLIC, ["10.0.0.1"] + SEVENTEEN, "address", None),
+    ("Provider.example", PUBLIC, ["8.8.8.8"], "host", None),
+    ("8.8.8.8", PUBLIC, ["8.8.8.8"], "host", None),
+]
+
+
 def cases():
     addresses = []
     for text, expected in ADDRESSES:
@@ -217,23 +286,11 @@ def cases():
     texts = [text for text, _ in ADDRESSES]
     if len(set(texts)) != len(texts) or len({h for h, _, _ in HOSTS}) != len(HOSTS):
         sys.exit("a case is twice")
-    dials = [
-        {"host": "localhost", "reach": LOCALNET, "resolved": [], "refused": None, "dial": ["127.0.0.1"]},
-        {"host": INGRESS + ".localhost", "reach": LOCALNET, "resolved": [], "refused": None, "dial": ["127.0.0.1"]},
-        {"host": "localhost", "reach": LOCALNET, "resolved": ["127.0.0.1"], "refused": "resolved", "dial": None},
-        {"host": "localhost", "reach": PUBLIC, "resolved": ["127.0.0.1"], "refused": "host", "dial": None},
-        {"host": "provider.example", "reach": LOCALNET, "resolved": [], "refused": "host", "dial": None},
-        {"host": "provider.example", "reach": PUBLIC, "resolved": [], "refused": "no_address", "dial": None},
-        {"host": "provider.example", "reach": PUBLIC, "resolved": ["8.8.8.8"], "refused": None, "dial": ["8.8.8.8"]},
-        {"host": "provider.example", "reach": PUBLIC, "resolved": ["8.8.8.8", "2606:4700:4700::1111", "::ffff:1.1.1.1", "64:ff9b::808:808"],
-         "refused": None, "dial": ["8.8.8.8", "2606:4700:4700::1111", "1.1.1.1", "64:ff9b::808:808"]},
-        {"host": "provider.example", "reach": PUBLIC, "resolved": ["8.8.8.8", "10.0.0.1"], "refused": "address", "dial": None},
-        {"host": "provider.example", "reach": PUBLIC, "resolved": ["::ffff:10.0.0.1", "8.8.8.8"], "refused": "address", "dial": None},
-        {"host": "provider.example", "reach": PUBLIC, "resolved": ["8.8.8.8", "64:ff9b::a00:1"], "refused": "address", "dial": None},
-        {"host": "provider.example", "reach": PUBLIC, "resolved": ["2606:4700:4700::1111", "fe80::1"], "refused": "address", "dial": None},
-        {"host": "Provider.example", "reach": PUBLIC, "resolved": ["8.8.8.8"], "refused": "host", "dial": None},
-        {"host": "8.8.8.8", "reach": PUBLIC, "resolved": ["8.8.8.8"], "refused": "host", "dial": None},
-    ]
+    dials = []
+    for host, reach, resolved, refused, expected in DIALS:
+        if one_address(host, reach, resolved) != (refused, expected):
+            sys.exit(f"{host!r} on {reach} {resolved}: the rule says {one_address(host, reach, resolved)}, the line says {(refused, expected)}")
+        dials.append({"host": host, "reach": reach, "resolved": resolved, "refused": refused, "dial": expected})
     return addresses, hosts, dials
 
 
