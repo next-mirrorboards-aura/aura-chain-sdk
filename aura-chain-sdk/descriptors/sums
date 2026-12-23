@@ -64,7 +64,7 @@ b9ac21d308c984d0fa36126dbad13a43f54bc5979d249aba9efb7a23a8d66de4 core/aura/aura-
 86531199796046b1606083e2c7ebf85196b1c01ddea351804f926b70ce60c387 core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/genesis.proto
 947e65e2daae63dfd48544f4450d7c935f03314217e37da9bb19cee5f2d7d32d core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/proof.proto
 6215f89e4b370af1a3473fe52bf6b5866de4c0fb7760faf9c424eb1ad3abe59e core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/query.proto
-29f3cc3a9f486f4e2d15c0d122fead1d6736ff572fb1994c37dd41aecd5f1e3d core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/tx.proto
+29a6aeabab1fb36b75495a289a2b50211ffd5cf908864483248dfdde6c7720c5 core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/tx.proto
 f1eb418ae9ad21039053627c78db74e66749fd5562fa588e4cc78f8c095404bf core/aura/aura-chain/aura-chain-sdk/proto aura/cell/v1/checkpoint.proto
 a88b01cd3ae9ee159666ec893cef027cd7f46bc3bc8c7793b6632dac85636ec6 core/aura/aura-chain/aura-chain-sdk/proto aura/deploy/v1/deploy.proto
 3dd4ce00487591763493c4a2ba318a60e04f135543e38d4ad1874b4605e83404 core/aura/aura-chain/aura-chain-sdk/proto aura/guard/v1/guard.proto
@@ -79,7 +79,7 @@ d397745414a424087202e77956bc59213efbb0a5f369ad0522992850b0225365 core/aura/aura-
 7b35ebcb4bec165e4c9380d14d3a78aa6d0932befd46be66ccc4f7b9255123b9 core/aura/aura-chain/aura-chain-sdk/proto aura/policy/v1/tx.proto
 13850dfd9d56639b3a8958f23b638983e526291b4f863492588d5606de7b1788 core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/description.proto
 36b0c5286a9e7d52f24deeb253f9a9a047a784ec64bf53f262c7d3e6d73308f5 core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/query.proto
-be08e70ecadb7bc1f5bc092d748da072206401330324874c68bb76ce111496e5 core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/tx.proto
+f258ac9418fe07bcb87cbc6a0da300c27228b37231471c3d9ec5da10aee66d1c core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/tx.proto
 1353cc1cf1933bf4891cf18337940f9ee333609bb54bd0b726a8704f28367cc9 core/aura/aura-chain/aura-chain-sdk/proto aura/results/v1/query.proto
 fa6c44dca2c90a2aaf3a1e4776cef2e9177f70fba365f236269f0f41ac166c96 github.com/protocolbuffers/protobuf@v36.2/src google/protobuf/timestamp.proto
 8e56f61e3078e9232d39ce1b1bab28613783af8191f93a910c3617933f87a179 github.com/protocolbuffers/protobuf@v36.2/src google/protobuf/any.proto

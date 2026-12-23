@@ -33,9 +33,9 @@ var _ = math.Inf
 // proto package needs to be updated.
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
-// Zapis wpisu zasobu. Wnosi go dowolne konto, więc ta sama treść może trafić na łańcuch z innej
-// transakcji: po odmowie z powodu licznika podpisujący najpierw czyta swoje wpisy, a dopiero potem
-// podpisuje jeszcze raz.
+// Zapis wpisu zasobu. Wnosi go tylko konto `sender` z treści, wprost w transakcji (nie wewnątrz
+// MsgExec ani propozycji). Ta sama treść może jednak wejść w innej transakcji tego konta: po odmowie
+// z powodu licznika podpisujący najpierw czyta swoje wpisy, a dopiero potem podpisuje jeszcze raz.
 type MsgWriteRequest struct {
 	// Konto aury, które wnosi zapis i płaci za niego.
 	Signer string `protobuf:"bytes,1,opt,name=signer,proto3" json:"signer,omitempty"`
@@ -345,7 +345,7 @@ const _ = grpc.SupportPackageIsVersion4
 type MsgClient interface {
 	// Write zakłada wpis zasobu albo go zmienia (opis, zamknięcie, cofnięcie zamknięcia) podpisem
 	// klucza tożsamości właściciela z Mirrorboards, udowodnionej korzeniem przypiętego klienta
-	// mirrorlink. Wnosi go dowolne konto aury.
+	// mirrorlink. Wnosi go tylko konto aury, które treść wymienia (`sender`).
 	Write(ctx context.Context, in *MsgWriteRequest, opts ...grpc.CallOption) (*MsgWriteResponse, error)
 	// UpdateParams zmienia parametry modułu; tylko przez zarząd łańcucha.
 	UpdateParams(ctx context.Context, in *MsgUpdateParamsRequest, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error)
@@ -381,7 +381,7 @@ func (c *msgClient) UpdateParams(ctx context.Context, in *MsgUpdateParamsRequest
 type MsgServer interface {
 	// Write zakłada wpis zasobu albo go zmienia (opis, zamknięcie, cofnięcie zamknięcia) podpisem
 	// klucza tożsamości właściciela z Mirrorboards, udowodnionej korzeniem przypiętego klienta
-	// mirrorlink. Wnosi go dowolne konto aury.
+	// mirrorlink. Wnosi go tylko konto aury, które treść wymienia (`sender`).
 	Write(context.Context, *MsgWriteRequest) (*MsgWriteResponse, error)
 	// UpdateParams zmienia parametry modułu; tylko przez zarząd łańcucha.
 	UpdateParams(context.Context, *MsgUpdateParamsRequest) (*MsgUpdateParamsResponse, error)

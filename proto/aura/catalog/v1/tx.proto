@@ -21,11 +21,12 @@ service Msg {
   rpc UpdateParams(MsgUpdateParamsRequest) returns (MsgUpdateParamsResponse);
   // PinPolicy przypina usłudze politykę (albo ją odpina) podpisem klucza jej tożsamości
   // z Mirrorboards, udowodnionej najnowszym korzeniem przypiętego klienta mirrorlink (FW-282).
-  // Wnosi je dowolne konto aury.
+  // Wnosi je tylko konto aury, które treść wymienia (`sender`).
   rpc PinPolicy(MsgPinPolicyRequest) returns (MsgPinPolicyResponse);
   // BindService wiąże usługę z najmem albo z miejscem u providera, które ją obsługuje (albo odwołuje
-  // wiązanie), podpisem klucza jej tożsamości z Mirrorboards (FW-316). Wnosi je właściciel najmu
-  // albo konto providera z miejsca; odwołanie dowolne konto.
+  // wiązanie), podpisem klucza jej tożsamości z Mirrorboards (FW-316). Wnosi je tylko konto, które
+  // treść wymienia (`sender`), a przy wiązaniu musi ono być właścicielem najmu albo kontem providera
+  // z miejsca; odwołanie może wymienić dowolne konto.
   rpc BindService(MsgBindServiceRequest) returns (MsgBindServiceResponse);
 }
 

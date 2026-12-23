@@ -606,11 +606,12 @@ type MsgClient interface {
 	UpdateParams(ctx context.Context, in *MsgUpdateParamsRequest, opts ...grpc.CallOption) (*MsgUpdateParamsResponse, error)
 	// PinPolicy przypina usłudze politykę (albo ją odpina) podpisem klucza jej tożsamości
 	// z Mirrorboards, udowodnionej najnowszym korzeniem przypiętego klienta mirrorlink (FW-282).
-	// Wnosi je dowolne konto aury.
+	// Wnosi je tylko konto aury, które treść wymienia (`sender`).
 	PinPolicy(ctx context.Context, in *MsgPinPolicyRequest, opts ...grpc.CallOption) (*MsgPinPolicyResponse, error)
 	// BindService wiąże usługę z najmem albo z miejscem u providera, które ją obsługuje (albo odwołuje
-	// wiązanie), podpisem klucza jej tożsamości z Mirrorboards (FW-316). Wnosi je właściciel najmu
-	// albo konto providera z miejsca; odwołanie dowolne konto.
+	// wiązanie), podpisem klucza jej tożsamości z Mirrorboards (FW-316). Wnosi je tylko konto, które
+	// treść wymienia (`sender`), a przy wiązaniu musi ono być właścicielem najmu albo kontem providera
+	// z miejsca; odwołanie może wymienić dowolne konto.
 	BindService(ctx context.Context, in *MsgBindServiceRequest, opts ...grpc.CallOption) (*MsgBindServiceResponse, error)
 }
 
@@ -666,11 +667,12 @@ type MsgServer interface {
 	UpdateParams(context.Context, *MsgUpdateParamsRequest) (*MsgUpdateParamsResponse, error)
 	// PinPolicy przypina usłudze politykę (albo ją odpina) podpisem klucza jej tożsamości
 	// z Mirrorboards, udowodnionej najnowszym korzeniem przypiętego klienta mirrorlink (FW-282).
-	// Wnosi je dowolne konto aury.
+	// Wnosi je tylko konto aury, które treść wymienia (`sender`).
 	PinPolicy(context.Context, *MsgPinPolicyRequest) (*MsgPinPolicyResponse, error)
 	// BindService wiąże usługę z najmem albo z miejscem u providera, które ją obsługuje (albo odwołuje
-	// wiązanie), podpisem klucza jej tożsamości z Mirrorboards (FW-316). Wnosi je właściciel najmu
-	// albo konto providera z miejsca; odwołanie dowolne konto.
+	// wiązanie), podpisem klucza jej tożsamości z Mirrorboards (FW-316). Wnosi je tylko konto, które
+	// treść wymienia (`sender`), a przy wiązaniu musi ono być właścicielem najmu albo kontem providera
+	// z miejsca; odwołanie może wymienić dowolne konto.
 	BindService(context.Context, *MsgBindServiceRequest) (*MsgBindServiceResponse, error)
 }
 
