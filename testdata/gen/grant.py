@@ -28,7 +28,7 @@ MESSAGES = [
     "/aura.policy.v1.MsgWritePolicyRequest",
     "/aura.policy.v1.MsgOfferPolicyAdminRequest",
     "/aura.policy.v1.MsgAcceptPolicyAdminRequest",
-    "/aura.catalog.v1.MsgBindLeaseRequest",
+    "/aura.catalog.v1.MsgBindServiceRequest",
     "/akash.deployment.v1beta4.MsgCreateDeployment",
     "/akash.deployment.v1beta4.MsgUpdateDeployment",
     "/akash.deployment.v1beta4.MsgCloseDeployment",

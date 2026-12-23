@@ -6,7 +6,7 @@ use aura_chain_sdk::proto::akash::deployment::v1beta4::{
 };
 use aura_chain_sdk::proto::akash::escrow::v1::MsgAccountDeposit;
 use aura_chain_sdk::proto::akash::market::v1beta5::MsgCreateLease;
-use aura_chain_sdk::proto::aura::catalog::v1::{MsgBindLeaseRequest, MsgPinPolicyRequest};
+use aura_chain_sdk::proto::aura::catalog::v1::{MsgBindServiceRequest, MsgPinPolicyRequest};
 use aura_chain_sdk::proto::aura::policy::v1::{
     MsgAcceptPolicyAdminRequest, MsgCreatePolicyRequest, MsgOfferPolicyAdminRequest,
     MsgWritePolicyRequest,
@@ -158,7 +158,7 @@ fn the_messages_are_the_messages_compiled_in_the_sdk() {
         MsgWritePolicyRequest::FULL_NAME,
         MsgOfferPolicyAdminRequest::FULL_NAME,
         MsgAcceptPolicyAdminRequest::FULL_NAME,
-        MsgBindLeaseRequest::FULL_NAME,
+        MsgBindServiceRequest::FULL_NAME,
         MsgCreateDeployment::FULL_NAME,
         MsgUpdateDeployment::FULL_NAME,
         MsgCloseDeployment::FULL_NAME,
