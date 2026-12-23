@@ -1,7 +1,8 @@
 //! Klucze zasobów (`keys`): wyprowadzenia z ziarna i klucze publiczne z zewnątrz na wektorach
 //! `testdata/keys/derive.json` z niezależnego generatora, zawinięty klucz wersji pliku i koperta
 //! sekretu dla usługi kluczy, ze złotym wektorem `testdata/keys/envelope.json`, który pisze ten test
-//! (`AURA_KEYS_UPDATE_VECTOR=1 cargo test -p aura-chain-sdk --features keys --test keys`).
+//! (`AURA_KEYS_UPDATE_VECTOR=1 cargo test -p aura-chain-sdk --features keys --test keys`), a sprawdza
+//! go też `testdata/gen/keys_envelope.py`, napisany z samego opisu formatu bez kodu Rust.
 
 #![cfg(feature = "keys")]
 
@@ -120,6 +121,19 @@ fn the_vectors_of_the_keys_come_from_the_generator() {
     assert!(
         status.success(),
         "testdata/keys/derive.json różni się od generatora"
+    );
+}
+
+#[test]
+fn the_golden_vector_holds_for_a_checker_written_from_the_format_alone() {
+    let status = std::process::Command::new("python3")
+        .args(["-B", "testdata/gen/keys_envelope.py", "--check"])
+        .current_dir(sdk(""))
+        .status()
+        .expect("python3 uruchamia sprawdzacz wektora");
+    assert!(
+        status.success(),
+        "testdata/keys/envelope.json nie przechodzi niezależnego sprawdzacza"
     );
 }
 

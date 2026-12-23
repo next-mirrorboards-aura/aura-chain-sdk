@@ -40,9 +40,9 @@
 //! | 17 | podpis secp256k1 (r ‖ s, niskie s) | 64 bajty |
 //!
 //! Epoka nagłówka to epoka ziarna albo licznik wiązania, z którym powstał klucz podpisu. HPKE
-//! zestawu 1 z `info` [`ENVELOPE_SEAL`] szyfruje 32 bajty sekretu z AAD = kodowanie koperty z polami
-//! 4–14. Podpis obejmuje SHA-256([`ENVELOPE_SIGN`] ‖ kodowanie koperty z polami 4–16), więc nagłówek,
-//! każde pole i szyfrogram. Czytelnik sprawdza rozmiar, nagłówek, kształt pól i ich zgodność
+//! zestawu 1 z `info` [`ENVELOPE_SEAL`] szyfruje 32 bajty sekretu z AAD = kodowanie mapy koperty
+//! z samymi kluczami 1–14 (nagłówek i pola 4–14). Podpis ECDSA jest nad SHA-256([`ENVELOPE_SIGN`] ‖
+//! kodowanie mapy z samymi kluczami 1–16), więc obejmuje nagłówek, każde pole i szyfrogram. Czytelnik sprawdza rozmiar, nagłówek, kształt pól i ich zgodność
 //! z rodzajem, potem podpis kluczem, który poda, a dopiero potem odszyfrowuje; otwarty sekret musi
 //! dawać klucz publiczny z pola 11. Każda odmowa ma nazwę ([`KeysError`]). Nadawca nie zapieczętuje
 //! koperty, której czytelnik by nie przeczytał: za długa to odmowa `size`.
