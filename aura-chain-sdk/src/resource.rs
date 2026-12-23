@@ -20,6 +20,9 @@ use crate::proto::aura::resource::v1 as proto;
 /// Nazwa magazynu modułu w drzewie magazynów aury (`resourcev1.StoreKey`).
 pub const STORE_KEY: &str = "resource";
 
+/// Przedrostek parametrów modułu: sam przedrostek → `Params` (`resourcev1.ParamsPrefix`).
+pub const PARAMS_PREFIX: u8 = 1;
+
 /// Przedrostek wpisów: numer zasobu (u64 BE) → `Resource` (`resourcev1.ResourcesPrefix`).
 pub const RESOURCES_PREFIX: u8 = 3;
 
@@ -288,6 +291,11 @@ pub fn message(
     })
 }
 
+/// Surowy klucz parametrów modułu w magazynie [`STORE_KEY`]: kolekcja `Item` ma tylko przedrostek.
+pub fn params_key() -> [u8; 1] {
+    [PARAMS_PREFIX]
+}
+
 /// Surowy klucz wpisu zasobu `id` w magazynie [`STORE_KEY`] (`resourcev1.ResourceKey`).
 pub fn key(id: u64) -> [u8; 9] {
     catalog::service_key(RESOURCES_PREFIX, id)
@@ -424,6 +432,35 @@ pub struct Owner {
     /// Ile wpisów właściciel założył, razem z zamkniętymi: lista z węzła, która ma ich tyle samo, jest
     /// pełna.
     pub created: u64,
+}
+
+/// Udowodnione parametry modułu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Params {
+    /// Najwięcej wpisów jednego właściciela, razem z zamkniętymi; przy 0 łańcuch nie zakłada nowych.
+    pub max_per_owner: u64,
+    /// Ile sekund po zamknięciu narzędzie domyślnie każe kasować dane; łańcuch tego nie pilnuje.
+    pub retention_seconds: u64,
+}
+
+/// Parametry modułu z `proven` (zapytanie o [`params_key`]), sprawdzone jak w [`proven`]. Moduł ma
+/// je od genezy, więc dowód braku to też błąd.
+pub fn proven_params(app_hash: &[u8], proven: &Proven) -> Result<Params, ResourceError> {
+    let bytes = entry_of(app_hash, &params_key(), proven)?.ok_or(ResourceError::Undecodable)?;
+    let stored = proto::Params::decode_from_slice(bytes).map_err(|_| ResourceError::Undecodable)?;
+    // Bajty jedynej postaci: wartości z pola i nic więcej, jak zapisuje je łańcuch.
+    let params = Params {
+        max_per_owner: stored.max_per_owner,
+        retention_seconds: stored.retention_seconds,
+    };
+    let canonical = proto::Params {
+        max_per_owner: params.max_per_owner,
+        retention_seconds: params.retention_seconds,
+        ..Default::default()
+    };
+    (canonical.encode_to_vec() == bytes)
+        .then_some(params)
+        .ok_or(ResourceError::Undecodable)
 }
 
 /// Bajty wpisu `proven` pod `key` magazynu [`STORE_KEY`], sprawdzone AppHashem `app_hash`; `None`

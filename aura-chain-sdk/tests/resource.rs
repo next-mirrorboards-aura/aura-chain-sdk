@@ -308,6 +308,59 @@ fn the_proofs_of_owners_follow_the_vectors() {
     assert_eq!((read, absent, refused), (1, 1, 5));
 }
 
+/// Parametry są pod samym przedrostkiem, mają dowód obecności i jedną postać bajtów.
+#[test]
+fn the_params_are_read_only_with_a_proof_of_their_one_form() {
+    use aura_chain_sdk::proto::aura::resource::v1::Params as Stored;
+    use aura_chain_testing::stores::Stores;
+
+    let proven = |bytes: Option<Vec<u8>>| {
+        let mut stores = Stores::of([resource::STORE_KEY, "other"]);
+        stores.store("other").insert(vec![1], vec![1]);
+        if let Some(bytes) = bytes {
+            stores
+                .store(resource::STORE_KEY)
+                .insert(resource::params_key().to_vec(), bytes);
+        }
+        stores
+            .store(resource::STORE_KEY)
+            .insert(resource::key(1).to_vec(), vec![1]);
+        let proven = stores.proven(resource::STORE_KEY, &resource::params_key());
+        resource::proven_params(&stores.root(), &proven)
+    };
+    let stored = Stored {
+        max_per_owner: 100,
+        retention_seconds: 604_800,
+        ..Default::default()
+    };
+    assert_eq!(
+        proven(Some(stored.encode_to_vec())),
+        Ok(resource::Params {
+            max_per_owner: 100,
+            retention_seconds: 604_800,
+        })
+    );
+    assert_eq!(proven(None), Err(ResourceError::Undecodable));
+    // Pole nieznane i liczba w dłuższej postaci to nie te bajty, które zapisuje łańcuch.
+    let mut unknown = stored.encode_to_vec();
+    unknown.extend([0x18, 1]);
+    assert_eq!(proven(Some(unknown)), Err(ResourceError::Undecodable));
+    assert_eq!(
+        proven(Some(vec![0x08, 0xe4, 0x80, 0x00])),
+        Err(ResourceError::Undecodable)
+    );
+    // Dowód innego AppHashu nie dowodzi niczego.
+    let mut stores = Stores::of([resource::STORE_KEY]);
+    stores
+        .store(resource::STORE_KEY)
+        .insert(resource::params_key().to_vec(), stored.encode_to_vec());
+    let proof = stores.proven(resource::STORE_KEY, &resource::params_key());
+    assert!(matches!(
+        resource::proven_params(&[7; 32], &proof),
+        Err(ResourceError::Proof(_))
+    ));
+}
+
 /// Kasować wolno dopiero wtedy, gdy czas nagłówka doszedł do `delete_from`, i tylko z wpisu
 /// dzisiejszego łańcucha i klienta.
 #[test]
