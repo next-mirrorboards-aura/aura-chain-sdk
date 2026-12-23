@@ -66,6 +66,7 @@ struct Fields {
     sequence: String,
     expires_at: String,
     admin: String,
+    sender: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -128,6 +129,7 @@ fn the_content_and_its_signature_follow_the_vectors() {
             fields.sequence.parse().unwrap(),
             fields.expires_at.parse().unwrap(),
             &fields.admin,
+            &fields.sender,
         )
     };
     let fields = &vectors.fields;

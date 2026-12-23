@@ -60,7 +60,7 @@ b0f033456e414af6173d57ce69e5216d9c7cc05d6149d11bf82ff41ab924417c github.com/akas
 e6473190c5ce9b6df65372834356929e4739564e8ddafe6d77b31bd90a87e529 github.com/akash-network/chain-sdk@v0.0.83-0.20261207134626-90e7d304a549/proto/node akash/provider/v1beta4/provider.proto
 55699796301af5403e35ef3a4ae3d6f281be403efa104e37a76885c3a05704cc core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/binding.proto
 e0b84132c784a1297916402449b0ea09482b128331c2026cc4620aeacded5d59 core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/catalog.proto
-4a6adc778f2f6ac4551999bf4be7a3bcb1f026f9342656a7bdc33d3988807ed8 core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/pin.proto
+b9ac21d308c984d0fa36126dbad13a43f54bc5979d249aba9efb7a23a8d66de4 core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/pin.proto
 86531199796046b1606083e2c7ebf85196b1c01ddea351804f926b70ce60c387 core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/genesis.proto
 947e65e2daae63dfd48544f4450d7c935f03314217e37da9bb19cee5f2d7d32d core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/proof.proto
 6215f89e4b370af1a3473fe52bf6b5866de4c0fb7760faf9c424eb1ad3abe59e core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/query.proto

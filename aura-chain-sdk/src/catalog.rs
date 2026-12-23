@@ -43,7 +43,9 @@ use crate::proto::aura::catalog::v1::{MsgPinPolicyRequest, ProofOp};
 /// (0, gdy go nie ma): łańcuch przyjmuje treść tylko z licznikiem, który usługa ma za sobą,
 /// i zapisuje przypięcie z licznikiem o jeden wyższym. `admin` to admin polityki, którego
 /// potwierdził użytkownik (pusty przy odpięciu): łańcuch odrzuca treść, gdy w bloku polityką
-/// rządzi inne konto (FW-282). Tę samą treść buduje `x service pin` i każdy test, który przypina.
+/// rządzi inne konto (FW-282). `sender` to konto aury, które jedynie może wysłać treść: łańcuch
+/// przyjmuje ją tylko od niego. Tę samą treść buduje `x service pin` i każdy test, który przypina.
+#[allow(clippy::too_many_arguments)]
 pub fn pin_content(
     aura_chain_id: &str,
     mirrorboards_chain_id: &str,
@@ -52,6 +54,7 @@ pub fn pin_content(
     accepted: u64,
     expires_at: u64,
     admin: &str,
+    sender: &str,
 ) -> Vec<u8> {
     use buffa::Message as _;
 
@@ -63,6 +66,7 @@ pub fn pin_content(
         sequence: accepted,
         expires_at,
         admin: admin.to_owned(),
+        sender: sender.to_owned(),
         ..Default::default()
     }
     .encode_to_vec()

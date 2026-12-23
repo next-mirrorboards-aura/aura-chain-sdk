@@ -94,6 +94,7 @@ type PinFields struct {
 	Sequence            uint64 `json:"sequence,string"`
 	ExpiresAt           uint64 `json:"expires_at,string"`
 	Admin               string `json:"admin"`
+	Sender              string `json:"sender"`
 }
 
 // RefusedPin to podpis, którego weryfikacja nie przyjmuje.
@@ -142,7 +143,7 @@ func buildPin(t *testing.T) PinVectors {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields := PinFields{AuraChainID: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", Service: 12, Policy: 1, Sequence: 3, ExpiresAt: 1_797_500_000, Admin: admin}
+	fields := PinFields{AuraChainID: "aura-localnet", MirrorboardsChainID: "mirrorboards-localnet", Service: 12, Policy: 1, Sequence: 3, ExpiresAt: 1_797_500_000, Admin: admin, Sender: account(t, 4)}
 	content, err := (&catalogv1.PinContent{
 		AuraChainId:         fields.AuraChainID,
 		MirrorboardsChainId: fields.MirrorboardsChainID,
@@ -151,6 +152,7 @@ func buildPin(t *testing.T) PinVectors {
 		Sequence:            fields.Sequence,
 		ExpiresAt:           fields.ExpiresAt,
 		Admin:               fields.Admin,
+		Sender:              fields.Sender,
 	}).Marshal()
 	if err != nil {
 		t.Fatal(err)
@@ -192,6 +194,7 @@ func buildPin(t *testing.T) PinVectors {
 		Service:             unpinFields.Service,
 		Sequence:            unpinFields.Sequence,
 		ExpiresAt:           unpinFields.ExpiresAt,
+		Sender:              unpinFields.Sender,
 	}).Marshal()
 	if err != nil {
 		t.Fatal(err)

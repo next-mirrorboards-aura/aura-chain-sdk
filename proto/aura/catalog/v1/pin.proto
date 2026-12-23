@@ -27,6 +27,9 @@ message PinContent {
   // podpisującego; łańcuch odrzuca przypięcie, gdy w bloku polityką rządzi inne konto. Pusty przy
   // odpięciu (polityka 0).
   string admin = 7;
+  // Konto aury (bech32), z którego jedynie przypięcie albo odpięcie może wejść: łańcuch przyjmuje je
+  // tylko w wiadomości, której podpisującym jest to konto, więc treści nie wyśle nikt, kto ją zobaczył.
+  string sender = 8;
 }
 
 // Przypięcie usługi w stanie katalogu, pod kluczem przedrostka 4 i numeru usługi u64 BE.
