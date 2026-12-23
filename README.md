@@ -511,6 +511,10 @@ generatora `testdata/gen/guard_config.py`. Dostawę klucza stanu przez bramę pr
 nadawcy) i klient bramy (`SecretsQuote`, `DeliverSecrets`, `LeaseCells`); odmowy i największy pakiet
 trzyma też `testdata/cell/delivery.json`, który czyta aura-cell.
 
+`cell::connections` i pakiet Go `aura/cell/connections` to lista połączeń usługi (FW-182): jeden zapis JSON w zmiennej
+`AURA_CONNECT_LIST`, limity i pytanie, czy połączenie pozwala na metodę. Oba czytają `testdata/cell/connections.json`
+z niezależnego generatora `testdata/gen/connections.py`.
+
 Nadawca wchodzi do bramy własnym podpisem (`aura/cell/v1alpha1/sender_request.go`, FW-316): kluczem,
 który wskazuje koperta strażnika usługi, podpisuje łańcuch, najem, usługę, trasę, cel, skrót ciała
 i termin. Trasy są cztery: koperta strażnika, strumień stanu komórek, raport w domenie sekretów

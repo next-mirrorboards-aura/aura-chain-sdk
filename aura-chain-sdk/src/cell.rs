@@ -6,6 +6,7 @@
 //! `attestation`; oba SDK czytają wektory
 //! `aura/attestation/testdata/report-data.json` z niezależnego generatora.
 
+pub mod connections;
 pub mod guard_config;
 pub mod guard_envelope;
 pub mod ingress;
