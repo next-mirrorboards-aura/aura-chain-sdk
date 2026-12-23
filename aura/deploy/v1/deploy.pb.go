@@ -346,6 +346,10 @@ func (m *HelloRequest) GetToken() []byte {
 
 // Połączenie przyjęte.
 type HelloResponse struct {
+	// Schemat Pulumi (JSON) wszystkich typów, które `x` zna dla tego programu: typów aury i typów
+	// wtyczek z katalogu z dowodem. Provider oddaje go Pulumi w `GetSchema`; schematu nie ma
+	// wkompilowanego (FW-44).
+	Schema []byte `protobuf:"bytes,1,opt,name=schema,proto3" json:"schema,omitempty"`
 }
 
 func (m *HelloResponse) Reset()         { *m = HelloResponse{} }
@@ -380,6 +384,13 @@ func (m *HelloResponse) XXX_DiscardUnknown() {
 }
 
 var xxx_messageInfo_HelloResponse proto.InternalMessageInfo
+
+func (m *HelloResponse) GetSchema() []byte {
+	if m != nil {
+		return m.Schema
+	}
+	return nil
+}
 
 // Pytanie o stan zasobu przy odświeżeniu.
 type ReadRequest struct {
@@ -475,13 +486,15 @@ func (m *ReadResponse) GetDeployed() *Deployed {
 
 // Zasób na łańcuchu.
 type Deployed struct {
-	// Numer polityki albo tożsamości usługi, dziesiętnie.
+	// Numer polityki, tożsamości usługi albo zasobu z modułu `resource`, dziesiętnie.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// Pola zasobu.
 	Resource *Resource `protobuf:"bytes,2,opt,name=resource,proto3" json:"resource,omitempty"`
 	// Poprzedni przebieg przerwał pracę nad zasobem: provider zgłasza zmianę także wtedy, gdy pola
 	// są równe programowi.
 	Unfinished bool `protobuf:"varint,3,opt,name=unfinished,proto3" json:"unfinished,omitempty"`
+	// Nazwa zasobu z jego opisu (pole `name` programu); pusta dla typów bez opisu.
+	Name string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
 }
 
 func (m *Deployed) Reset()         { *m = Deployed{} }
@@ -538,12 +551,19 @@ func (m *Deployed) GetUnfinished() bool {
 	return false
 }
 
+func (m *Deployed) GetName() string {
+	if m != nil {
+		return m.Name
+	}
+	return ""
+}
+
 // Założenie albo zmiana z podglądu. Usunięć provider nie zgłasza, bo Pulumi nie woła go o nie
 // w podglądzie.
 type ProposeRequest struct {
 	// Nazwa zasobu w programie.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// Zasób z programu. Numer polityki, którego Pulumi w podglądzie jeszcze nie zna, jest pusty.
+	// Zasób z programu. Pola, których Pulumi w podglądzie jeszcze nie zna, są w `Resource.unknown`.
 	Resource *Resource `protobuf:"bytes,2,opt,name=resource,proto3" json:"resource,omitempty"`
 }
 
@@ -861,14 +881,21 @@ func (m *Refusal) GetText() string {
 	return ""
 }
 
-// Zasób programu.
+// Zasób programu: typ, wersja katalogu i pola. Provider nie zna typów; zna je `x` z katalogu.
 type Resource struct {
-	// Typ zasobu.
-	//
-	// Types that are valid to be assigned to Kind:
-	//	*Resource_Service
-	//	*Resource_ActionPolicy
-	Kind isResource_Kind `protobuf_oneof:"kind"`
+	// Typ z programu: `aura:Service`, `aura:ActionPolicy` albo typ wtyczki `aura:<produkt>:<Nazwa>`;
+	// `aura:index:<Nazwa>` Pulumi provider oddaje jako `aura:<Nazwa>`.
+	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	// Wersja wpisu katalogu typu, dziesiętnie; pusta dla typów aury.
+	CatalogVersion string `protobuf:"bytes,2,opt,name=catalog_version,json=catalogVersion,proto3" json:"catalog_version,omitempty"`
+	// Pola zasobu: obiekt JSON w postaci kanonicznej RFC 8785 (JCS), dokładnie z programu. Liczby u64
+	// jako napisy dziesiętne, bajty jako base64url bez dopełnienia.
+	Fields string `protobuf:"bytes,3,opt,name=fields,proto3" json:"fields,omitempty"`
+	// Wskaźniki JSON (RFC 6901) wartości, których w podglądzie jeszcze nie ma (numer zasobu, którego
+	// jeszcze nie ma), rosnąco według bajtów. Pola obiektu z taką wartością w `fields` nie ma, a element
+	// listy jest tam `null`, żeby następne nie zmieniły miejsca; poza tym `null` w `fields` nie ma.
+	// `x` odmawia `Apply` z nieznaną wartością.
+	Unknown []string `protobuf:"bytes,4,rep,name=unknown,proto3" json:"unknown,omitempty"`
 }
 
 func (m *Resource) Reset()         { *m = Resource{} }
@@ -904,240 +931,32 @@ func (m *Resource) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_Resource proto.InternalMessageInfo
 
-type isResource_Kind interface {
-	isResource_Kind()
-	MarshalTo([]byte) (int, error)
-	Size() int
-}
-
-type Resource_Service struct {
-	Service *Service `protobuf:"bytes,1,opt,name=service,proto3,oneof" json:"service,omitempty"`
-}
-type Resource_ActionPolicy struct {
-	ActionPolicy *ActionPolicy `protobuf:"bytes,2,opt,name=action_policy,json=actionPolicy,proto3,oneof" json:"action_policy,omitempty"`
-}
-
-func (*Resource_Service) isResource_Kind()      {}
-func (*Resource_ActionPolicy) isResource_Kind() {}
-
-func (m *Resource) GetKind() isResource_Kind {
-	if m != nil {
-		return m.Kind
-	}
-	return nil
-}
-
-func (m *Resource) GetService() *Service {
-	if x, ok := m.GetKind().(*Resource_Service); ok {
-		return x.Service
-	}
-	return nil
-}
-
-func (m *Resource) GetActionPolicy() *ActionPolicy {
-	if x, ok := m.GetKind().(*Resource_ActionPolicy); ok {
-		return x.ActionPolicy
-	}
-	return nil
-}
-
-// XXX_OneofWrappers is for the internal use of the proto package.
-func (*Resource) XXX_OneofWrappers() []interface{} {
-	return []interface{}{
-		(*Resource_Service)(nil),
-		(*Resource_ActionPolicy)(nil),
-	}
-}
-
-// Usługa w najmie. Pola mają dokładnie zapis z programu.
-type Service struct {
-	// Pełna nazwa tożsamości usługi, np. `mania/echo`.
-	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// Tożsamość najwyższego poziomu, która ma usługę (FW-47).
-	Owner string `protobuf:"bytes,2,opt,name=owner,proto3" json:"owner,omitempty"`
-	// Tożsamość, która płaci (FW-47); dziś zawsze właściciel.
-	Payer string `protobuf:"bytes,3,opt,name=payer,proto3" json:"payer,omitempty"`
-	// Czy usługę można przekazać innej organizacji (FW-47).
-	Transferable bool `protobuf:"varint,4,opt,name=transferable,proto3" json:"transferable,omitempty"`
-	// Chain-id aury instalacji.
-	Installation string `protobuf:"bytes,5,opt,name=installation,proto3" json:"installation,omitempty"`
-	// Typ usługi z katalogu.
-	Type string `protobuf:"bytes,6,opt,name=type,proto3" json:"type,omitempty"`
-	// Wersja wpisu katalogu tego typu, którą obsługuje obraz, dziesiętnie (FW-311).
-	CatalogVersion string `protobuf:"bytes,11,opt,name=catalog_version,json=catalogVersion,proto3" json:"catalog_version,omitempty"`
-	// Obraz przypięty skrótem.
-	Image string `protobuf:"bytes,7,opt,name=image,proto3" json:"image,omitempty"`
-	// Klasa najmu (FW-240).
-	Class string `protobuf:"bytes,8,opt,name=class,proto3" json:"class,omitempty"`
-	// Numer polityki akcji, dziesiętnie.
-	Policy string `protobuf:"bytes,9,opt,name=policy,proto3" json:"policy,omitempty"`
-	// Czas, na jaki depozyt opłaca usługę, np. `30d` (FW-320).
-	PaidFor string `protobuf:"bytes,10,opt,name=paid_for,json=paidFor,proto3" json:"paid_for,omitempty"`
-}
-
-func (m *Service) Reset()         { *m = Service{} }
-func (m *Service) String() string { return proto.CompactTextString(m) }
-func (*Service) ProtoMessage()    {}
-func (*Service) Descriptor() ([]byte, []int) {
-	return fileDescriptor_dbd4a2d37fc31a9a, []int{15}
-}
-func (m *Service) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *Service) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_Service.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *Service) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_Service.Merge(m, src)
-}
-func (m *Service) XXX_Size() int {
-	return m.Size()
-}
-func (m *Service) XXX_DiscardUnknown() {
-	xxx_messageInfo_Service.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_Service proto.InternalMessageInfo
-
-func (m *Service) GetName() string {
-	if m != nil {
-		return m.Name
-	}
-	return ""
-}
-
-func (m *Service) GetOwner() string {
-	if m != nil {
-		return m.Owner
-	}
-	return ""
-}
-
-func (m *Service) GetPayer() string {
-	if m != nil {
-		return m.Payer
-	}
-	return ""
-}
-
-func (m *Service) GetTransferable() bool {
-	if m != nil {
-		return m.Transferable
-	}
-	return false
-}
-
-func (m *Service) GetInstallation() string {
-	if m != nil {
-		return m.Installation
-	}
-	return ""
-}
-
-func (m *Service) GetType() string {
+func (m *Resource) GetType() string {
 	if m != nil {
 		return m.Type
 	}
 	return ""
 }
 
-func (m *Service) GetCatalogVersion() string {
+func (m *Resource) GetCatalogVersion() string {
 	if m != nil {
 		return m.CatalogVersion
 	}
 	return ""
 }
 
-func (m *Service) GetImage() string {
+func (m *Resource) GetFields() string {
 	if m != nil {
-		return m.Image
+		return m.Fields
 	}
 	return ""
 }
 
-func (m *Service) GetClass() string {
+func (m *Resource) GetUnknown() []string {
 	if m != nil {
-		return m.Class
+		return m.Unknown
 	}
-	return ""
-}
-
-func (m *Service) GetPolicy() string {
-	if m != nil {
-		return m.Policy
-	}
-	return ""
-}
-
-func (m *Service) GetPaidFor() string {
-	if m != nil {
-		return m.PaidFor
-	}
-	return ""
-}
-
-// Polityka akcji (FW-249).
-type ActionPolicy struct {
-	// Tożsamość najwyższego poziomu, właściciel polityki.
-	Owner string `protobuf:"bytes,1,opt,name=owner,proto3" json:"owner,omitempty"`
-	// Reguły w kształcie pliku `x policy write`: kanoniczny JSON tablicy.
-	Rules string `protobuf:"bytes,2,opt,name=rules,proto3" json:"rules,omitempty"`
-}
-
-func (m *ActionPolicy) Reset()         { *m = ActionPolicy{} }
-func (m *ActionPolicy) String() string { return proto.CompactTextString(m) }
-func (*ActionPolicy) ProtoMessage()    {}
-func (*ActionPolicy) Descriptor() ([]byte, []int) {
-	return fileDescriptor_dbd4a2d37fc31a9a, []int{16}
-}
-func (m *ActionPolicy) XXX_Unmarshal(b []byte) error {
-	return m.Unmarshal(b)
-}
-func (m *ActionPolicy) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
-	if deterministic {
-		return xxx_messageInfo_ActionPolicy.Marshal(b, m, deterministic)
-	} else {
-		b = b[:cap(b)]
-		n, err := m.MarshalToSizedBuffer(b)
-		if err != nil {
-			return nil, err
-		}
-		return b[:n], nil
-	}
-}
-func (m *ActionPolicy) XXX_Merge(src proto.Message) {
-	xxx_messageInfo_ActionPolicy.Merge(m, src)
-}
-func (m *ActionPolicy) XXX_Size() int {
-	return m.Size()
-}
-func (m *ActionPolicy) XXX_DiscardUnknown() {
-	xxx_messageInfo_ActionPolicy.DiscardUnknown(m)
-}
-
-var xxx_messageInfo_ActionPolicy proto.InternalMessageInfo
-
-func (m *ActionPolicy) GetOwner() string {
-	if m != nil {
-		return m.Owner
-	}
-	return ""
-}
-
-func (m *ActionPolicy) GetRules() string {
-	if m != nil {
-		return m.Rules
-	}
-	return ""
+	return nil
 }
 
 func init() {
@@ -1156,62 +975,52 @@ func init() {
 	proto.RegisterType((*DeleteResponse)(nil), "aura.deploy.v1.DeleteResponse")
 	proto.RegisterType((*Refusal)(nil), "aura.deploy.v1.Refusal")
 	proto.RegisterType((*Resource)(nil), "aura.deploy.v1.Resource")
-	proto.RegisterType((*Service)(nil), "aura.deploy.v1.Service")
-	proto.RegisterType((*ActionPolicy)(nil), "aura.deploy.v1.ActionPolicy")
 }
 
 func init() { proto.RegisterFile("aura/deploy/v1/deploy.proto", fileDescriptor_dbd4a2d37fc31a9a) }
 
 var fileDescriptor_dbd4a2d37fc31a9a = []byte{
-	// 764 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xac, 0x95, 0xcd, 0x6e, 0xdb, 0x46,
-	0x10, 0xc7, 0x45, 0x55, 0x9f, 0x63, 0x7d, 0xb4, 0x0b, 0xa3, 0x65, 0x61, 0x8b, 0x6d, 0xd9, 0x02,
-	0xed, 0x45, 0x12, 0xe4, 0x0f, 0xb4, 0xb0, 0x4f, 0x76, 0xdd, 0x42, 0x47, 0x83, 0x01, 0x82, 0xc0,
-	0x17, 0x63, 0x45, 0x8e, 0x2c, 0xc2, 0x14, 0x97, 0xd9, 0xa5, 0x14, 0xeb, 0x1d, 0x72, 0xc8, 0x4b,
-	0xe4, 0x98, 0xf7, 0xc8, 0xd1, 0xc7, 0x1c, 0x0d, 0xfb, 0x45, 0x82, 0xdd, 0xa5, 0x28, 0x52, 0x96,
-	0x2e, 0x46, 0x2e, 0xc2, 0xce, 0xcc, 0xff, 0xaf, 0x1d, 0xfe, 0x76, 0x96, 0x84, 0x3d, 0x3a, 0xe3,
-	0xb4, 0xef, 0x61, 0x14, 0xb0, 0x45, 0x7f, 0x3e, 0x48, 0x56, 0xbd, 0x88, 0xb3, 0x98, 0x91, 0x96,
-	0x2c, 0xf6, 0x92, 0xd4, 0x7c, 0x60, 0x7f, 0x2c, 0x42, 0xd5, 0xc1, 0xb7, 0x33, 0x14, 0x31, 0x39,
-	0x82, 0xf2, 0x04, 0x83, 0x80, 0x99, 0xc6, 0xaf, 0xc6, 0x5f, 0x3b, 0x07, 0xfb, 0xbd, 0xbc, 0xb6,
-	0x37, 0x94, 0xc5, 0x44, 0x3c, 0x2c, 0x38, 0x5a, 0x4c, 0x06, 0x50, 0xe2, 0x48, 0x3d, 0xb3, 0xa8,
-	0x4c, 0x7b, 0xeb, 0x26, 0x07, 0xa9, 0xb7, 0xf2, 0x28, 0x29, 0x39, 0x81, 0x6a, 0xc4, 0x59, 0xc4,
-	0x04, 0x9a, 0xdf, 0x29, 0x97, 0xb5, 0xee, 0xba, 0xd4, 0xe5, 0x95, 0x71, 0x69, 0x90, 0x4d, 0xd2,
-	0x28, 0x0a, 0x16, 0x66, 0x69, 0x73, 0x93, 0x67, 0xb2, 0x98, 0x69, 0x52, 0x89, 0xc9, 0xdf, 0x50,
-	0xf1, 0x30, 0xc0, 0x18, 0xcd, 0xb2, 0xb2, 0x75, 0xd6, 0x6d, 0x17, 0xaa, 0xba, 0xf2, 0x25, 0xf2,
-	0xf3, 0x0a, 0x94, 0x6e, 0xfd, 0xd0, 0xb3, 0x1f, 0x8a, 0x50, 0x73, 0x50, 0x44, 0x2c, 0x14, 0x48,
-	0x8e, 0xf3, 0xa0, 0x3a, 0x5b, 0x40, 0x69, 0xf5, 0x8a, 0xd4, 0x41, 0x8e, 0xd4, 0xfe, 0x66, 0x52,
-	0xa9, 0x49, 0xa3, 0x3a, 0x5d, 0x47, 0xf5, 0xcb, 0x56, 0x54, 0xa9, 0x33, 0x65, 0x75, 0x9c, 0x67,
-	0xd5, 0xd9, 0xc2, 0x6a, 0xd5, 0xa7, 0x86, 0xf5, 0xcf, 0x1a, 0x2c, 0x6b, 0x1b, 0xac, 0xd4, 0x98,
-	0xe8, 0xc9, 0x21, 0x54, 0x39, 0x8e, 0x67, 0x82, 0x06, 0x66, 0x5b, 0x59, 0x7f, 0x7a, 0xfe, 0x90,
-	0xaa, 0x2c, 0xbb, 0x4c, 0x94, 0x29, 0xe2, 0x3f, 0xa0, 0x91, 0x9d, 0x30, 0xb2, 0x0b, 0xe5, 0x98,
-	0xdd, 0x62, 0xa8, 0x28, 0x37, 0x1c, 0x1d, 0xd8, 0x6d, 0x68, 0xe6, 0xf0, 0xda, 0xbf, 0xc1, 0x4e,
-	0x66, 0xc6, 0x08, 0x81, 0x52, 0x48, 0xa7, 0xa8, 0x4c, 0x75, 0x47, 0xad, 0xed, 0x0b, 0x68, 0x64,
-	0xe1, 0x92, 0x23, 0xa8, 0xe9, 0x8e, 0xd0, 0x4b, 0x8e, 0xd0, 0x7c, 0xfe, 0x88, 0xba, 0xee, 0xa4,
-	0x4a, 0x3b, 0x82, 0xda, 0x32, 0x4b, 0x5a, 0x50, 0xf4, 0xbd, 0x64, 0x8f, 0xa2, 0xef, 0xc9, 0x7f,
-	0xe4, 0x28, 0xd8, 0x8c, 0xbb, 0x68, 0x16, 0x37, 0xff, 0xa3, 0x93, 0xd4, 0x9d, 0x54, 0x49, 0x2c,
-	0x80, 0x59, 0x38, 0xf6, 0x43, 0x5f, 0x4c, 0xd0, 0x53, 0xe7, 0x5b, 0x73, 0x32, 0x19, 0xfb, 0x0a,
-	0x5a, 0xf9, 0x8b, 0xb0, 0xe9, 0xe9, 0x5e, 0xb6, 0xb7, 0xfd, 0x03, 0xb4, 0xd7, 0x26, 0xc7, 0x7e,
-	0x03, 0x8d, 0xec, 0xed, 0xf9, 0x86, 0x9b, 0xfd, 0x07, 0xcd, 0xdc, 0xac, 0xbd, 0xf0, 0x04, 0x7e,
-	0x87, 0x66, 0xee, 0x9e, 0x6e, 0x3c, 0xec, 0xef, 0xa1, 0x95, 0x9f, 0x4f, 0xbb, 0x23, 0x5f, 0x71,
-	0x6a, 0xd6, 0xa4, 0x21, 0xc6, 0xbb, 0x78, 0x69, 0x90, 0x6b, 0xfb, 0xbd, 0xa1, 0xae, 0xb6, 0x3e,
-	0x92, 0x43, 0xa8, 0x0a, 0xe4, 0x73, 0xdf, 0x45, 0xd3, 0xd8, 0x3c, 0xc1, 0xaf, 0x74, 0x59, 0x4e,
-	0x70, 0xa2, 0x24, 0xff, 0x42, 0x93, 0xba, 0xb1, 0xcf, 0xc2, 0xeb, 0x88, 0x05, 0xbe, 0xbb, 0xd8,
-	0x76, 0xc3, 0xcf, 0x94, 0xe8, 0x52, 0x69, 0x86, 0x05, 0xa7, 0x41, 0x33, 0x71, 0x7a, 0x0d, 0x3e,
-	0x15, 0xa1, 0x9a, 0xec, 0xb1, 0xf1, 0x04, 0x76, 0xa1, 0xcc, 0xde, 0x85, 0xc8, 0xd5, 0x26, 0x75,
-	0x47, 0x07, 0x32, 0x1b, 0xd1, 0x05, 0x72, 0x35, 0x45, 0x75, 0x47, 0x07, 0xc4, 0x86, 0x46, 0xcc,
-	0x69, 0x28, 0xc6, 0xc8, 0xe9, 0x28, 0x40, 0xf5, 0x1e, 0xa8, 0x39, 0xb9, 0x9c, 0xd4, 0xf8, 0xa1,
-	0x88, 0x69, 0x10, 0x50, 0xd9, 0x8d, 0xba, 0xf3, 0x75, 0x27, 0x97, 0x53, 0xd8, 0x16, 0x11, 0x9a,
-	0x95, 0x04, 0xdb, 0x22, 0x42, 0xf2, 0x27, 0xb4, 0x5d, 0x1a, 0xd3, 0x80, 0xdd, 0x5c, 0xcf, 0x91,
-	0x0b, 0x69, 0xdd, 0x51, 0xe5, 0x56, 0x92, 0x7e, 0xad, 0xb3, 0xb2, 0x35, 0x7f, 0x4a, 0x6f, 0xd0,
-	0xac, 0xea, 0xd6, 0x54, 0x20, 0xb3, 0x6e, 0x40, 0x85, 0x30, 0x6b, 0x3a, 0xab, 0x02, 0xf2, 0x23,
-	0x54, 0x12, 0x84, 0x75, 0x95, 0x4e, 0x22, 0xf2, 0x33, 0xd4, 0x22, 0xea, 0x7b, 0xd7, 0x63, 0xc6,
-	0x4d, 0x50, 0x95, 0xaa, 0x8c, 0xff, 0x67, 0xdc, 0x3e, 0x81, 0x46, 0x96, 0xeb, 0x8a, 0x8f, 0xb1,
-	0xc6, 0x87, 0xcf, 0x02, 0x14, 0x4b, 0x6a, 0x2a, 0x38, 0x1f, 0x7d, 0x7e, 0xb4, 0x8c, 0xfb, 0x47,
-	0xcb, 0x78, 0x78, 0xb4, 0x8c, 0x0f, 0x4f, 0x56, 0xe1, 0xfe, 0xc9, 0x2a, 0x7c, 0x79, 0xb2, 0x0a,
-	0x57, 0xc3, 0x1b, 0x3f, 0x9e, 0xcc, 0x46, 0x3d, 0x97, 0x4d, 0xfb, 0x21, 0xde, 0xc5, 0xdd, 0xa9,
-	0xcf, 0x39, 0xe3, 0x23, 0x46, 0xb9, 0x27, 0xba, 0xea, 0x0b, 0x2b, 0x7f, 0xba, 0xee, 0x84, 0xfa,
-	0x61, 0x57, 0x78, 0xb7, 0xfd, 0xfc, 0x57, 0xf7, 0x54, 0xaf, 0xe6, 0x83, 0x51, 0x45, 0x7d, 0x78,
-	0x0f, 0xbf, 0x0e, 0x00, 0x9b, 0x2b, 0x90, 0xe0, 0x97, 0x07, 0x00, 0x00,
+	// 632 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xac, 0x55, 0xcf, 0x6e, 0xd3, 0x4e,
+	0x10, 0x4e, 0xd2, 0x34, 0x7f, 0xa6, 0x69, 0xfa, 0xfb, 0xad, 0x10, 0x58, 0x6a, 0x63, 0x8a, 0x41,
+	0x6a, 0x2f, 0x49, 0x94, 0xfe, 0x11, 0x88, 0x9e, 0xa8, 0x8a, 0xd4, 0x23, 0xda, 0x03, 0x42, 0xbd,
+	0x20, 0x27, 0x9e, 0x36, 0x56, 0x9c, 0x5d, 0xb3, 0x6b, 0x87, 0xe6, 0xce, 0x03, 0xf0, 0x12, 0xbc,
+	0x0b, 0xc7, 0x1e, 0x39, 0x56, 0xcd, 0x8b, 0xa0, 0x5d, 0x6f, 0x1c, 0x3b, 0x4d, 0x2e, 0x15, 0x17,
+	0x6b, 0x76, 0xe6, 0xfb, 0xd6, 0x33, 0xdf, 0xcc, 0xee, 0xc2, 0xae, 0x1b, 0x0b, 0xb7, 0xeb, 0x61,
+	0x18, 0xf0, 0x69, 0x77, 0xd2, 0x33, 0x56, 0x27, 0x14, 0x3c, 0xe2, 0xa4, 0xa9, 0x82, 0x1d, 0xe3,
+	0x9a, 0xf4, 0x9c, 0x5f, 0x25, 0xa8, 0x52, 0xfc, 0x16, 0xa3, 0x8c, 0xc8, 0x09, 0x6c, 0x0e, 0x31,
+	0x08, 0xb8, 0x55, 0xdc, 0x2f, 0x1e, 0x6e, 0x1d, 0xed, 0x75, 0xf2, 0xd8, 0xce, 0xa5, 0x0a, 0x1a,
+	0xf0, 0x65, 0x81, 0x26, 0x60, 0xd2, 0x83, 0xb2, 0x40, 0xd7, 0xb3, 0x4a, 0x9a, 0xb4, 0xbb, 0x4c,
+	0xa2, 0xe8, 0x7a, 0x0b, 0x8e, 0x86, 0x92, 0xf7, 0x50, 0x0d, 0x05, 0x0f, 0xb9, 0x44, 0x6b, 0x43,
+	0xb3, 0xec, 0x65, 0xd6, 0xa7, 0x24, 0xbc, 0x20, 0xce, 0x09, 0x2a, 0x49, 0x37, 0x0c, 0x83, 0xa9,
+	0x55, 0x5e, 0x9d, 0xe4, 0x07, 0x15, 0xcc, 0x24, 0xa9, 0xc1, 0xe4, 0x2d, 0x54, 0x3c, 0x0c, 0x30,
+	0x42, 0x6b, 0x53, 0xd3, 0x5a, 0xcb, 0xb4, 0x0b, 0x1d, 0x5d, 0xf0, 0x0c, 0xfc, 0xbc, 0x02, 0xe5,
+	0x91, 0xcf, 0x3c, 0xe7, 0xbe, 0x04, 0x35, 0x8a, 0x32, 0xe4, 0x4c, 0x22, 0x39, 0xcd, 0x0b, 0xd5,
+	0x5a, 0x23, 0x54, 0x82, 0x5e, 0x28, 0x75, 0x94, 0x53, 0x6a, 0x6f, 0xb5, 0x52, 0x29, 0x29, 0x91,
+	0xea, 0x6c, 0x59, 0xaa, 0x97, 0x6b, 0xa5, 0x4a, 0x99, 0xa9, 0x56, 0xa7, 0x79, 0xad, 0x5a, 0x6b,
+	0xb4, 0x5a, 0xe4, 0x99, 0x88, 0xf5, 0x6e, 0x49, 0x2c, 0x7b, 0x9d, 0x58, 0x29, 0xd1, 0xe0, 0xc9,
+	0x31, 0x54, 0x05, 0x5e, 0xc7, 0xd2, 0x0d, 0xac, 0x1d, 0x4d, 0x7d, 0xf1, 0xb8, 0x48, 0x1d, 0x56,
+	0x59, 0x1a, 0x64, 0x2a, 0xf1, 0x1b, 0x68, 0x64, 0x27, 0x8c, 0x3c, 0x83, 0xcd, 0x88, 0x8f, 0x90,
+	0x69, 0x95, 0x1b, 0x34, 0x59, 0x38, 0x07, 0xb0, 0x9d, 0x93, 0x97, 0x3c, 0x87, 0x8a, 0x1c, 0x0c,
+	0x71, 0xec, 0x1a, 0x9c, 0x59, 0x39, 0xaf, 0x60, 0x2b, 0x33, 0x7b, 0x84, 0x40, 0x99, 0xb9, 0x63,
+	0xd4, 0xa0, 0x3a, 0xd5, 0xb6, 0x73, 0x01, 0x8d, 0xac, 0xe8, 0xe4, 0x04, 0x6a, 0x49, 0xa6, 0xe8,
+	0x99, 0xd6, 0x5a, 0x8f, 0x4b, 0x4f, 0xe2, 0x34, 0x45, 0x3a, 0x3f, 0x8a, 0x50, 0x9b, 0xbb, 0x49,
+	0x13, 0x4a, 0xbe, 0x67, 0x7e, 0x52, 0xf2, 0x3d, 0xb5, 0xa5, 0x40, 0xc9, 0x63, 0x31, 0x40, 0xab,
+	0xb4, 0x7a, 0x4b, 0x6a, 0xe2, 0x34, 0x45, 0x12, 0x1b, 0x20, 0x66, 0xd7, 0x3e, 0xf3, 0xe5, 0x10,
+	0x3d, 0xdd, 0xf8, 0x1a, 0xcd, 0x78, 0xd2, 0x62, 0xca, 0x99, 0x62, 0xae, 0xa0, 0x99, 0x3f, 0x35,
+	0xab, 0x4a, 0x7e, 0x5a, 0x3e, 0xce, 0xff, 0xb0, 0xb3, 0x34, 0x66, 0xce, 0x17, 0x68, 0x64, 0x8f,
+	0xda, 0x3f, 0xfc, 0xd9, 0x47, 0xd8, 0xce, 0x0d, 0xe6, 0x13, 0xdb, 0xf2, 0x1a, 0xb6, 0x73, 0x87,
+	0x7a, 0xe5, 0x04, 0xfc, 0x07, 0xcd, 0xfc, 0x30, 0x3b, 0x2d, 0x75, 0x1f, 0xea, 0xc1, 0x54, 0x84,
+	0x08, 0x6f, 0xa3, 0x39, 0x41, 0xd9, 0xce, 0x54, 0x5f, 0x03, 0x49, 0x97, 0x54, 0x7c, 0x1a, 0xa6,
+	0x1b, 0x2a, 0x9b, 0x1c, 0xc0, 0xce, 0xc0, 0x8d, 0xdc, 0x80, 0xdf, 0x7c, 0x9d, 0xa0, 0x90, 0x3e,
+	0x67, 0xba, 0xf2, 0x3a, 0x6d, 0x1a, 0xf7, 0xe7, 0xc4, 0xab, 0xc6, 0xf6, 0xda, 0xc7, 0xc0, 0x93,
+	0xba, 0xbd, 0x75, 0x6a, 0x56, 0xc4, 0x82, 0x6a, 0xcc, 0x46, 0x8c, 0x7f, 0x67, 0x56, 0x79, 0x7f,
+	0xe3, 0xb0, 0x4e, 0xe7, 0xcb, 0xf3, 0xfe, 0xef, 0x07, 0xbb, 0x78, 0xf7, 0x60, 0x17, 0xef, 0x1f,
+	0xec, 0xe2, 0xcf, 0x99, 0x5d, 0xb8, 0x9b, 0xd9, 0x85, 0x3f, 0x33, 0xbb, 0x70, 0x75, 0x79, 0xe3,
+	0x47, 0xc3, 0xb8, 0xdf, 0x19, 0xf0, 0x71, 0x97, 0xe1, 0x6d, 0xd4, 0x1e, 0xfb, 0x42, 0x70, 0xd1,
+	0xe7, 0xae, 0xf0, 0x64, 0x5b, 0x3f, 0x07, 0xea, 0xd3, 0x1e, 0x0c, 0x5d, 0x9f, 0xb5, 0xa5, 0x37,
+	0xea, 0xe6, 0x9f, 0x88, 0xb3, 0xc4, 0x9a, 0xf4, 0xfa, 0x15, 0xfd, 0x4a, 0x1c, 0xff, 0x1d, 0x00,
+	0x95, 0x03, 0xa8, 0x0b, 0x44, 0x06, 0x00, 0x00,
 }
 
 func (m *Request) Marshal() (dAtA []byte, err error) {
@@ -1559,6 +1368,13 @@ func (m *HelloResponse) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	if len(m.Schema) > 0 {
+		i -= len(m.Schema)
+		copy(dAtA[i:], m.Schema)
+		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Schema)))
+		i--
+		dAtA[i] = 0xa
+	}
 	return len(dAtA) - i, nil
 }
 
@@ -1647,6 +1463,13 @@ func (m *Deployed) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
+	if len(m.Name) > 0 {
+		i -= len(m.Name)
+		copy(dAtA[i:], m.Name)
+		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Name)))
+		i--
+		dAtA[i] = 0x22
+	}
 	if m.Unfinished {
 		i--
 		if m.Unfinished {
@@ -1924,194 +1747,33 @@ func (m *Resource) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	_ = i
 	var l int
 	_ = l
-	if m.Kind != nil {
-		{
-			size := m.Kind.Size()
-			i -= size
-			if _, err := m.Kind.MarshalTo(dAtA[i:]); err != nil {
-				return 0, err
-			}
+	if len(m.Unknown) > 0 {
+		for iNdEx := len(m.Unknown) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Unknown[iNdEx])
+			copy(dAtA[i:], m.Unknown[iNdEx])
+			i = encodeVarintDeploy(dAtA, i, uint64(len(m.Unknown[iNdEx])))
+			i--
+			dAtA[i] = 0x22
 		}
 	}
-	return len(dAtA) - i, nil
-}
-
-func (m *Resource_Service) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *Resource_Service) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	if m.Service != nil {
-		{
-			size, err := m.Service.MarshalToSizedBuffer(dAtA[:i])
-			if err != nil {
-				return 0, err
-			}
-			i -= size
-			i = encodeVarintDeploy(dAtA, i, uint64(size))
-		}
+	if len(m.Fields) > 0 {
+		i -= len(m.Fields)
+		copy(dAtA[i:], m.Fields)
+		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Fields)))
 		i--
-		dAtA[i] = 0xa
+		dAtA[i] = 0x1a
 	}
-	return len(dAtA) - i, nil
-}
-func (m *Resource_ActionPolicy) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *Resource_ActionPolicy) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	if m.ActionPolicy != nil {
-		{
-			size, err := m.ActionPolicy.MarshalToSizedBuffer(dAtA[:i])
-			if err != nil {
-				return 0, err
-			}
-			i -= size
-			i = encodeVarintDeploy(dAtA, i, uint64(size))
-		}
-		i--
-		dAtA[i] = 0x12
-	}
-	return len(dAtA) - i, nil
-}
-func (m *Service) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *Service) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *Service) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
 	if len(m.CatalogVersion) > 0 {
 		i -= len(m.CatalogVersion)
 		copy(dAtA[i:], m.CatalogVersion)
 		i = encodeVarintDeploy(dAtA, i, uint64(len(m.CatalogVersion)))
 		i--
-		dAtA[i] = 0x5a
-	}
-	if len(m.PaidFor) > 0 {
-		i -= len(m.PaidFor)
-		copy(dAtA[i:], m.PaidFor)
-		i = encodeVarintDeploy(dAtA, i, uint64(len(m.PaidFor)))
-		i--
-		dAtA[i] = 0x52
-	}
-	if len(m.Policy) > 0 {
-		i -= len(m.Policy)
-		copy(dAtA[i:], m.Policy)
-		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Policy)))
-		i--
-		dAtA[i] = 0x4a
-	}
-	if len(m.Class) > 0 {
-		i -= len(m.Class)
-		copy(dAtA[i:], m.Class)
-		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Class)))
-		i--
-		dAtA[i] = 0x42
-	}
-	if len(m.Image) > 0 {
-		i -= len(m.Image)
-		copy(dAtA[i:], m.Image)
-		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Image)))
-		i--
-		dAtA[i] = 0x3a
+		dAtA[i] = 0x12
 	}
 	if len(m.Type) > 0 {
 		i -= len(m.Type)
 		copy(dAtA[i:], m.Type)
 		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Type)))
-		i--
-		dAtA[i] = 0x32
-	}
-	if len(m.Installation) > 0 {
-		i -= len(m.Installation)
-		copy(dAtA[i:], m.Installation)
-		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Installation)))
-		i--
-		dAtA[i] = 0x2a
-	}
-	if m.Transferable {
-		i--
-		if m.Transferable {
-			dAtA[i] = 1
-		} else {
-			dAtA[i] = 0
-		}
-		i--
-		dAtA[i] = 0x20
-	}
-	if len(m.Payer) > 0 {
-		i -= len(m.Payer)
-		copy(dAtA[i:], m.Payer)
-		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Payer)))
-		i--
-		dAtA[i] = 0x1a
-	}
-	if len(m.Owner) > 0 {
-		i -= len(m.Owner)
-		copy(dAtA[i:], m.Owner)
-		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Owner)))
-		i--
-		dAtA[i] = 0x12
-	}
-	if len(m.Name) > 0 {
-		i -= len(m.Name)
-		copy(dAtA[i:], m.Name)
-		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Name)))
-		i--
-		dAtA[i] = 0xa
-	}
-	return len(dAtA) - i, nil
-}
-
-func (m *ActionPolicy) Marshal() (dAtA []byte, err error) {
-	size := m.Size()
-	dAtA = make([]byte, size)
-	n, err := m.MarshalToSizedBuffer(dAtA[:size])
-	if err != nil {
-		return nil, err
-	}
-	return dAtA[:n], nil
-}
-
-func (m *ActionPolicy) MarshalTo(dAtA []byte) (int, error) {
-	size := m.Size()
-	return m.MarshalToSizedBuffer(dAtA[:size])
-}
-
-func (m *ActionPolicy) MarshalToSizedBuffer(dAtA []byte) (int, error) {
-	i := len(dAtA)
-	_ = i
-	var l int
-	_ = l
-	if len(m.Rules) > 0 {
-		i -= len(m.Rules)
-		copy(dAtA[i:], m.Rules)
-		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Rules)))
-		i--
-		dAtA[i] = 0x12
-	}
-	if len(m.Owner) > 0 {
-		i -= len(m.Owner)
-		copy(dAtA[i:], m.Owner)
-		i = encodeVarintDeploy(dAtA, i, uint64(len(m.Owner)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -2304,6 +1966,10 @@ func (m *HelloResponse) Size() (n int) {
 	}
 	var l int
 	_ = l
+	l = len(m.Schema)
+	if l > 0 {
+		n += 1 + l + sovDeploy(uint64(l))
+	}
 	return n
 }
 
@@ -2349,6 +2015,10 @@ func (m *Deployed) Size() (n int) {
 	}
 	if m.Unfinished {
 		n += 2
+	}
+	l = len(m.Name)
+	if l > 0 {
+		n += 1 + l + sovDeploy(uint64(l))
 	}
 	return n
 }
@@ -2450,78 +2120,7 @@ func (m *Resource) Size() (n int) {
 	}
 	var l int
 	_ = l
-	if m.Kind != nil {
-		n += m.Kind.Size()
-	}
-	return n
-}
-
-func (m *Resource_Service) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if m.Service != nil {
-		l = m.Service.Size()
-		n += 1 + l + sovDeploy(uint64(l))
-	}
-	return n
-}
-func (m *Resource_ActionPolicy) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	if m.ActionPolicy != nil {
-		l = m.ActionPolicy.Size()
-		n += 1 + l + sovDeploy(uint64(l))
-	}
-	return n
-}
-func (m *Service) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Name)
-	if l > 0 {
-		n += 1 + l + sovDeploy(uint64(l))
-	}
-	l = len(m.Owner)
-	if l > 0 {
-		n += 1 + l + sovDeploy(uint64(l))
-	}
-	l = len(m.Payer)
-	if l > 0 {
-		n += 1 + l + sovDeploy(uint64(l))
-	}
-	if m.Transferable {
-		n += 2
-	}
-	l = len(m.Installation)
-	if l > 0 {
-		n += 1 + l + sovDeploy(uint64(l))
-	}
 	l = len(m.Type)
-	if l > 0 {
-		n += 1 + l + sovDeploy(uint64(l))
-	}
-	l = len(m.Image)
-	if l > 0 {
-		n += 1 + l + sovDeploy(uint64(l))
-	}
-	l = len(m.Class)
-	if l > 0 {
-		n += 1 + l + sovDeploy(uint64(l))
-	}
-	l = len(m.Policy)
-	if l > 0 {
-		n += 1 + l + sovDeploy(uint64(l))
-	}
-	l = len(m.PaidFor)
 	if l > 0 {
 		n += 1 + l + sovDeploy(uint64(l))
 	}
@@ -2529,22 +2128,15 @@ func (m *Service) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovDeploy(uint64(l))
 	}
-	return n
-}
-
-func (m *ActionPolicy) Size() (n int) {
-	if m == nil {
-		return 0
-	}
-	var l int
-	_ = l
-	l = len(m.Owner)
+	l = len(m.Fields)
 	if l > 0 {
 		n += 1 + l + sovDeploy(uint64(l))
 	}
-	l = len(m.Rules)
-	if l > 0 {
-		n += 1 + l + sovDeploy(uint64(l))
+	if len(m.Unknown) > 0 {
+		for _, s := range m.Unknown {
+			l = len(s)
+			n += 1 + l + sovDeploy(uint64(l))
+		}
 	}
 	return n
 }
@@ -3153,6 +2745,40 @@ func (m *HelloResponse) Unmarshal(dAtA []byte) error {
 			return fmt.Errorf("proto: HelloResponse: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Schema", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowDeploy
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthDeploy
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthDeploy
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Schema = append(m.Schema[:0], dAtA[iNdEx:postIndex]...)
+			if m.Schema == nil {
+				m.Schema = []byte{}
+			}
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipDeploy(dAtA[iNdEx:])
@@ -3459,6 +3085,38 @@ func (m *Deployed) Unmarshal(dAtA []byte) error {
 				}
 			}
 			m.Unfinished = bool(v != 0)
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowDeploy
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthDeploy
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthDeploy
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Name = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipDeploy(dAtA[iNdEx:])
@@ -4097,274 +3755,6 @@ func (m *Resource) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Service", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			v := &Service{}
-			if err := v.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			m.Kind = &Resource_Service{v}
-			iNdEx = postIndex
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field ActionPolicy", wireType)
-			}
-			var msglen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				msglen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if msglen < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			postIndex := iNdEx + msglen
-			if postIndex < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			v := &ActionPolicy{}
-			if err := v.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
-				return err
-			}
-			m.Kind = &Resource_ActionPolicy{v}
-			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipDeploy(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *Service) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowDeploy
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: Service: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: Service: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Name", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Name = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 2:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Owner", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Owner = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 3:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Payer", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Payer = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 4:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Transferable", wireType)
-			}
-			var v int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				v |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			m.Transferable = bool(v != 0)
-		case 5:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Installation", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Installation = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 6:
-			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Type", wireType)
 			}
 			var stringLen uint64
@@ -4395,135 +3785,7 @@ func (m *Service) Unmarshal(dAtA []byte) error {
 			}
 			m.Type = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 7:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Image", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Image = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 8:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Class", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Class = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 9:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Policy", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Policy = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 10:
-			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field PaidFor", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowDeploy
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.PaidFor = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 11:
+		case 2:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field CatalogVersion", wireType)
 			}
@@ -4555,59 +3817,9 @@ func (m *Service) Unmarshal(dAtA []byte) error {
 			}
 			m.CatalogVersion = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		default:
-			iNdEx = preIndex
-			skippy, err := skipDeploy(dAtA[iNdEx:])
-			if err != nil {
-				return err
-			}
-			if (skippy < 0) || (iNdEx+skippy) < 0 {
-				return ErrInvalidLengthDeploy
-			}
-			if (iNdEx + skippy) > l {
-				return io.ErrUnexpectedEOF
-			}
-			iNdEx += skippy
-		}
-	}
-
-	if iNdEx > l {
-		return io.ErrUnexpectedEOF
-	}
-	return nil
-}
-func (m *ActionPolicy) Unmarshal(dAtA []byte) error {
-	l := len(dAtA)
-	iNdEx := 0
-	for iNdEx < l {
-		preIndex := iNdEx
-		var wire uint64
-		for shift := uint(0); ; shift += 7 {
-			if shift >= 64 {
-				return ErrIntOverflowDeploy
-			}
-			if iNdEx >= l {
-				return io.ErrUnexpectedEOF
-			}
-			b := dAtA[iNdEx]
-			iNdEx++
-			wire |= uint64(b&0x7F) << shift
-			if b < 0x80 {
-				break
-			}
-		}
-		fieldNum := int32(wire >> 3)
-		wireType := int(wire & 0x7)
-		if wireType == 4 {
-			return fmt.Errorf("proto: ActionPolicy: wiretype end group for non-group")
-		}
-		if fieldNum <= 0 {
-			return fmt.Errorf("proto: ActionPolicy: illegal tag %d (wire type %d)", fieldNum, wire)
-		}
-		switch fieldNum {
-		case 1:
+		case 3:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Owner", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Fields", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -4635,11 +3847,11 @@ func (m *ActionPolicy) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Owner = string(dAtA[iNdEx:postIndex])
+			m.Fields = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 2:
+		case 4:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Rules", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field Unknown", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -4667,7 +3879,7 @@ func (m *ActionPolicy) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Rules = string(dAtA[iNdEx:postIndex])
+			m.Unknown = append(m.Unknown, string(dAtA[iNdEx:postIndex]))
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex

@@ -55,7 +55,12 @@ message HelloRequest {
 }
 
 // Połączenie przyjęte.
-message HelloResponse {}
+message HelloResponse {
+  // Schemat Pulumi (JSON) wszystkich typów, które `x` zna dla tego programu: typów aury i typów
+  // wtyczek z katalogu z dowodem. Provider oddaje go Pulumi w `GetSchema`; schematu nie ma
+  // wkompilowanego (FW-44).
+  bytes schema = 1;
+}
 
 // Pytanie o stan zasobu przy odświeżeniu.
 message ReadRequest {
@@ -71,13 +76,15 @@ message ReadResponse {
 
 // Zasób na łańcuchu.
 message Deployed {
-  // Numer polityki albo tożsamości usługi, dziesiętnie.
+  // Numer polityki, tożsamości usługi albo zasobu z modułu `resource`, dziesiętnie.
   string id = 1;
   // Pola zasobu.
   Resource resource = 2;
   // Poprzedni przebieg przerwał pracę nad zasobem: provider zgłasza zmianę także wtedy, gdy pola
   // są równe programowi.
   bool unfinished = 3;
+  // Nazwa zasobu z jego opisu (pole `name` programu); pusta dla typów bez opisu.
+  string name = 4;
 }
 
 // Założenie albo zmiana z podglądu. Usunięć provider nie zgłasza, bo Pulumi nie woła go o nie
@@ -85,7 +92,7 @@ message Deployed {
 message ProposeRequest {
   // Nazwa zasobu w programie.
   string name = 1;
-  // Zasób z programu. Numer polityki, którego Pulumi w podglądzie jeszcze nie zna, jest pusty.
+  // Zasób z programu. Pola, których Pulumi w podglądzie jeszcze nie zna, są w `Resource.unknown`.
   Resource resource = 2;
 }
 
@@ -121,47 +128,19 @@ message Refusal {
   string text = 1;
 }
 
-// Zasób programu.
+// Zasób programu: typ, wersja katalogu i pola. Provider nie zna typów; zna je `x` z katalogu.
 message Resource {
-  // Typ zasobu.
-  oneof kind {
-    // `aura:Service`.
-    Service service = 1;
-    // `aura:ActionPolicy`.
-    ActionPolicy action_policy = 2;
-  }
-}
-
-// Usługa w najmie. Pola mają dokładnie zapis z programu.
-message Service {
-  // Pełna nazwa tożsamości usługi, np. `mania/echo`.
-  string name = 1;
-  // Tożsamość najwyższego poziomu, która ma usługę (FW-47).
-  string owner = 2;
-  // Tożsamość, która płaci (FW-47); dziś zawsze właściciel.
-  string payer = 3;
-  // Czy usługę można przekazać innej organizacji (FW-47).
-  bool transferable = 4;
-  // Chain-id aury instalacji.
-  string installation = 5;
-  // Typ usługi z katalogu.
-  string type = 6;
-  // Wersja wpisu katalogu tego typu, którą obsługuje obraz, dziesiętnie (FW-311).
-  string catalog_version = 11;
-  // Obraz przypięty skrótem.
-  string image = 7;
-  // Klasa najmu (FW-240).
-  string class = 8;
-  // Numer polityki akcji, dziesiętnie.
-  string policy = 9;
-  // Czas, na jaki depozyt opłaca usługę, np. `30d` (FW-320).
-  string paid_for = 10;
-}
-
-// Polityka akcji (FW-249).
-message ActionPolicy {
-  // Tożsamość najwyższego poziomu, właściciel polityki.
-  string owner = 1;
-  // Reguły w kształcie pliku `x policy write`: kanoniczny JSON tablicy.
-  string rules = 2;
+  // Typ z programu: `aura:Service`, `aura:ActionPolicy` albo typ wtyczki `aura:<produkt>:<Nazwa>`;
+  // `aura:index:<Nazwa>` Pulumi provider oddaje jako `aura:<Nazwa>`.
+  string type = 1;
+  // Wersja wpisu katalogu typu, dziesiętnie; pusta dla typów aury.
+  string catalog_version = 2;
+  // Pola zasobu: obiekt JSON w postaci kanonicznej RFC 8785 (JCS), dokładnie z programu. Liczby u64
+  // jako napisy dziesiętne, bajty jako base64url bez dopełnienia.
+  string fields = 3;
+  // Wskaźniki JSON (RFC 6901) wartości, których w podglądzie jeszcze nie ma (numer zasobu, którego
+  // jeszcze nie ma), rosnąco według bajtów. Pola obiektu z taką wartością w `fields` nie ma, a element
+  // listy jest tam `null`, żeby następne nie zmieniły miejsca; poza tym `null` w `fields` nie ma.
+  // `x` odmawia `Apply` z nieznaną wartością.
+  repeated string unknown = 4;
 }
