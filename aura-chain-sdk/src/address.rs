@@ -37,7 +37,19 @@ pub enum Reach {
     Localnet,
 }
 
+/// Chain-id aury, która działa na jednym komputerze.
+pub const LOCALNET: &str = "aura-localnet";
+
 impl Reach {
+    /// Gdzie są hosty aury `aura_chain_id`: wynika tylko z niej, a nie z hosta.
+    pub fn of(aura_chain_id: &str) -> Self {
+        if aura_chain_id == LOCALNET {
+            Self::Localnet
+        } else {
+            Self::Public
+        }
+    }
+
     /// Czy wołający pyta DNS o adresy hosta: nigdy na `aura-localnet`.
     pub fn resolves(self) -> bool {
         self == Self::Public

@@ -38,7 +38,7 @@ message ViewResponse {
   // Instancja strażnika: 16 bajtów, losowane przy wejściu w obsługę (FW-321). Podpis wywołania ją
   // obejmuje, a inne uruchomienie strażnika odrzuca wywołanie podpisane dla tego.
   bytes guard_instance = 7;
-  // Pola od 8 do 14 mówią, którą usługę, na którym najmie i według którego wiązania i przypięcia
+  // Pola od 8 do 15 mówią, którą usługę, gdzie i według którego wiązania i przypięcia
   // strażnik obsługuje. Widok nie jest uwierzytelniony i podaje go provider, który może w nim
   // skłamać: decyduje tylko o czekaniu i komunikacie. Najem, adres i klucz do podpisu wywołania
   // dzwoniący bierze z dowodów, nigdy z widoku.
@@ -48,7 +48,8 @@ message ViewResponse {
   uint64 service = 8;
   // Pełna nazwa tej tożsamości z koperty, np. `mania/echo`.
   string service_name = 9;
-  // Najem komórki w jedynej formie `owner/dseq/gseq/oseq/provider`, z `AURA_CELL_LEASE`.
+  // Najem komórki w jedynej formie `owner/dseq/gseq/oseq/provider`, z `AURA_CELL_LEASE`; puste
+  // u strażnika wspólnej usługi, która działa w miejscu poza najmem.
   string lease = 10;
   // `sequence` zapisanego wiązania usługi (`aura.catalog.v1.Binding`, od 1), według którego
   // strażnik obsługuje: ta sama liczba, którą dzwoniący widzi w dowodzie wiązania. 0, gdy strażnik
@@ -65,4 +66,7 @@ message ViewResponse {
   // Czy bramka polityki jest gotowa: strażnik ma z dowodem wpis przypięcia usługi (także po
   // odpięciu) albo dowód, że wpisu nie ma. Dopiero wtedy `pin_sequence` mówi o przypięciu.
   bool policy_ready = 14;
+  // Miejsce wspólnej usługi w jedynej formie `provider/nazwa`; puste u strażnika komórki. Wypełnione
+  // jest dokładnie jedno z `lease` i `place`.
+  string place = 15;
 }

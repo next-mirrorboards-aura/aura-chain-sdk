@@ -231,7 +231,8 @@ type Resource struct {
 	State State `protobuf:"varint,5,opt,name=state,proto3,enum=aura.resource.v1.State" json:"state,omitempty"`
 	// Czas w sekundach od epoki Unix, od którego usługa kasuje dane, nie wcześniejszy niż blok
 	// zamknięcia; 0 przy zasobie otwartym. Kasować wolno dopiero wtedy, gdy czas nagłówka, który
-	// dowodzi wpisu, jest nie mniejszy: od tego czasu łańcuch nie przyjmuje już żadnej zmiany wpisu.
+	// dowodzi wpisu, jest nie mniejszy: od tego czasu łańcuch przyjmie już tylko ten sam wpis
+	// udowodniony nowym klientem mirrorlink albo łańcuchem Mirrorboards.
 	DeleteFrom uint64 `protobuf:"varint,6,opt,name=delete_from,json=deleteFrom,proto3" json:"delete_from,omitempty"`
 	// Wersja opisu, od 1.
 	DescriptionVersion uint64 `protobuf:"varint,7,opt,name=description_version,json=descriptionVersion,proto3" json:"description_version,omitempty"`
@@ -497,8 +498,8 @@ func (m *Owner) GetMinIdentityHeight() uint64 {
 
 // Parametry modułu.
 type Params struct {
-	// Najwięcej wpisów jednego właściciela, razem z zamkniętymi; 0 wyłącza moduł: łańcuch nie
-	// przyjmuje wtedy żadnego zapisu.
+	// Najwięcej wpisów jednego właściciela, razem z zamkniętymi; przy 0 łańcuch nie
+	// przyjmuje nowych, a te, które już są, właściciele dalej zmieniają.
 	MaxPerOwner uint64 `protobuf:"varint,1,opt,name=max_per_owner,json=maxPerOwner,proto3" json:"max_per_owner,omitempty"`
 	// Ile sekund po zamknięciu narzędzie domyślnie każe kasować dane. Łańcuch tego nie pilnuje, bo
 	// właściciel i tak może skasować od razu.

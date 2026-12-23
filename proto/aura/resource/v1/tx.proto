@@ -23,7 +23,9 @@ service Msg {
   rpc UpdateParams(MsgUpdateParamsRequest) returns (MsgUpdateParamsResponse);
 }
 
-// Zapis wpisu zasobu.
+// Zapis wpisu zasobu. Wnosi go dowolne konto, więc ta sama treść może trafić na łańcuch z innej
+// transakcji: po odmowie z powodu licznika podpisujący najpierw czyta swoje wpisy, a dopiero potem
+// podpisuje jeszcze raz.
 message MsgWriteRequest {
   option (cosmos.msg.v1.signer) = "signer";
   option (amino.name) = "aura/resource/MsgWrite";

@@ -79,6 +79,9 @@ pub enum Reason {
     /// dla strażnika innej komórki. Jak [`Reason::OtherGuard`] stała dla tego podpisu: dzwoniący
     /// nie ponawia go sam, bo mogło wykonać się tam, dla kogo je podpisał.
     OtherLease,
+    /// Podpis wywołania jest dla innego miejsca niż miejsce tej wspólnej usługi. Dla dzwoniącego to
+    /// samo co [`Reason::OtherLease`].
+    OtherPlace,
     /// Katalog aury nie ma wpisu typu usługi w wersji, którą strażnik obsługuje (FW-311).
     NoCatalogEntry,
     /// Wiązanie usługi nie wskazuje tego strażnika (FW-316, K18.6): strażnik odmawia przed
@@ -93,7 +96,7 @@ pub enum Reason {
 
 impl Reason {
     /// Wszystkie powody, w kolejności tej tabeli.
-    pub const ALL: [Reason; 33] = [
+    pub const ALL: [Reason; 34] = [
         Self::HeaderMissing,
         Self::HeaderRepeated,
         Self::HeaderInvalid,
@@ -124,6 +127,7 @@ impl Reason {
         Self::NotServing,
         Self::OtherGuard,
         Self::OtherLease,
+        Self::OtherPlace,
         Self::NoCatalogEntry,
         Self::Unbound,
         Self::Moved,
@@ -162,6 +166,7 @@ impl Reason {
             Self::NotServing => "not_serving",
             Self::OtherGuard => "other_guard",
             Self::OtherLease => "other_lease",
+            Self::OtherPlace => "other_place",
             Self::NoCatalogEntry => "no_catalog_entry",
             Self::Unbound => "unbound",
             Self::Moved => "moved",
@@ -186,6 +191,7 @@ impl Reason {
             Self::PolicyUnavailable
             | Self::OtherGuard
             | Self::OtherLease
+            | Self::OtherPlace
             | Self::NoCatalogEntry
             | Self::Unbound => "failed_precondition",
             Self::Moved => "aborted",

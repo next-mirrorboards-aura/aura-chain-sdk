@@ -44,7 +44,8 @@ type BindingContent struct {
 	ManifestService string `protobuf:"bytes,5,opt,name=manifest_service,json=manifestService,proto3" json:"manifest_service,omitempty"`
 	// Miejsce wspólnej usługi u providera: `provider/nazwa`, konto providera i etykieta DNS.
 	Place string `protobuf:"bytes,6,opt,name=place,proto3" json:"place,omitempty"`
-	// Adres strażnika wspólnej usługi: `host:port`, nazwa DNS małymi literami i port.
+	// Adres strażnika wspólnej usługi: `host:port`, nazwa DNS małymi literami i port. Łańcuch sprawdza
+	// tylko zapis; czy wolno się tam łączyć, sprawdza przy połączeniu dzwoniący.
 	Address string `protobuf:"bytes,7,opt,name=address,proto3" json:"address,omitempty"`
 	// Klucz X25519 (32 bajty), do którego pieczętuje się koperty kluczy; ma go tylko usługa kluczy.
 	SealingKey []byte `protobuf:"bytes,8,opt,name=sealing_key,json=sealingKey,proto3" json:"sealing_key,omitempty"`
@@ -178,7 +179,8 @@ type Binding struct {
 	ManifestService string `protobuf:"bytes,2,opt,name=manifest_service,json=manifestService,proto3" json:"manifest_service,omitempty"`
 	// Miejsce wspólnej usługi; puste przy najmie i po odwołaniu.
 	Place string `protobuf:"bytes,3,opt,name=place,proto3" json:"place,omitempty"`
-	// Adres strażnika wspólnej usługi; pusty bez miejsca.
+	// Adres strażnika wspólnej usługi; pusty bez miejsca. Czy wolno się tam łączyć, sprawdza przy
+	// połączeniu dzwoniący.
 	Address string `protobuf:"bytes,4,opt,name=address,proto3" json:"address,omitempty"`
 	// Klucz pieczętowania usługi kluczy; pusty u każdej innej usługi.
 	SealingKey []byte `protobuf:"bytes,5,opt,name=sealing_key,json=sealingKey,proto3" json:"sealing_key,omitempty"`

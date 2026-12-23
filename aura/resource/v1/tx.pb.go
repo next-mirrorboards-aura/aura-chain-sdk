@@ -33,7 +33,9 @@ var _ = math.Inf
 // proto package needs to be updated.
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
-// Zapis wpisu zasobu.
+// Zapis wpisu zasobu. Wnosi go dowolne konto, więc ta sama treść może trafić na łańcuch z innej
+// transakcji: po odmowie z powodu licznika podpisujący najpierw czyta swoje wpisy, a dopiero potem
+// podpisuje jeszcze raz.
 type MsgWriteRequest struct {
 	// Konto aury, które wnosi zapis i płaci za niego.
 	Signer string `protobuf:"bytes,1,opt,name=signer,proto3" json:"signer,omitempty"`

@@ -159,8 +159,11 @@ Sprawdzenia są te same co przy przypięciu i wiązaniu, z tymi samymi kodami od
   a zmienia się tylko w zasobie, który po zapisie jest otwarty.
 - Zamknięcie podaje `delete_from`, czas w sekundach, od którego usługa kasuje dane; wcześniejszy niż
   blok staje się czasem bloku. Do tej chwili zasób można otworzyć z powrotem, od niej wpis jest
-  ostateczny (`ErrDeleted`).
-- Właściciel ma najwyżej `max_per_owner` zasobów, razem z zamkniętymi; 0 wyłącza rejestr.
+  ostateczny (`ErrDeleted`). Wyjątek to ten sam wpis udowodniony nowym klientem mirrorlink albo
+  łańcuchem Mirrorboards: bez niego po wymianie klienta nikt nie przyjąłby wpisu i dane leżałyby
+  na zawsze.
+- Właściciel ma najwyżej `max_per_owner` zasobów, razem z zamkniętymi; przy 0
+  odpadają tylko nowe, a te, które już są, właściciel dalej zmienia.
 
 Numer zasobu nie wraca do obiegu, a wpisów łańcuch nie usuwa. Wpis leży pod `0x03 ‖ numer` (BE),
 a licznik i liczba zasobów właściciela pod `0x04 ‖ numer tożsamości`. W Rust pisze i czyta moduł

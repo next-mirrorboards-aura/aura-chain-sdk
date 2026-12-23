@@ -122,6 +122,10 @@
       "failed_precondition"
     ],
     [
+      "other_place",
+      "failed_precondition"
+    ],
+    [
       "no_catalog_entry",
       "failed_precondition"
     ],

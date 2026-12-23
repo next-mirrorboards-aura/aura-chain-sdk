@@ -66,7 +66,8 @@ message Resource {
   State state = 5;
   // Czas w sekundach od epoki Unix, od którego usługa kasuje dane, nie wcześniejszy niż blok
   // zamknięcia; 0 przy zasobie otwartym. Kasować wolno dopiero wtedy, gdy czas nagłówka, który
-  // dowodzi wpisu, jest nie mniejszy: od tego czasu łańcuch nie przyjmuje już żadnej zmiany wpisu.
+  // dowodzi wpisu, jest nie mniejszy: od tego czasu łańcuch przyjmie już tylko ten sam wpis
+  // udowodniony nowym klientem mirrorlink albo łańcuchem Mirrorboards.
   uint64 delete_from = 6;
   // Wersja opisu, od 1.
   uint64 description_version = 7;
@@ -107,8 +108,8 @@ message Owner {
 
 // Parametry modułu.
 message Params {
-  // Najwięcej wpisów jednego właściciela, razem z zamkniętymi; 0 wyłącza moduł: łańcuch nie
-  // przyjmuje wtedy żadnego zapisu.
+  // Najwięcej wpisów jednego właściciela, razem z zamkniętymi; przy 0 łańcuch nie
+  // przyjmuje nowych, a te, które już są, właściciele dalej zmieniają.
   uint64 max_per_owner = 1;
   // Ile sekund po zamknięciu narzędzie domyślnie każe kasować dane. Łańcuch tego nie pilnuje, bo
   // właściciel i tak może skasować od razu.

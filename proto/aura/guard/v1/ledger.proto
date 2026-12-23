@@ -16,7 +16,8 @@ service Ledger {
   // pytanie to InvalidArgument.
   rpc Resources(ResourcesRequest) returns (ResourcesResponse);
   // Locate zwraca miejsce, w którym teraz działa usługa, z tym, co trzeba do podpisu wywołania
-  // i połączenia. NotFound, gdy takiej usługi nie ma, FailedPrecondition, gdy nic jej nie obsługuje.
+  // i połączenia. NotFound, gdy takiej usługi nie ma, FailedPrecondition, gdy nic jej nie obsługuje
+  // albo gdy działa na najmie: wywołania do usług na najmie strażnik jeszcze nie prowadzi.
   rpc Locate(LocateRequest) returns (LocateResponse);
 }
 
@@ -43,6 +44,9 @@ enum Life {
   // Zasób zamknięty na zawsze: dane wolno i trzeba skasować. Tylko tę wartość wolno czytać jako
   // zgodę na kasowanie.
   LIFE_DELETED = 4;
+  // Wpis udowodniono na innym łańcuchu Mirrorboards albo innym klientem niż dzisiejszy: danych nie
+  // wolno używać ani kasować, dopóki właściciel nie zapisze go ponownie.
+  LIFE_NOT_CURRENT = 5;
 }
 
 // Pytanie o wpisy zasobów.
@@ -97,7 +101,8 @@ message LocateResponse {
   string lease = 5;
   // Miejsce poza najmem, `provider/nazwa`; puste, gdy usługa działa na najmie.
   string place = 6;
-  // Adres `host:port`, pod którym łączy się dzwoniący.
+  // Adres `host:port`, pod którym łączy się dzwoniący. Strażnik sprawdził nazwę, a adres IP, który
+  // da DNS, sprawdza dopiero ten, kto się łączy.
   string address = 7;
   // `sequence` wiązania usługi, z którego jest odpowiedź.
   uint64 binding_sequence = 8;

@@ -110,6 +110,22 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// Treść wpisu `stored` podanego dalej przez strażnika (`aura.guard.v1.Found`), sprawdzona tak samo
+    /// jak wpis z dowodem; `None`, gdy łańcuch nie mógł jej zapisać. Życia zasobu z niej nie wynika:
+    /// liczy je strażnik, bo zna przypięty łańcuch i czas nagłówka.
+    pub fn of(stored: &proto::Resource) -> Option<Self> {
+        Self::read(Fields {
+            owner: stored.owner,
+            payer: stored.payer,
+            r#type: &stored.r#type,
+            service: stored.service,
+            state: stored.state,
+            delete_from: stored.delete_from,
+            description_version: stored.description_version,
+            description_hash: &stored.description_hash,
+        })
+    }
+
     /// Wpis z pól treści albo stanu (`resourcev1.CheckFields`); `None`, gdy nie są wpisem.
     fn read(fields: Fields<'_>) -> Option<Self> {
         let state = match (fields.state.as_known()?, fields.delete_from) {
@@ -160,13 +176,18 @@ pub struct Scope<'a> {
     pub expires_at: u64,
 }
 
+/// Pola `state` i `delete_from` stanu `state`.
+fn state_fields(state: State) -> (proto::State, u64) {
+    match state {
+        State::Open => (proto::State::STATE_OPEN, 0),
+        State::Closed { delete_from } => (proto::State::STATE_CLOSED, delete_from),
+    }
+}
+
 /// Zakodowana treść zapisu, po którym wpis ma być `entry`; podpisuje ją klucz tożsamości właściciela
 /// ([`sign`]).
 pub fn content(scope: Scope<'_>, entry: &Entry) -> Vec<u8> {
-    let (state, delete_from) = match entry.state {
-        State::Open => (proto::State::STATE_OPEN, 0),
-        State::Closed { delete_from } => (proto::State::STATE_CLOSED, delete_from),
-    };
+    let (state, delete_from) = state_fields(entry.state);
     proto::WriteContent {
         aura_chain_id: scope.aura_chain_id.to_owned(),
         mirrorboards_chain_id: scope.mirrorboards_chain_id.to_owned(),
@@ -344,13 +365,33 @@ impl Resource {
         &self.key
     }
 
+    /// Wpis w zapisie łańcucha, do podania dalej: te same bajty, które udowodniono.
+    pub fn stored(&self) -> proto::Resource {
+        let (state, delete_from) = state_fields(self.entry.state);
+        proto::Resource {
+            owner: self.entry.owner,
+            payer: self.entry.owner,
+            r#type: self.entry.r#type.clone(),
+            service: self.entry.service,
+            state: state.into(),
+            delete_from,
+            description_version: self.entry.description_version,
+            description_hash: self.entry.description_hash.to_vec(),
+            sequence: self.sequence,
+            mirrorboards_chain_id: self.mirrorboards_chain_id.clone(),
+            client_id: self.client_id.clone(),
+            key: self.key.clone(),
+            ..Default::default()
+        }
+    }
+
     /// Życie zasobu, gdy wpis pochodzi z łańcucha `mirrorboards_chain_id` i klienta `client_id`,
     /// które aura ma przypięte na tym samym stanie, a `header_time` to czas (sekundy od epoki Unix)
     /// nagłówka, który dowodzi wpisu.
     ///
     /// [`Life::Deleted`] jest ostateczne. Nagłówek h dowodzi stanu po bloku h−1, a każdy blok od h ma
     /// czas nie mniejszy niż ten nagłówek, więc od `delete_from` łańcuch nie przyjmie już zmiany
-    /// wpisu. Dlatego czas jest z nagłówka, nigdy z zegara wołającego.
+    /// wpisu, najwyżej ten sam wpis z nowym pochodzeniem ([`NotCurrent`]). Dlatego czas jest z nagłówka, nigdy z zegara wołającego.
     pub fn life(
         &self,
         mirrorboards_chain_id: &str,
@@ -425,16 +466,7 @@ pub fn proven_owner(
 /// łańcuch, klient i klucz, które go udowodniły.
 fn decode(id: u64, bytes: &[u8]) -> Option<Resource> {
     let stored = proto::Resource::decode_from_slice(bytes).ok()?;
-    let entry = Entry::read(Fields {
-        owner: stored.owner,
-        payer: stored.payer,
-        r#type: &stored.r#type,
-        service: stored.service,
-        state: stored.state,
-        delete_from: stored.delete_from,
-        description_version: stored.description_version,
-        description_hash: &stored.description_hash,
-    })?;
+    let entry = Entry::of(&stored)?;
     let holds = stored.sequence != 0
         && !stored.mirrorboards_chain_id.is_empty()
         && !stored.client_id.is_empty()

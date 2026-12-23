@@ -25,7 +25,8 @@ message BindingContent {
   string manifest_service = 5;
   // Miejsce wspólnej usługi u providera: `provider/nazwa`, konto providera i etykieta DNS.
   string place = 6;
-  // Adres strażnika wspólnej usługi: `host:port`, nazwa DNS małymi literami i port.
+  // Adres strażnika wspólnej usługi: `host:port`, nazwa DNS małymi literami i port. Łańcuch sprawdza
+  // tylko zapis; czy wolno się tam łączyć, sprawdza przy połączeniu dzwoniący.
   string address = 7;
   // Klucz X25519 (32 bajty), do którego pieczętuje się koperty kluczy; ma go tylko usługa kluczy.
   bytes sealing_key = 8;
@@ -49,7 +50,8 @@ message Binding {
   string manifest_service = 2;
   // Miejsce wspólnej usługi; puste przy najmie i po odwołaniu.
   string place = 3;
-  // Adres strażnika wspólnej usługi; pusty bez miejsca.
+  // Adres strażnika wspólnej usługi; pusty bez miejsca. Czy wolno się tam łączyć, sprawdza przy
+  // połączeniu dzwoniący.
   string address = 4;
   // Klucz pieczętowania usługi kluczy; pusty u każdej innej usługi.
   bytes sealing_key = 5;
