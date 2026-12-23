@@ -68,6 +68,7 @@ type PinCodes struct {
 	StaleIdentityProof uint32 `json:"stale_identity_proof"`
 	Sequence           uint32 `json:"sequence"`
 	PolicyAdmin        uint32 `json:"policy_admin"`
+	NotTxSigner        uint32 `json:"not_tx_signer"`
 }
 
 // PinGasLimits to limit gazu transakcji przypięcia w narzędziu: ⌈gaz symulacji ×
@@ -266,6 +267,7 @@ func buildPin(t *testing.T) PinVectors {
 			StaleIdentityProof: catalogv1.ErrStaleIdentityProof.ABCICode(),
 			Sequence:           catalogv1.ErrSequence.ABCICode(),
 			PolicyAdmin:        catalogv1.ErrPolicyAdmin.ABCICode(),
+			NotTxSigner:        catalogv1.ErrNotTxSigner.ABCICode(),
 		},
 	}
 }

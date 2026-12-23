@@ -149,6 +149,7 @@
     "codespace": "catalog",
     "stale_identity_proof": 10,
     "sequence": 12,
-    "policy_admin": 16
+    "policy_admin": 16,
+    "not_tx_signer": 18
   }
 }

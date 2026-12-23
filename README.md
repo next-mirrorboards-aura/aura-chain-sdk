@@ -130,9 +130,10 @@ Obie pierwsze mają `guard_config_hash`, skrót jawnej konfiguracji strażnika (
 postaci nie występują z polami drugiej. Wiązanie wnosi właściciel najmu albo provider miejsca
 z treści (`At.Account`, `ErrBindingAccount`, kod 17), więc cudza transakcja nie wyprzedzi tej, która
 razem z wiązaniem zakłada najem; odwołanie wnosi dowolne konto. Każdą z tych treści, tak jak przypięcie
-i zapis zasobu, wnosi tylko konto `sender`, które treść wymienia, i tylko wprost w transakcji: łańcuch
-odrzuca treść z innego konta i treść bez `sender`, a dekorator ante węzła taką wiadomość wewnątrz
-`MsgExec` albo propozycji.
+i zapis zasobu, wnosi tylko konto `sender`, które treść wymienia, i tylko gdy to konto podpisało
+transakcję: łańcuch odrzuca treść z innego konta i treść bez `sender` (`ErrMismatch`), a wiadomość, której
+podpisujący transakcji nie podpisał, np. udzielającego grantu w `MsgExec` albo wykonaną przez propozycję
+(`ErrNotTxSigner`, kod 18).
 
 Katalog nie zna rynku ani providerów: nie sprawdza, czy najem jest aktywny i czy pod adresem miejsca
 coś odpowiada. Robi to każdy, kto czyta wiązanie. Łańcuch zapisuje `Binding` pod `0x05 ‖ usługa`

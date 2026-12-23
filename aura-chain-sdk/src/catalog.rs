@@ -181,6 +181,11 @@ pub const SEQUENCE: u32 = 12;
 /// (`catalogv1.ErrPolicyAdmin`, FW-282): narzędzie nie ponawia, tylko mówi, że admin się zmienił.
 pub const POLICY_ADMIN: u32 = 16;
 
+/// Kod odmowy wiadomości z treścią podpisaną kluczem tożsamości, której podpisujący nie podpisał
+/// transakcji (`catalogv1.ErrNotTxSigner`): wiadomość weszła przez grant (MsgExec) albo propozycję,
+/// a nie transakcją konta, które treść wymienia.
+pub const NOT_TX_SIGNER: u32 = 18;
+
 /// Limit gazu jednej transakcji przypięcia w narzędziu (`catalogv1.PinMaxGas`).
 pub const PIN_MAX_GAS: u64 = 2_000_000;
 

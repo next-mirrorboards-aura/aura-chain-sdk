@@ -29,6 +29,7 @@ struct Codes {
     stale_identity_proof: u32,
     sequence: u32,
     policy_admin: u32,
+    not_tx_signer: u32,
 }
 
 #[derive(serde::Deserialize)]
@@ -99,6 +100,7 @@ fn the_codes_of_pin_refusals_follow_the_vectors() {
     assert_eq!(codes.stale_identity_proof, catalog::STALE_IDENTITY_PROOF);
     assert_eq!(codes.sequence, catalog::SEQUENCE);
     assert_eq!(codes.policy_admin, catalog::POLICY_ADMIN);
+    assert_eq!(codes.not_tx_signer, catalog::NOT_TX_SIGNER);
 }
 
 #[test]

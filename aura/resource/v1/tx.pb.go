@@ -33,8 +33,8 @@ var _ = math.Inf
 // proto package needs to be updated.
 const _ = proto.GoGoProtoPackageIsVersion3 // please upgrade the proto package
 
-// Zapis wpisu zasobu. Wnosi go tylko konto `sender` z treści, wprost w transakcji (nie wewnątrz
-// MsgExec ani propozycji). Ta sama treść może jednak wejść w innej transakcji tego konta: po odmowie
+// Zapis wpisu zasobu. Wnosi go tylko konto `sender` z treści, które podpisało transakcję (nie
+// udzielający grantu w MsgExec ani propozycja). Ta sama treść może jednak wejść w innej transakcji tego konta: po odmowie
 // z powodu licznika podpisujący najpierw czyta swoje wpisy, a dopiero potem podpisuje jeszcze raz.
 type MsgWriteRequest struct {
 	// Konto aury, które wnosi zapis i płaci za niego.

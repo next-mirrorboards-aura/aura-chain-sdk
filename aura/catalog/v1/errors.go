@@ -27,4 +27,5 @@ var (
 	ErrNoMirrorlink         = errorsmod.RegisterWithGRPCCode(Codespace, 15, codes.FailedPrecondition, "mirrorlink has no usable root")
 	ErrPolicyAdmin          = errorsmod.Register(Codespace, 16, "another account governs the policy than the pin was signed for")
 	ErrBindingAccount       = errorsmod.Register(Codespace, 17, "the lease or the place of the binding belongs to another account than the signer")
+	ErrNotTxSigner          = errorsmod.RegisterWithGRPCCode(Codespace, 18, codes.PermissionDenied, "the signer of the message did not sign its transaction")
 )
