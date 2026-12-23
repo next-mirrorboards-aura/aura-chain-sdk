@@ -85,6 +85,10 @@ pub const WRAPPED_BYTES: usize = 80;
 /// Domena klucza do otwierania epoki (`sk_e`), z bajtem 0x00 na końcu.
 pub const OPEN_DOMAIN: &[u8] = b"aura/resource/open-key/v1\0";
 
+/// Typ zasobu, którego klucze nazw i znacznika wersji ([`Seed::names_key`],
+/// [`Seed::version_key`]) i zawinięte klucze wersji plików są kluczami: schowek XS3.
+pub const BUCKET_TYPE: &str = "aura.xs3.v1.Bucket";
+
 /// Domena klucza nazw schowka XS3 (`K_n^e`), z bajtem 0x00 na końcu.
 pub const NAMES_DOMAIN: &[u8] = b"aura/xs3/names-key/v1\0";
 
@@ -147,18 +151,24 @@ pub enum KeysError {
 
 /// 32 bajty klucza symetrycznego (klucz nazw, klucz znacznika wersji, klucz wersji pliku);
 /// czyszczone przy zwolnieniu, bez treści w `Debug`.
-#[derive(Clone)]
-pub struct Key32(Zeroizing<[u8; KEY_BYTES]>);
+pub struct Key32(Box<Zeroizing<[u8; KEY_BYTES]>>);
 
 impl Key32 {
-    /// Klucz z bajtów `bytes`.
-    pub fn from_bytes(bytes: Zeroizing<[u8; KEY_BYTES]>) -> Self {
-        Self(bytes)
+    /// Klucz z kopią bajtów `bytes`, zapisaną wprost na stercie.
+    pub fn copy_of(bytes: &[u8; KEY_BYTES]) -> Self {
+        let mut key = Self::zero();
+        key.0.copy_from_slice(bytes);
+        key
     }
 
     /// Bajty klucza.
     pub fn expose(&self) -> &[u8; KEY_BYTES] {
         &self.0
+    }
+
+    /// Klucz z samych zer na stercie, do wypełnienia w miejscu.
+    fn zero() -> Self {
+        Self(Box::new(Zeroizing::new([0; KEY_BYTES])))
     }
 }
 
@@ -170,7 +180,8 @@ impl fmt::Debug for Key32 {
 
 /// Ziarno jednej epoki klucza zasobu. Bajty leżą na stercie, więc przeniesienie ziarna nie
 /// zostawia ich kopii na stosie; czyszczone przy zwolnieniu. Ziarna nie da się sklonować:
-/// każda kopia to jawne [`Seed::copy_of`].
+/// każda kopia to jawne [`Seed::copy_of`]. Ziarno, które leży już w pamięci wołającego (arena
+/// skarbca), daje klucze bez kopii przez [`SeedRef`].
 pub struct Seed(Box<Zeroizing<[u8; KEY_BYTES]>>);
 
 impl Seed {
@@ -181,8 +192,7 @@ impl Seed {
         seed
     }
 
-    /// Ziarno z kopią bajtów `bytes` (otwarty rekord skarbca albo otwarta koperta), zapisaną
-    /// wprost na stercie.
+    /// Ziarno z kopią bajtów `bytes` (otwarta koperta), zapisaną wprost na stercie.
     pub fn copy_of(bytes: &[u8; KEY_BYTES]) -> Self {
         let mut seed = Self(Box::new(Zeroizing::new([0; KEY_BYTES])));
         seed.0.copy_from_slice(bytes);
@@ -194,41 +204,29 @@ impl Seed {
         &self.0
     }
 
+    /// Ziarno jako pożyczone bajty, z tymi samymi kluczami.
+    pub fn lent(&self) -> SeedRef<'_> {
+        SeedRef(&self.0)
+    }
+
     /// Klucz do otwierania tej epoki na aurze `aura_chain_id`.
     pub fn open_secret(&self, aura_chain_id: &str) -> OpenSecret {
-        let private = self.expand(&[OPEN_DOMAIN, aura_chain_id.as_bytes()]);
-        OpenSecret::from_bytes(private)
+        self.lent().open_secret(aura_chain_id)
     }
 
     /// `pk_e`: klucz publiczny do otwierania tej epoki na aurze `aura_chain_id`.
     pub fn public_key(&self, aura_chain_id: &str) -> [u8; KEY_BYTES] {
-        self.open_secret(aura_chain_id).public
+        self.lent().public_key(aura_chain_id)
     }
 
     /// `K_n^e`: klucz nazw schowka `bucket` na aurze `aura_chain_id`.
     pub fn names_key(&self, aura_chain_id: &str, bucket: u64) -> Key32 {
-        Key32(self.expand(&[
-            NAMES_DOMAIN,
-            aura_chain_id.as_bytes(),
-            &bucket.to_be_bytes(),
-        ]))
+        self.lent().names_key(aura_chain_id, bucket)
     }
 
     /// `K_a^e`: klucz znacznika wersji schowka `bucket` na aurze `aura_chain_id`.
     pub fn version_key(&self, aura_chain_id: &str, bucket: u64) -> Key32 {
-        Key32(self.expand(&[
-            VERSION_DOMAIN,
-            aura_chain_id.as_bytes(),
-            &bucket.to_be_bytes(),
-        ]))
-    }
-
-    fn expand(&self, info: &[&[u8]]) -> Zeroizing<[u8; KEY_BYTES]> {
-        let mut out = Zeroizing::new([0; KEY_BYTES]);
-        Hkdf::<Sha256>::new(None, &self.0[..])
-            .expand_multi_info(info, out.as_mut())
-            .expect("HKDF-SHA256 gives 32 bytes");
-        out
+        self.lent().version_key(aura_chain_id, bucket)
     }
 }
 
@@ -238,25 +236,90 @@ impl fmt::Debug for Seed {
     }
 }
 
-/// Klucz X25519 do otwierania jednej epoki zasobu (`sk_e`) z jego kluczem publicznym.
+/// Ziarno pożyczone z pamięci, której pilnuje wołający (otwarty rekord w arenie skarbca): klucze
+/// wychodzą wprost z tych bajtów, bez ich kopii.
+#[derive(Clone, Copy)]
+pub struct SeedRef<'a>(&'a [u8; KEY_BYTES]);
+
+impl<'a> SeedRef<'a> {
+    /// Ziarno w bajtach `bytes`.
+    pub fn of(bytes: &'a [u8; KEY_BYTES]) -> Self {
+        Self(bytes)
+    }
+
+    /// Bajty ziarna; wychodzą tylko do koperty.
+    pub fn expose(self) -> &'a [u8; KEY_BYTES] {
+        self.0
+    }
+
+    /// Klucz do otwierania tej epoki na aurze `aura_chain_id`.
+    pub fn open_secret(self, aura_chain_id: &str) -> OpenSecret {
+        let private = self.expand(&[OPEN_DOMAIN, aura_chain_id.as_bytes()]);
+        OpenSecret::of(private.expose())
+    }
+
+    /// `pk_e`: klucz publiczny do otwierania tej epoki na aurze `aura_chain_id`.
+    pub fn public_key(self, aura_chain_id: &str) -> [u8; KEY_BYTES] {
+        self.open_secret(aura_chain_id).public
+    }
+
+    /// `K_n^e`: klucz nazw schowka `bucket` na aurze `aura_chain_id`.
+    pub fn names_key(self, aura_chain_id: &str, bucket: u64) -> Key32 {
+        self.expand(&[
+            NAMES_DOMAIN,
+            aura_chain_id.as_bytes(),
+            &bucket.to_be_bytes(),
+        ])
+    }
+
+    /// `K_a^e`: klucz znacznika wersji schowka `bucket` na aurze `aura_chain_id`.
+    pub fn version_key(self, aura_chain_id: &str, bucket: u64) -> Key32 {
+        self.expand(&[
+            VERSION_DOMAIN,
+            aura_chain_id.as_bytes(),
+            &bucket.to_be_bytes(),
+        ])
+    }
+
+    /// HKDF-SHA256 z ziarnem jako IKM, wprost do klucza na stercie. Stan HMAC biblioteki `hkdf`
+    /// (PRK) nie jest czyszczony: `hkdf` i `sha2` tego nie umieją.
+    fn expand(self, info: &[&[u8]]) -> Key32 {
+        let mut out = Key32::zero();
+        Hkdf::<Sha256>::new(None, &self.0[..])
+            .expand_multi_info(info, &mut out.0[..])
+            .expect("HKDF-SHA256 gives 32 bytes");
+        out
+    }
+}
+
+impl fmt::Debug for SeedRef<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("SeedRef(..)")
+    }
+}
+
+/// Klucz X25519 do otwierania jednej epoki zasobu (`sk_e`) z jego kluczem publicznym. Klucz
+/// prywatny leży na stercie.
 pub struct OpenSecret {
-    private: <Kem as hpke::Kem>::PrivateKey,
+    private: Box<<Kem as hpke::Kem>::PrivateKey>,
     public: [u8; KEY_BYTES],
 }
 
 impl OpenSecret {
     /// Klucz z bajtów `bytes` (wyprowadzonych z ziarna albo z pakietu łącznika).
-    pub fn from_bytes(bytes: Zeroizing<[u8; KEY_BYTES]>) -> Self {
-        let private = <Kem as hpke::Kem>::PrivateKey::from_bytes(bytes.as_ref())
-            .expect("X25519 takes any 32 bytes as a private key");
+    pub fn of(bytes: &[u8; KEY_BYTES]) -> Self {
+        let private = Box::new(
+            <Kem as hpke::Kem>::PrivateKey::from_bytes(bytes)
+                .expect("X25519 takes any 32 bytes as a private key"),
+        );
         let public = <Kem as hpke::Kem>::sk_to_pk(&private).to_bytes().into();
         Self { private, public }
     }
 
     /// Bajty klucza prywatnego, do pakietu łącznika.
-    pub fn expose(&self) -> Zeroizing<[u8; KEY_BYTES]> {
-        let mut out = Zeroizing::new([0; KEY_BYTES]);
-        out.copy_from_slice(&self.private.to_bytes());
+    pub fn expose(&self) -> Key32 {
+        let mut out = Key32::zero();
+        out.0.copy_from_slice(&self.private.to_bytes());
         out
     }
 
@@ -382,9 +445,9 @@ pub fn open_file_key(
     if key.len() != KEY_BYTES {
         return Err(KeysError::Wrapped);
     }
-    let mut out = Zeroizing::new([0; KEY_BYTES]);
-    out.copy_from_slice(&key);
-    Ok(Key32::from_bytes(out))
+    let mut out = Key32::zero();
+    out.0.copy_from_slice(&key);
+    Ok(out)
 }
 
 /// Kto trzyma klucz podpisu usługi: najem albo miejsce.
@@ -585,7 +648,7 @@ pub fn seal_envelope<R: CryptoRng + RngCore>(
 fn gives_public_key(header: &EnvelopeHeader, secret: &Zeroizing<[u8; KEY_BYTES]>) -> bool {
     match &header.sealed {
         Sealed::ResourceSeed { public_key } => {
-            Seed::copy_of(secret).public_key(&header.aura_chain_id) == *public_key
+            SeedRef::of(secret).public_key(&header.aura_chain_id) == *public_key
         }
         Sealed::ServiceSigning { public_key, .. } => SigningKey::from_slice(secret.as_ref())
             .is_ok_and(|key| {

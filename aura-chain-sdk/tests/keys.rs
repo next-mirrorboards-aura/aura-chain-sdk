@@ -8,7 +8,7 @@
 
 use aura_chain_sdk::keys::{
     self, ENVELOPE_FORMAT, ENVELOPE_SEAL, ENVELOPE_SIGN, EnvelopeHeader, Holder, Key32, KeysError,
-    OpenSecret, Sealed, Seed, WrapPlace,
+    OpenSecret, Sealed, Seed, SeedRef, WrapPlace,
 };
 use hpke::rand_core::{RngCore, SeedableRng};
 use k256::ecdsa::signature::Signer as _;
@@ -80,7 +80,7 @@ fn the_keys_of_a_seed_are_the_ones_of_the_generator() {
     for case in &derived.derive {
         let seed = Seed::copy_of(&bytes32(&case.seed));
         let open = seed.open_secret(&case.aura_chain_id);
-        assert_eq!(hex::encode(*open.expose()), case.open_key);
+        assert_eq!(hex::encode(*open.expose().expose()), case.open_key);
         assert_eq!(hex::encode(open.public()), case.public_key);
         assert_eq!(
             hex::encode(seed.public_key(&case.aura_chain_id)),
@@ -137,17 +137,39 @@ fn the_golden_vector_holds_for_a_checker_written_from_the_format_alone() {
     );
 }
 
+/// Ziarno pożyczone z cudzej pamięci daje te same klucze co ziarno na stercie.
+#[test]
+fn a_lent_seed_gives_the_same_keys() {
+    let bytes = [7; 32];
+    let (owned, lent) = (Seed::copy_of(&bytes), SeedRef::of(&bytes));
+    assert_eq!(lent.expose(), owned.expose());
+    assert_eq!(lent.public_key(CHAIN), owned.public_key(CHAIN));
+    assert_eq!(
+        lent.open_secret(CHAIN).expose().expose(),
+        owned.open_secret(CHAIN).expose().expose()
+    );
+    assert_eq!(
+        lent.names_key(CHAIN, 3).expose(),
+        owned.names_key(CHAIN, 3).expose()
+    );
+    assert_eq!(
+        lent.version_key(CHAIN, 3).expose(),
+        owned.version_key(CHAIN, 3).expose()
+    );
+    assert_eq!(format!("{lent:?}"), "SeedRef(..)");
+}
+
 #[test]
 fn every_key_of_a_seed_differs_by_its_domain_its_chain_and_its_bucket() {
     let seed = Seed::copy_of(&[7; 32]);
     let other = Seed::copy_of(&[8; 32]);
     let all = [
-        *seed.open_secret(CHAIN).expose(),
+        *seed.open_secret(CHAIN).expose().expose(),
         *seed.names_key(CHAIN, 1).expose(),
         *seed.version_key(CHAIN, 1).expose(),
         *seed.names_key(CHAIN, 2).expose(),
         *seed.names_key("aura-1", 1).expose(),
-        *seed.open_secret("aura-1").expose(),
+        *seed.open_secret("aura-1").expose().expose(),
         *other.names_key(CHAIN, 1).expose(),
     ];
     for (i, a) in all.iter().enumerate() {
@@ -178,7 +200,7 @@ fn a_wrapped_key_opens_only_with_its_epoch_and_its_place() {
     let mut rng = ChaCha20Rng::from_seed([1; 32]);
     let seed = Seed::generate(&mut rng);
     let secret = seed.open_secret(CHAIN);
-    let key = Key32::from_bytes(Zeroizing::new([9; 32]));
+    let key = Key32::copy_of(&[9; 32]);
     let wrapped = keys::wrap_file_key(secret.public(), &place(2), &key, &mut rng).unwrap();
     assert_eq!(wrapped.len(), keys::WRAPPED_BYTES);
     assert_eq!(
@@ -233,7 +255,7 @@ fn a_wrapped_key_opens_only_with_its_epoch_and_its_place() {
 fn a_wrap_place_without_a_chain_or_with_epoch_0_is_refused() {
     let mut rng = ChaCha20Rng::from_seed([8; 32]);
     let secret = Seed::generate(&mut rng).open_secret(CHAIN);
-    let key = Key32::from_bytes(Zeroizing::new([9; 32]));
+    let key = Key32::copy_of(&[9; 32]);
     let wrapped = keys::wrap_file_key(secret.public(), &place(1), &key, &mut rng).unwrap();
     for (other, field) in [
         (
@@ -259,7 +281,7 @@ fn a_wrap_place_without_a_chain_or_with_epoch_0_is_refused() {
 #[test]
 fn a_key_is_not_wrapped_to_a_public_key_of_small_order() {
     let mut rng = ChaCha20Rng::from_seed([2; 32]);
-    let key = Key32::from_bytes(Zeroizing::new([9; 32]));
+    let key = Key32::copy_of(&[9; 32]);
     assert_eq!(
         keys::wrap_file_key(&[0; 32], &place(1), &key, &mut rng),
         Err(KeysError::PublicKey)
@@ -274,7 +296,7 @@ struct Recipient {
 
 fn recipient(byte: u8) -> Recipient {
     let private = Zeroizing::new([byte; 32]);
-    let public = *OpenSecret::from_bytes(private.clone()).public();
+    let public = *OpenSecret::of(&private).public();
     Recipient { private, public }
 }
 
@@ -789,7 +811,7 @@ fn the_debug_of_a_key_shows_no_secret() {
     ];
     let secrets = [
         hex::encode(seed.expose()),
-        hex::encode(*open.expose()),
+        hex::encode(*open.expose().expose()),
         hex::encode(names.expose()),
     ];
     for text in &texts {
@@ -828,7 +850,7 @@ fn the_wrap_and_the_envelope_are_the_bytes_of_the_vector() {
     let rng_seed = [0x42; 32];
     let mut rng = ChaCha20Rng::from_seed(rng_seed);
     let seed = Seed::generate(&mut rng);
-    let file_key = Key32::from_bytes(Zeroizing::new([0x33; 32]));
+    let file_key = Key32::copy_of(&[0x33; 32]);
     let wrapped =
         keys::wrap_file_key(&seed.public_key(CHAIN), &place(2), &file_key, &mut rng).unwrap();
     let recipient = recipient(3);
