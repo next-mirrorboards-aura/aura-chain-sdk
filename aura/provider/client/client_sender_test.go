@@ -894,9 +894,9 @@ func TestACallerThatEndsFirstEndsAFailedCallWithItsError(t *testing.T) {
 					t.Parallel()
 					gateway, _ := f.publicGateway(t, answer("1.1.1.1"), map[string]string{"1.1.1.1:443": at})
 					gateway.dialTimeout = caller + 3*slack
+					start := time.Now()
 					ctx, cancel := context.WithTimeout(context.Background(), caller)
 					defer cancel()
-					start := time.Now()
 					err := senderCalls[call](ctx, gateway, f.lease)
 					took := time.Since(start)
 					if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrGatewaySilent) || took < caller || took >= caller+slack {
