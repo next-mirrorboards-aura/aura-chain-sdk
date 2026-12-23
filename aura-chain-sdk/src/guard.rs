@@ -210,7 +210,8 @@ impl Reason {
     }
 }
 
-/// Nagłówek odmowy [`Reason::OtherGuard`]: wersja katalogu, którą strażnik obsługuje, dziesiętnie.
+/// Nagłówek odmów [`Reason::OtherGuard`] i [`Reason::NoCatalogEntry`]: wersja katalogu, którą
+/// strażnik obsługuje, dziesiętnie.
 pub const CATALOG_VERSION_HEADER: &str = "aura-catalog-version";
 
 /// Nagłówek odmowy [`Reason::Unbound`]: licznik wiązania usługi, które strażnik widzi,
