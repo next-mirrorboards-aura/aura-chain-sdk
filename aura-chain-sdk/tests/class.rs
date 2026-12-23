@@ -159,7 +159,10 @@ fn the_localnet_price_is_the_resources_of_the_class_and_of_aura_cell() {
     );
     let price = |name| class::parse(name).unwrap().localnet_price;
     assert_eq!(price("s-0.25vcpu-256mb"), Some(1758));
-    assert_eq!(price("m-16vcpu-128gb"), Some(16_000 + 131_072 + 32_768 + 228));
+    assert_eq!(
+        price("m-16vcpu-128gb"),
+        Some(16_000 + 131_072 + 32_768 + 228)
+    );
     assert!(
         class::all()
             .iter()
