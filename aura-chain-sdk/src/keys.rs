@@ -254,8 +254,10 @@ impl<'a> SeedRef<'a> {
 
     /// Klucz do otwierania tej epoki na aurze `aura_chain_id`.
     pub fn open_secret(self, aura_chain_id: &str) -> OpenSecret {
-        let private = self.expand(&[OPEN_DOMAIN, aura_chain_id.as_bytes()]);
-        OpenSecret::of(private.expose())
+        burned(|| {
+            let private = self.expand(&[OPEN_DOMAIN, aura_chain_id.as_bytes()]);
+            OpenSecret::build(private.expose())
+        })
     }
 
     /// `pk_e`: klucz publiczny do otwierania tej epoki na aurze `aura_chain_id`.
@@ -265,24 +267,29 @@ impl<'a> SeedRef<'a> {
 
     /// `K_n^e`: klucz nazw schowka `bucket` na aurze `aura_chain_id`.
     pub fn names_key(self, aura_chain_id: &str, bucket: u64) -> Key32 {
-        self.expand(&[
-            NAMES_DOMAIN,
-            aura_chain_id.as_bytes(),
-            &bucket.to_be_bytes(),
-        ])
+        burned(|| {
+            self.expand(&[
+                NAMES_DOMAIN,
+                aura_chain_id.as_bytes(),
+                &bucket.to_be_bytes(),
+            ])
+        })
     }
 
     /// `K_a^e`: klucz znacznika wersji schowka `bucket` na aurze `aura_chain_id`.
     pub fn version_key(self, aura_chain_id: &str, bucket: u64) -> Key32 {
-        self.expand(&[
-            VERSION_DOMAIN,
-            aura_chain_id.as_bytes(),
-            &bucket.to_be_bytes(),
-        ])
+        burned(|| {
+            self.expand(&[
+                VERSION_DOMAIN,
+                aura_chain_id.as_bytes(),
+                &bucket.to_be_bytes(),
+            ])
+        })
     }
 
-    /// HKDF-SHA256 z ziarnem jako IKM, wprost do klucza na stercie. Stan HMAC biblioteki `hkdf`
-    /// (PRK) nie jest czyszczony: `hkdf` i `sha2` tego nie umieją.
+    /// HKDF-SHA256 z ziarnem jako IKM, wprost do klucza na stercie. Stan HMAC (PRK, wart tyle co
+    /// ziarno) zostaje w ramce stosu, bo `hkdf` i `sha2` go nie czyszczą: wołający czyści ją przez
+    /// [`burned`].
     fn expand(self, info: &[&[u8]]) -> Key32 {
         let mut out = Key32::zero();
         Hkdf::<Sha256>::new(None, &self.0[..])
@@ -298,6 +305,33 @@ impl fmt::Debug for SeedRef<'_> {
     }
 }
 
+/// Ile bajtów stosu pod wołającym czyści [`burned`]: z zapasem ponad ramki `hkdf`, `sha2`
+/// i `hpke`, które wyprowadzają i otwierają klucze.
+const STACK_BURN: usize = 32 * 1024;
+
+/// Wynik `work` wykonanego w osobnej ramce, po którym ta sama część stosu jest wyzerowana: stan
+/// HMAC (PRK) i kopie kluczy, których `hkdf`, `sha2` i `hpke` same nie czyszczą, nie zostają
+/// w pamięci wątku, która może trafić do swapu.
+fn burned<R>(work: impl FnOnce() -> R) -> R {
+    let result = beneath(work);
+    burn_stack();
+    result
+}
+
+/// `work` w ramce pod wołającym: nie wchodzi w jego ramkę, więc [`burn_stack`] ją przykryje.
+#[inline(never)]
+fn beneath<R>(work: impl FnOnce() -> R) -> R {
+    work()
+}
+
+/// Zeruje [`STACK_BURN`] bajtów stosu pod wołającym zapisami, których kompilator nie pominie.
+#[inline(never)]
+fn burn_stack() {
+    let mut area = [0u8; STACK_BURN];
+    zeroize::Zeroize::zeroize(&mut area[..]);
+    std::hint::black_box(&area);
+}
+
 /// Klucz X25519 do otwierania jednej epoki zasobu (`sk_e`) z jego kluczem publicznym. Klucz
 /// prywatny leży na stercie.
 pub struct OpenSecret {
@@ -308,6 +342,12 @@ pub struct OpenSecret {
 impl OpenSecret {
     /// Klucz z bajtów `bytes` (wyprowadzonych z ziarna albo z pakietu łącznika).
     pub fn of(bytes: &[u8; KEY_BYTES]) -> Self {
+        burned(|| Self::build(bytes))
+    }
+
+    /// Klucz z bajtów `bytes`; kopie klucza prywatnego, które `hpke` zostawia na stosie, czyści
+    /// wołający przez [`burned`].
+    fn build(bytes: &[u8; KEY_BYTES]) -> Self {
         let private = Box::new(
             <Kem as hpke::Kem>::PrivateKey::from_bytes(bytes)
                 .expect("X25519 takes any 32 bytes as a private key"),
@@ -318,9 +358,11 @@ impl OpenSecret {
 
     /// Bajty klucza prywatnego, do pakietu łącznika.
     pub fn expose(&self) -> Key32 {
-        let mut out = Key32::zero();
-        out.0.copy_from_slice(&self.private.to_bytes());
-        out
+        burned(|| {
+            let mut out = Key32::zero();
+            out.0.copy_from_slice(&self.private.to_bytes());
+            out
+        })
     }
 
     /// Klucz publiczny (`pk_e`).
@@ -401,6 +443,16 @@ pub fn wrap_file_key<R: CryptoRng + RngCore>(
     key: &Key32,
     rng: &mut R,
 ) -> Result<[u8; WRAPPED_BYTES], KeysError> {
+    burned(|| wrap_file_key_in(public_key, place, key, rng))
+}
+
+/// [`wrap_file_key`] w ramce, którą wołający czyści: klucz efemeryczny HPKE otwiera zawinięcie.
+fn wrap_file_key_in<R: CryptoRng + RngCore>(
+    public_key: &[u8; KEY_BYTES],
+    place: &WrapPlace<'_>,
+    key: &Key32,
+    rng: &mut R,
+) -> Result<[u8; WRAPPED_BYTES], KeysError> {
     place.check()?;
     let recipient = <Kem as hpke::Kem>::PublicKey::from_bytes(&x25519_public(public_key)?)
         .map_err(|_| KeysError::PublicKey)?;
@@ -421,6 +473,15 @@ pub fn wrap_file_key<R: CryptoRng + RngCore>(
 
 /// Otwiera zawinięty klucz wersji pliku kluczem epoki `secret`.
 pub fn open_file_key(
+    secret: &OpenSecret,
+    place: &WrapPlace<'_>,
+    wrapped: &[u8],
+) -> Result<Key32, KeysError> {
+    burned(|| open_file_key_in(secret, place, wrapped))
+}
+
+/// [`open_file_key`] w ramce, którą wołający czyści.
+fn open_file_key_in(
     secret: &OpenSecret,
     place: &WrapPlace<'_>,
     wrapped: &[u8],
@@ -617,6 +678,15 @@ pub fn seal_envelope<R: CryptoRng + RngCore>(
     secret: &Zeroizing<[u8; KEY_BYTES]>,
     rng: &mut R,
 ) -> Result<UnsignedEnvelope, KeysError> {
+    burned(|| seal_envelope_in(header, secret, rng))
+}
+
+/// [`seal_envelope`] w ramce, którą wołający czyści: klucz efemeryczny HPKE otwiera kopertę.
+fn seal_envelope_in<R: CryptoRng + RngCore>(
+    header: EnvelopeHeader,
+    secret: &Zeroizing<[u8; KEY_BYTES]>,
+    rng: &mut R,
+) -> Result<UnsignedEnvelope, KeysError> {
     header.check()?;
     if !gives_public_key(&header, secret) {
         return Err(KeysError::SecretPublicKey);
@@ -772,6 +842,14 @@ impl VerifiedEnvelope {
     /// Otwiera sekret kluczem odbiorcy `recipient` (prywatny X25519 usługi kluczy) i sprawdza, że
     /// daje klucz publiczny z nagłówka.
     pub fn open(
+        &self,
+        recipient: &Zeroizing<[u8; KEY_BYTES]>,
+    ) -> Result<Zeroizing<[u8; KEY_BYTES]>, KeysError> {
+        burned(|| self.open_in(recipient))
+    }
+
+    /// [`VerifiedEnvelope::open`] w ramce, którą wołający czyści.
+    fn open_in(
         &self,
         recipient: &Zeroizing<[u8; KEY_BYTES]>,
     ) -> Result<Zeroizing<[u8; KEY_BYTES]>, KeysError> {
