@@ -137,33 +137,38 @@ fn sequence<T: std::str::FromStr>(field: &str, text: &str) -> Result<T, LeaseErr
 /// (bech32, nie bech32m), od 1 do 255 bajtów danych, najwyżej 255 znaków i tekst, który daje
 /// ponowne zakodowanie jego bajtów.
 fn address(field: &str, text: &str) -> Result<String, LeaseError> {
-    let refuse = |why: String| LeaseError(format!("{field}: {why}"));
+    check_address(text)
+        .map(|()| text.to_owned())
+        .map_err(|why| LeaseError(format!("{field}: {why}")))
+}
 
+/// Czy `text` jest kanonicznym adresem według reguł [`address`] (`attestation.CheckAddress`); inaczej
+/// powód. Tę samą regułę ma provider miejsca wspólnej usługi ([`crate::binding::Place`]).
+pub(crate) fn check_address(text: &str) -> Result<(), String> {
     if text.is_empty() || text.len() > MAX_ADDRESS_LENGTH {
-        return Err(refuse(format!(
+        return Err(format!(
             "{} characters, not 1 to {MAX_ADDRESS_LENGTH}",
             text.len()
-        )));
+        ));
     }
 
-    let checked =
-        CheckedHrpstring::new::<Bech32>(text).map_err(|error| refuse(error.to_string()))?;
+    let checked = CheckedHrpstring::new::<Bech32>(text).map_err(|error| error.to_string())?;
 
     let data: Vec<u8> = checked.byte_iter().collect();
     if data.is_empty() || data.len() > MAX_ADDRESS_LENGTH {
-        return Err(refuse(format!(
+        return Err(format!(
             "{} bytes of data, not 1 to {MAX_ADDRESS_LENGTH}",
             data.len()
-        )));
+        ));
     }
 
     // Dekoder odrzuca znaki spoza bech32; tekst bajtów pod ADDRESS_PREFIX, małymi literami, musi być
     // samym adresem, co odrzuca też inny przedrostek i wielkie litery.
     let prefix = Hrp::parse(ADDRESS_PREFIX).expect("the prefix of the chain");
     match bech32::encode::<Bech32>(prefix, &data) {
-        Ok(again) if again == text => Ok(text.to_owned()),
-        _ => Err(refuse(format!(
+        Ok(again) if again == text => Ok(()),
+        _ => Err(format!(
             "{text:?} is not the canonical text of its bytes under {ADDRESS_PREFIX:?}"
-        ))),
+        )),
     }
 }

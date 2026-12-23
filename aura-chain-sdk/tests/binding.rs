@@ -1,12 +1,14 @@
-//! Treść, podpis, klucz i dowody wiązania usługi z najmem na wspólnych wektorach
+//! Treść, podpis, klucz i dowody wiązania usługi z najmem i z miejscem na wspólnych wektorach
 //! `testdata/catalog/binding.json` (FW-71, FW-316).
 
+use aura_chain_sdk::address::Endpoint;
 use aura_chain_sdk::binding::{
-    self, Binding, BindingError, ManifestService, NotServing, Scope, Target,
+    self, At, Binding, BindingError, Content, Leased, ManifestService, NotServing, Place, Placed,
+    Scope, SealingKey, Target,
 };
 use aura_chain_sdk::catalog;
 use aura_chain_sdk::cell::lease::Lease;
-use aura_chain_sdk::proto::aura::catalog::v1::{BindingContent, MsgBindLeaseRequest};
+use aura_chain_sdk::proto::aura::catalog::v1::{BindingContent, MsgBindServiceRequest};
 use buffa::Message;
 use mirrorboards_chain_sdk::proof::{Op, Proven};
 use serde::Deserialize;
@@ -20,10 +22,21 @@ struct Vectors {
     private_key: String,
     key: String,
     bind: ContentVector,
+    place: ContentVector,
     revoke: ContentVector,
     store_key: String,
     codes: Codes,
     proofs: Vec<ProofCase>,
+    places: Vec<Taken>,
+    sealing_keys: Vec<Taken>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Taken {
+    name: String,
+    value: String,
+    accepted: bool,
 }
 
 #[derive(Deserialize)]
@@ -31,7 +44,7 @@ struct Vectors {
 struct Codes {
     stale_identity_proof: u32,
     sequence: u32,
-    lease_owner: u32,
+    binding_account: u32,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +64,9 @@ struct Fields {
     service: String,
     lease: String,
     manifest_service: String,
+    place: String,
+    address: String,
+    sealing_key: String,
     guard_config_hash: String,
     sequence: String,
     expires_at: String,
@@ -83,6 +99,9 @@ struct ProofOp {
 struct Stored {
     lease: String,
     manifest_service: String,
+    place: String,
+    address: String,
+    sealing_key: String,
     guard_config_hash: String,
     sequence: String,
     mirrorboards_chain_id: String,
@@ -105,12 +124,34 @@ fn vectors() -> Vectors {
     serde_json::from_slice(&std::fs::read(path).expect("the vectors")).expect("the vectors")
 }
 
-fn target(lease: &str, manifest_service: &str, guard_config_hash: &str) -> Option<Target> {
-    (!lease.is_empty()).then(|| Target {
-        lease: Lease::parse(lease).expect("a lease"),
-        manifest_service: ManifestService::parse(manifest_service).expect("a manifest service"),
-        guard_config_hash: unhex(guard_config_hash).try_into().expect("32 bytes"),
-    })
+/// Cel z pól wektora: najem, miejsce albo nic. Makro, bo te same pola mają dwa typy.
+macro_rules! target {
+    ($fields:expr) => {{
+        let fields = $fields;
+        let at = if !fields.lease.is_empty() {
+            Some(At::Lease(Leased {
+                lease: Lease::parse(&fields.lease).expect("a lease"),
+                manifest_service: ManifestService::parse(&fields.manifest_service)
+                    .expect("a manifest service"),
+            }))
+        } else if !fields.place.is_empty() {
+            Some(At::Place(Placed {
+                place: Place::parse(&fields.place).expect("a place"),
+                address: Endpoint::parse(&fields.address).expect("an address"),
+                sealing_key: (!fields.sealing_key.is_empty()).then(|| {
+                    SealingKey::from_bytes(&unhex(&fields.sealing_key)).expect("a sealing key")
+                }),
+            }))
+        } else {
+            None
+        };
+        at.map(|at| Target {
+            at,
+            guard_config_hash: unhex(&fields.guard_config_hash)
+                .try_into()
+                .expect("32 bytes"),
+        })
+    }};
 }
 
 fn read(case: &ProofCase) -> Result<Option<Binding>, BindingError> {
@@ -134,13 +175,9 @@ fn the_content_and_its_signature_follow_the_vectors() {
     let vectors = vectors();
     assert_eq!(vectors.domain, binding::DOMAIN);
 
-    for vector in [&vectors.bind, &vectors.revoke] {
+    for vector in [&vectors.bind, &vectors.place, &vectors.revoke] {
         let fields = &vector.fields;
-        let target = target(
-            &fields.lease,
-            &fields.manifest_service,
-            &fields.guard_config_hash,
-        );
+        let target = target!(fields);
         let content = binding::content(
             Scope {
                 aura_chain_id: &fields.aura_chain_id,
@@ -152,6 +189,10 @@ fn the_content_and_its_signature_follow_the_vectors() {
             target.as_ref(),
         );
         assert_eq!(content, unhex(&vector.content));
+        let read = Content::read(&content).expect("a content this module wrote");
+        assert_eq!(read.target, target);
+        assert_eq!(read.accepted.to_string(), fields.sequence);
+        assert_eq!(Content::read(&[&content[..], &[0x78, 1]].concat()), None);
         assert_eq!(
             [binding::DOMAIN.as_bytes(), &content].concat(),
             unhex(&vector.sign_bytes)
@@ -163,7 +204,9 @@ fn the_content_and_its_signature_follow_the_vectors() {
             unhex(&vector.signature)
         );
     }
-    assert!(vectors.revoke.fields.lease.is_empty());
+    assert!(!vectors.bind.fields.lease.is_empty());
+    assert!(!vectors.place.fields.sealing_key.is_empty());
+    assert!(target!(&vectors.revoke.fields).is_none());
     assert!(binding::sign(&[], &[1; 31]).is_err());
 }
 
@@ -186,8 +229,8 @@ fn the_message_carries_the_content_the_signature_and_the_proof() {
         },
     };
     let any = binding::message("akash1owner", 12, &content, &[3; 64], proof);
-    assert_eq!(any.type_url, "/aura.catalog.v1.MsgBindLeaseRequest");
-    let message = MsgBindLeaseRequest::decode_from_slice(&any.value).unwrap();
+    assert_eq!(any.type_url, "/aura.catalog.v1.MsgBindServiceRequest");
+    let message = MsgBindServiceRequest::decode_from_slice(&any.value).unwrap();
     assert_eq!(
         (message.signer.as_str(), message.service, message.content),
         ("akash1owner", 12, content)
@@ -223,14 +266,10 @@ fn the_proofs_follow_the_vectors() {
                 assert_eq!(read.sequence().to_string(), stored.sequence);
                 let key = unhex(&stored.key);
                 let serving = read.serving(&stored.mirrorboards_chain_id, &key);
-                match target(
-                    &stored.lease,
-                    &stored.manifest_service,
-                    &stored.guard_config_hash,
-                ) {
+                match target!(stored) {
                     Some(target) => {
                         bound += 1;
-                        let serving = serving.expect("a serving lease");
+                        let serving = serving.expect("a serving place");
                         assert_eq!((serving.service(), serving.target()), (service, &target));
                         assert_eq!(serving.sequence(), read.sequence());
                     }
@@ -253,7 +292,7 @@ fn the_proofs_follow_the_vectors() {
             (error, got) => panic!("{}: {got:?}, want {error:?}", case.name),
         }
     }
-    assert_eq!((bound, revoked, absent, refused), (1, 1, 1, 14));
+    assert_eq!((bound, revoked, absent, refused), (3, 1, 1, 22));
 }
 
 /// Wiązanie obsługuje usługę tylko pod łańcuchem i kluczem, które wołający widzi teraz; oba
@@ -266,10 +305,9 @@ fn a_binding_serves_only_under_the_current_chain_and_key() {
     other[32] ^= 1;
     for case in vectors.proofs.iter().filter(|case| case.stored.is_some()) {
         let binding = read(case).unwrap().unwrap();
-        // Najem z wiązania widać także wtedy, gdy nie obsługuje usługi.
+        // Miejsce z wiązania widać także wtedy, gdy nie obsługuje usługi.
         let stored = case.stored.as_ref().unwrap();
-        let lease = binding.target().map(|target| target.lease.to_string());
-        assert_eq!(lease.unwrap_or_default(), stored.lease);
+        assert_eq!(binding.target(), target!(stored).as_ref());
         assert_eq!(
             binding.serving("mirrorboards-2", &key),
             Err(NotServing::AnotherChain)
@@ -283,7 +321,7 @@ fn a_binding_serves_only_under_the_current_chain_and_key() {
     }
 }
 
-/// Ta sama reguła nazwy co `catalogv1.CheckBinding` (`TestABindingNamesAWholeLeaseOrNothing`).
+/// Ta sama reguła nazwy co `catalogv1.CheckBinding` (`TestABindingNamesAWholeLeaseAWholePlaceOrNothing`).
 #[test]
 fn a_manifest_service_is_a_dns_label_that_starts_with_a_letter() {
     let longest = "a".repeat(binding::MAX_MANIFEST_SERVICE_BYTES);
@@ -312,5 +350,42 @@ fn the_codes_of_binding_refusals_follow_the_vectors() {
     let codes = vectors().codes;
     assert_eq!(codes.stale_identity_proof, catalog::STALE_IDENTITY_PROOF);
     assert_eq!(codes.sequence, catalog::SEQUENCE);
-    assert_eq!(codes.lease_owner, binding::LEASE_OWNER);
+    assert_eq!(codes.binding_account, binding::BINDING_ACCOUNT);
+}
+
+/// Miejsca i klucze pieczętowania przechodzą dokładnie wtedy, gdy mówią to wektory, które pisze Go.
+#[test]
+fn the_places_and_the_sealing_keys_follow_the_vectors() {
+    let vectors = vectors();
+    assert!(!vectors.places.is_empty() && !vectors.sealing_keys.is_empty());
+    for case in &vectors.places {
+        let place = Place::parse(&case.value);
+        assert_eq!(place.is_ok(), case.accepted, "{}", case.name);
+        if let Ok(place) = place {
+            assert_eq!(place.to_string(), case.value);
+            assert_eq!(format!("{}/{}", place.provider(), place.name()), case.value);
+        }
+    }
+    for case in &vectors.sealing_keys {
+        let bytes = unhex(&case.value);
+        let key = SealingKey::from_bytes(&bytes);
+        assert_eq!(key.is_ok(), case.accepted, "{}", case.name);
+        if let Ok(key) = key {
+            assert_eq!(key.to_bytes().to_vec(), bytes);
+        }
+    }
+}
+
+/// Miejsce nigdy nie jest najmem ani najem miejscem, a konto wnoszące jest właścicielem najmu albo
+/// providerem miejsca.
+#[test]
+fn a_place_is_never_read_as_a_lease() {
+    let vectors = vectors();
+    let leased = target!(&vectors.bind.fields).unwrap().at;
+    let placed = target!(&vectors.place.fields).unwrap().at;
+    assert!(leased.leased().is_some() && leased.placed().is_none());
+    assert!(placed.placed().is_some() && placed.leased().is_none());
+    let account = |text: &str| text.split('/').next().unwrap().to_owned();
+    assert_eq!(leased.account(), account(&vectors.bind.fields.lease));
+    assert_eq!(placed.account(), account(&vectors.place.fields.place));
 }

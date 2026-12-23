@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use sha2::{Digest as _, Sha256};
 
-use crate::binding::Target;
+use crate::binding::Leased;
 
 /// Atrybut providera z domeną jego wejścia (`ingress.DomainAttribute`).
 pub const DOMAIN_ATTRIBUTE: &str = "aura-ingress/domain";
@@ -71,13 +71,13 @@ impl Ingress {
         self.port
     }
 
-    /// Host usługi, na którą wskazuje `target` (`ingress.Domain.Host`).
-    pub fn host(&self, target: &Target) -> String {
+    /// Host usługi na najmie (`ingress.Domain.Host`).
+    pub fn host(&self, leased: &Leased) -> String {
         // Pięć pól najmu nie ma ukośnika, więc bajty nazywają jeden najem i jedną usługę.
         let named = format!(
             "{HOST_DOMAIN}{}/{}",
-            target.lease,
-            target.manifest_service.as_str()
+            leased.lease,
+            leased.manifest_service.as_str()
         );
         let digest = Sha256::digest(named.as_bytes());
         format!("{}.{}", base32(&digest), self.domain)
@@ -186,12 +186,11 @@ mod tests {
                 (ingress.domain(), ingress.port()),
                 (vector.domain.as_str(), 443)
             );
-            let target = Target {
+            let leased = Leased {
                 lease: Lease::parse(&vector.lease).unwrap(),
                 manifest_service: ManifestService::parse(&vector.service).unwrap(),
-                guard_config_hash: [0; 32],
             };
-            let host = ingress.host(&target);
+            let host = ingress.host(&leased);
             assert_eq!(host, vector.host);
             assert_eq!(host.split('.').next().unwrap().len(), LABEL_BYTES);
             if vector.service.len() == MAX_MANIFEST_SERVICE_BYTES {

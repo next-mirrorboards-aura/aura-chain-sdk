@@ -6,5 +6,5 @@ const PinDomain = "aura/catalog/pin/v2"
 
 // ValidateBasic sprawdza kształt przypięcia (ValidateSigned).
 func (m *MsgPinPolicyRequest) ValidateBasic() error {
-	return ValidateSigned(m)
+	return ValidateSigned(m.GetService(), m)
 }

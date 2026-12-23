@@ -29,6 +29,10 @@ type vectors struct {
 		Refused  *string  `json:"refused"`
 		Dial     *string  `json:"dial"`
 	} `json:"dials"`
+	Endpoints []struct {
+		Endpoint string `json:"endpoint"`
+		Accepted bool   `json:"accepted"`
+	} `json:"endpoints"`
 }
 
 func load(t *testing.T) vectors {
@@ -40,6 +44,7 @@ func load(t *testing.T) vectors {
 	require.NotEmpty(t, v.Addresses)
 	require.NotEmpty(t, v.Hosts)
 	require.NotEmpty(t, v.Dials)
+	require.NotEmpty(t, v.Endpoints)
 
 	return v
 }
@@ -149,5 +154,18 @@ func TestTheReachAndTheAddressesNoVectorCarries(t *testing.T) {
 	for _, addr := range []netip.Addr{{}, netip.MustParseAddr("2606:4700:4700::1111%eth0"), netip.MustParseAddr("fe80::1%eth0"), netip.MustParseAddr("::ffff:8.8.8.8%eth0"), netip.MustParseAddr("64:ff9b::808:808%eth0")} {
 		_, ok := address.PublicAddr(addr)
 		require.False(t, ok, "%v", addr)
+	}
+}
+
+// An endpoint of the vectors is host:port in its one form, which its String gives again.
+func TestTheEndpointsOfTheVectors(t *testing.T) {
+	for _, tc := range load(t).Endpoints {
+		endpoint, err := address.ParseEndpoint(tc.Endpoint)
+		if !tc.Accepted {
+			require.ErrorIs(t, err, address.ErrEndpoint, "%q", tc.Endpoint)
+			continue
+		}
+		require.NoError(t, err, "%q", tc.Endpoint)
+		require.Equal(t, tc.Endpoint, endpoint.String())
 	}
 }

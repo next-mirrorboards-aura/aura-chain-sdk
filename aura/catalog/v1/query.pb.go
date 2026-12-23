@@ -417,7 +417,7 @@ func (m *QueryPinResponse) GetPin() *Pin {
 	return nil
 }
 
-// Prośba o wiązanie usługi z najmem.
+// Prośba o wiązanie usługi.
 type QueryBindingRequest struct {
 	// Numer tożsamości usługi.
 	Service uint64 `protobuf:"varint,1,opt,name=service,proto3" json:"service,omitempty"`
@@ -463,7 +463,7 @@ func (m *QueryBindingRequest) GetService() uint64 {
 	return 0
 }
 
-// Wiązanie usługi z najmem.
+// Wiązanie usługi.
 type QueryBindingResponse struct {
 	// Wiązanie; licznik 0, gdy usługa nie ma wiązania.
 	Binding *Binding `protobuf:"bytes,1,opt,name=binding,proto3" json:"binding,omitempty"`
@@ -558,7 +558,7 @@ func (m *QueryBindingsRequest) GetPagination() *query.PageRequest {
 
 // Strona wiązań usług.
 type QueryBindingsResponse struct {
-	// Wiązania rosnąco po numerze usługi; odwołane mają pusty najem.
+	// Wiązania rosnąco po numerze usługi; odwołane nie mają najmu ani miejsca.
 	Bindings []*ServiceBinding `protobuf:"bytes,1,rep,name=bindings,proto3" json:"bindings,omitempty"`
 	// Następna strona.
 	Pagination *query.PageResponse `protobuf:"bytes,2,opt,name=pagination,proto3" json:"pagination,omitempty"`
@@ -838,7 +838,7 @@ type QueryClient interface {
 	Params(ctx context.Context, in *QueryParamsRequest, opts ...grpc.CallOption) (*QueryParamsResponse, error)
 	// Pin zwraca przypięcie usługi; usługa bez przypięcia ma pusty wpis z licznikiem 0.
 	Pin(ctx context.Context, in *QueryPinRequest, opts ...grpc.CallOption) (*QueryPinResponse, error)
-	// Binding zwraca wiązanie usługi z najmem; usługa bez wiązania ma pusty wpis z licznikiem 0.
+	// Binding zwraca wiązanie usługi; usługa bez wiązania ma pusty wpis z licznikiem 0.
 	Binding(ctx context.Context, in *QueryBindingRequest, opts ...grpc.CallOption) (*QueryBindingResponse, error)
 	// Bindings zwraca wiązania usług rosnąco po numerze usługi, także odwołane, najwyżej 100 na
 	// stronę, bez liczenia wszystkich (FW-316).
@@ -929,7 +929,7 @@ type QueryServer interface {
 	Params(context.Context, *QueryParamsRequest) (*QueryParamsResponse, error)
 	// Pin zwraca przypięcie usługi; usługa bez przypięcia ma pusty wpis z licznikiem 0.
 	Pin(context.Context, *QueryPinRequest) (*QueryPinResponse, error)
-	// Binding zwraca wiązanie usługi z najmem; usługa bez wiązania ma pusty wpis z licznikiem 0.
+	// Binding zwraca wiązanie usługi; usługa bez wiązania ma pusty wpis z licznikiem 0.
 	Binding(context.Context, *QueryBindingRequest) (*QueryBindingResponse, error)
 	// Bindings zwraca wiązania usług rosnąco po numerze usługi, także odwołane, najwyżej 100 na
 	// stronę, bez liczenia wszystkich (FW-316).

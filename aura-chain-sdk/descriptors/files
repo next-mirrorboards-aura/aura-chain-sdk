@@ -58,6 +58,7 @@ aura/catalog/v1/query.proto
 aura/catalog/v1/tx.proto
 aura/deploy/v1/deploy.proto
 aura/guard/v1/guard.proto
+aura/guard/v1/ledger.proto
 aura/mirrorlink/v1/genesis.proto
 aura/mirrorlink/v1/mirrorlink.proto
 aura/mirrorlink/v1/query.proto
@@ -65,6 +66,9 @@ aura/mirrorlink/v1/tx.proto
 aura/policy/v1/head.proto
 aura/policy/v1/query.proto
 aura/policy/v1/tx.proto
+aura/resource/v1/query.proto
+aura/resource/v1/resource.proto
+aura/resource/v1/tx.proto
 aura/results/v1/query.proto
 cosmos/authz/v1beta1/authz.proto
 cosmos/authz/v1beta1/tx.proto

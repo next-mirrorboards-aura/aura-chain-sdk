@@ -103,9 +103,10 @@ func (m *Entry) GetDescriptorSet() []byte {
 type Params struct {
 	// Adres, który jako jedyny publikuje wpisy (D6).
 	Publisher string `protobuf:"bytes,1,opt,name=publisher,proto3" json:"publisher,omitempty"`
-	// Najstarszy korzeń mirrorlink, względem czasu bloku, którym przypięcie polityki i wiązanie
-	// z najmem dowodzą tożsamości usługi, w sekundach; większy od zera. Po rotacji klucza usługi
-	// stary klucz podpisuje najwyżej tak długo, zanim ktoś zaktualizuje klienta.
+	// Najstarszy korzeń mirrorlink, względem czasu bloku, którym wiadomości podpisane
+	// kluczem tożsamości (przypięcie, wiązanie, wpis zasobu) dowodzą tej tożsamości, w sekundach;
+	// większy od zera. Po rotacji klucza stary klucz podpisuje najwyżej tak długo, zanim ktoś
+	// zaktualizuje klienta.
 	RootMaxAgeSeconds uint64 `protobuf:"varint,2,opt,name=root_max_age_seconds,json=rootMaxAgeSeconds,proto3" json:"root_max_age_seconds,omitempty"`
 }
 

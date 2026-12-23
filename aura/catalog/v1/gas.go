@@ -1,6 +1,6 @@
 package catalogv1
 
-// Gaz wiadomości podpisanych kluczem usługi. Keeper zużywa GasOf przed dowodem i podpisem: stałą
+// Gaz wiadomości podpisanych kluczem tożsamości. Keeper zużywa GasOf przed dowodem i podpisem: stałą
 // i opłatę za każdy bajt treści, tożsamości, podpisu i dowodu, bo weryfikacja dowodu ICS23
 // i podpisu nie idzie przez licznik gazu. Wartości sprawdza na aplikacji aury test gazu
 // w aura-node.

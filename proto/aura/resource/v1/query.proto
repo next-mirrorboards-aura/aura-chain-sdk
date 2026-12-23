@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+// Zapytania rejestru zasobów.
+package aura.resource.v1;
+
+import "aura/resource/v1/resource.proto";
+import "cosmos/base/query/v1beta1/pagination.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/resource/v1;resourcev1";
+
+// Query czyta rejestr zasobów.
+service Query {
+  // Resource zwraca wpis zasobu.
+  rpc Resource(QueryResourceRequest) returns (QueryResourceResponse);
+  // Owner zwraca zapisy właściciela; tożsamość bez zapisów ma pusty wpis z licznikiem 0.
+  rpc Owner(QueryOwnerRequest) returns (QueryOwnerResponse);
+  // Resources zwraca wpisy właściciela rosnąco po numerze, także zamknięte, najwyżej 100 na stronę,
+  // bez liczenia wszystkich.
+  rpc Resources(QueryResourcesRequest) returns (QueryResourcesResponse);
+  // Params zwraca parametry modułu (FW-74).
+  rpc Params(QueryParamsRequest) returns (QueryParamsResponse);
+}
+
+// Prośba o wpis zasobu.
+message QueryResourceRequest {
+  // Numer zasobu.
+  uint64 id = 1;
+}
+
+// Wpis zasobu.
+message QueryResourceResponse {
+  // Wpis.
+  Resource resource = 1;
+}
+
+// Prośba o zapisy właściciela.
+message QueryOwnerRequest {
+  // Numer tożsamości właściciela.
+  uint64 number = 1;
+}
+
+// Zapisy właściciela.
+message QueryOwnerResponse {
+  // Zapisy; licznik 0, gdy tożsamość nie ma żadnego.
+  Owner owner = 1;
+}
+
+// Prośba o stronę wpisów właściciela.
+message QueryResourcesRequest {
+  // Numer tożsamości właściciela.
+  uint64 owner = 1;
+  // Strona: klucz albo przesunięcie i limit. Limit 0 albo większy niż 100 daje 100 wpisów;
+  // `count_total` jest odrzucane.
+  cosmos.base.query.v1beta1.PageRequest pagination = 2;
+}
+
+// Strona wpisów właściciela.
+message QueryResourcesResponse {
+  // Wpisy rosnąco po numerze zasobu.
+  repeated ResourceEntry resources = 1;
+  // Następna strona.
+  cosmos.base.query.v1beta1.PageResponse pagination = 2;
+}
+
+// Prośba o parametry modułu.
+message QueryParamsRequest {}
+
+// Parametry modułu.
+message QueryParamsResponse {
+  // Parametry.
+  Params params = 1;
+}

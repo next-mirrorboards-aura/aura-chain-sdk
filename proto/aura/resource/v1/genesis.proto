@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+// Stan genesis rejestru zasobów.
+package aura.resource.v1;
+
+import "aura/resource/v1/resource.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/resource/v1;resourcev1";
+
+// Stan modułu w genesis i w eksporcie.
+message GenesisState {
+  // Parametry.
+  Params params = 1;
+  // Numer następnego zasobu, od 1; większy od każdego nadanego.
+  uint64 next_id = 2;
+  // Wpisy rosnąco po numerze zasobu.
+  repeated ResourceEntry resources = 3;
+  // Właściciele rosnąco po numerze tożsamości.
+  repeated GenesisOwner owners = 4;
+}
+
+// Zapisy właściciela w genesis.
+message GenesisOwner {
+  // Numer tożsamości właściciela.
+  uint64 number = 1;
+  // Zapisy.
+  Owner owner = 2;
+}

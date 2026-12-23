@@ -28,7 +28,7 @@ func TestAminoNamesCarryTheModule(t *testing.T) {
 		{&catalogv1.MsgPublishRequest{}, "aura.catalog.v1.MsgPublishRequest", "aura/catalog/MsgPublish"},
 		{&catalogv1.MsgUpdateParamsRequest{}, "aura.catalog.v1.MsgUpdateParamsRequest", "aura/catalog/MsgUpdateParams"},
 		{&catalogv1.MsgPinPolicyRequest{}, "aura.catalog.v1.MsgPinPolicyRequest", "aura/catalog/MsgPinPolicy"},
-		{&catalogv1.MsgBindLeaseRequest{}, "aura.catalog.v1.MsgBindLeaseRequest", "aura/catalog/MsgBindLease"},
+		{&catalogv1.MsgBindServiceRequest{}, "aura.catalog.v1.MsgBindServiceRequest", "aura/catalog/MsgBindService"},
 	} {
 		data, err := cdc.MarshalJSON(c.msg)
 		if err != nil {

@@ -12,7 +12,7 @@ import (
 	identityv1 "github.com/next-mirrorboards-mirrorboards/mirrorboards-chain-sdk/mirrorboards/identity/v1"
 )
 
-// Granice wiadomości podpisanych kluczem tożsamości usługi (przypięcie i wiązanie), sprawdzane
+// Granice wiadomości podpisanych kluczem tożsamości (przypięcie, wiązanie i wpis zasobu), sprawdzane
 // przed dowodem i podpisem.
 const (
 	// MaxContentBytes to najdłuższa treść.
@@ -39,11 +39,11 @@ const (
 	RootWindow = 30 * time.Second
 )
 
-// Signed to wiadomość, której treść podpisuje klucz tożsamości usługi: przypięcie polityki albo
-// wiązanie z najmem.
+// Signed to wiadomość, której treść podpisuje klucz tożsamości: przypięcie polityki, wiązanie usługi
+// albo wpis zasobu (moduł resource). Numer tej tożsamości podaje obok niej ten, kto ją sprawdza, bo
+// każda wiadomość nazywa ją po swojemu.
 type Signed interface {
 	GetSigner() string
-	GetService() uint64
 	GetContent() []byte
 	GetSignature() []byte
 	GetIdentity() []byte
@@ -53,7 +53,7 @@ type Signed interface {
 
 var (
 	_ Signed = (*MsgPinPolicyRequest)(nil)
-	_ Signed = (*MsgBindLeaseRequest)(nil)
+	_ Signed = (*MsgBindServiceRequest)(nil)
 )
 
 // SignBytes to bajty, które podpisuje klucz tożsamości: domena i treść. Weryfikacja haszuje je raz
@@ -92,14 +92,14 @@ func VerifySignature(domain string, key, content, signature []byte) error {
 	return nil
 }
 
-// ValidateSigned odrzuca już w CheckTx wiadomość, która przekracza granice kształtu: numer usługi
-// 0, podpis innej długości, treść dłuższą niż MaxContentBytes, tożsamość dłuższą niż najdłuższa,
+// ValidateSigned odrzuca już w CheckTx wiadomość tożsamości identity, która przekracza granice
+// kształtu: numer tożsamości 0, podpis innej długości, treść dłuższą niż MaxContentBytes, tożsamość dłuższą niż najdłuższa,
 // którą łańcuch Mirrorboards przyjmuje, dowód z inną liczbą operacji niż ProofOps albo operację
 // z typem, kluczem albo danymi ponad ich limity. Resztę sprawdza keeper.
-func ValidateSigned(m Signed) error {
+func ValidateSigned(identity uint64, m Signed) error {
 	switch {
-	case m.GetService() == 0:
-		return errorsmod.Wrap(ErrInvalidMessage, "service 0")
+	case identity == 0:
+		return errorsmod.Wrap(ErrInvalidMessage, "identity 0")
 	case len(m.GetSignature()) != SignatureBytes:
 		return errorsmod.Wrapf(ErrInvalidSignature, "%d bytes, want %d", len(m.GetSignature()), SignatureBytes)
 	case len(m.GetContent()) > MaxContentBytes:

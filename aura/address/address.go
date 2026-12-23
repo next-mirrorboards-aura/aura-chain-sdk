@@ -32,6 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strconv"
 	"strings"
 )
 
@@ -52,6 +53,8 @@ func (reach Reach) Resolves() bool { return reach == Public }
 var (
 	// ErrHost is a host that is not a DNS name in its one form, or not one of its reach.
 	ErrHost = errors.New("the host is not a name a caller connects to")
+	// ErrEndpoint is a text that is not host:port in its one form.
+	ErrEndpoint = errors.New("not host:port in its one form")
 	// ErrNoAddress is a host DNS gave no address for.
 	ErrNoAddress = errors.New("the host has no address")
 	// ErrResolved is an address given for a host on aura-localnet, where no DNS is asked.
@@ -107,6 +110,22 @@ func prefixes(texts ...string) []netip.Prefix {
 // at the end, a last label that begins with a letter (so never an address in any form); localhost
 // or a name under it on aura-localnet, any other name of at least two labels elsewhere.
 func CheckHost(host string, reach Reach) error {
+	if err := checkName(host); err != nil {
+		return err
+	}
+	local := host == "localhost" || strings.HasSuffix(host, ".localhost")
+	if local != (reach == Localnet) {
+		return fmt.Errorf("%w: %q is not a host of this aura", ErrHost, host)
+	}
+	if reach == Public && !strings.Contains(host, ".") {
+		return fmt.Errorf("%w: %q has one label, after which a resolver puts its search domain", ErrHost, host)
+	}
+
+	return nil
+}
+
+// checkName says whether host is a DNS name in its one form, whatever its reach.
+func checkName(host string) error {
 	if len(host) == 0 || len(host) > mostNameBytes {
 		return fmt.Errorf("%w: %q", ErrHost, host)
 	}
@@ -119,16 +138,41 @@ func CheckHost(host string, reach Reach) error {
 	if last := labels[len(labels)-1]; last[0] < 'a' || last[0] > 'z' {
 		return fmt.Errorf("%w: %q is an address, not a name", ErrHost, host)
 	}
-	local := host == "localhost" || strings.HasSuffix(host, ".localhost")
-	if local != (reach == Localnet) {
-		return fmt.Errorf("%w: %q is not a host of this aura", ErrHost, host)
-	}
-	if reach == Public && len(labels) < 2 {
-		return fmt.Errorf("%w: %q has one label, after which a resolver puts its search domain", ErrHost, host)
-	}
 
 	return nil
 }
+
+// Endpoint is the host and the port of the guard of a shared service, as its binding names them.
+type Endpoint struct {
+	Host string
+	Port uint16
+}
+
+// ParseEndpoint takes host:port in its one form: a DNS name by the rules of CheckHost without its
+// reach, a colon and a port from 1 to 65535 in decimal without a leading zero; no scheme, no path
+// and never an address. The reach stays with the caller: it takes the host only through Dial.
+func ParseEndpoint(text string) (Endpoint, error) {
+	host, port, found := strings.Cut(text, ":")
+	if !found {
+		return Endpoint{}, fmt.Errorf("%w: %q", ErrEndpoint, text)
+	}
+	if err := checkName(host); err != nil {
+		return Endpoint{}, fmt.Errorf("%w: %w", ErrEndpoint, err)
+	}
+	// A first digit from 1 refuses a sign and a leading zero; ParseUint every other character.
+	if port == "" || port[0] < '1' || port[0] > '9' {
+		return Endpoint{}, fmt.Errorf("%w: the port of %q", ErrEndpoint, text)
+	}
+	number, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return Endpoint{}, fmt.Errorf("%w: the port of %q", ErrEndpoint, text)
+	}
+
+	return Endpoint{Host: host, Port: uint16(number)}, nil
+}
+
+// String is the one form ParseEndpoint takes.
+func (e Endpoint) String() string { return fmt.Sprintf("%s:%d", e.Host, e.Port) }
 
 func isLabel(label string) bool {
 	if len(label) == 0 || len(label) > mostLabelBytes || label[0] == '-' || label[len(label)-1] == '-' {

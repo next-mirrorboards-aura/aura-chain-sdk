@@ -69,6 +69,58 @@ pub enum Refused {
     TooMany(String),
 }
 
+/// Tekst, który nie jest adresem `host:port` w jedynym zapisie.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0:?} is not host:port in its one form")]
+pub struct NotAnEndpoint(String);
+
+/// Host i port strażnika wspólnej usługi, tak jak podaje je jej wiązanie. Zasięgu hosta tu nie ma:
+/// wołający bierze go tylko przez [`dial`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Endpoint {
+    host: String,
+    port: u16,
+}
+
+impl Endpoint {
+    /// Adres z tekstu `host:port` w jedynym zapisie (`address.ParseEndpoint`): nazwa DNS według
+    /// [`check_host`] bez zasięgu, dwukropek i port od 1 do 65535 dziesiętnie bez zera na początku;
+    /// bez schematu i ścieżki, nigdy adres IP.
+    ///
+    /// # Errors
+    ///
+    /// [`NotAnEndpoint`].
+    pub fn parse(text: &str) -> Result<Self, NotAnEndpoint> {
+        let refused = || NotAnEndpoint(text.to_owned());
+        let (host, port) = text.split_once(':').ok_or_else(refused)?;
+        // Pierwsza cyfra od 1 odrzuca znak i zero wiodące; `parse` każdy inny znak.
+        if !is_name(host) || !port.starts_with(|first| matches!(first, '1'..='9')) {
+            return Err(refused());
+        }
+        Ok(Self {
+            host: host.to_owned(),
+            port: port.parse().map_err(|_| refused())?,
+        })
+    }
+
+    /// Host: nazwa DNS małymi literami.
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+
+    /// Port, od 1.
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+}
+
+/// Adres w jedynym zapisie, który czyta [`Endpoint::parse`].
+impl std::fmt::Display for Endpoint {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}:{}", self.host, self.port)
+    }
+}
+
 /// Najwięcej różnych adresów hosta, każdy w zapisie do połączenia: odpowiedź DNS z większą liczbą
 /// odrzuca całość.
 pub const MOST_ADDRESSES: usize = 16;
@@ -134,14 +186,7 @@ fn in_v6(address: Ipv6Addr, (block, length): (Ipv6Addr, u8)) -> bool {
 /// [`Refused::Host`].
 pub fn check_host(host: &str, reach: Reach) -> Result<(), Refused> {
     let refused = || Refused::Host(host.to_owned());
-    if host.is_empty() || host.len() > MOST_NAME_BYTES {
-        return Err(refused());
-    }
-    if !host.split('.').all(is_label) {
-        return Err(refused());
-    }
-    let last = host.rsplit('.').next().unwrap_or_default();
-    if !last.starts_with(|first: char| first.is_ascii_lowercase()) {
+    if !is_name(host) {
         return Err(refused());
     }
     let local = host == "localhost" || host.ends_with(".localhost");
@@ -149,6 +194,16 @@ pub fn check_host(host: &str, reach: Reach) -> Result<(), Refused> {
         return Err(refused());
     }
     Ok(())
+}
+
+/// Czy `host` jest nazwą DNS w jedynym zapisie, bez względu na zasięg.
+fn is_name(host: &str) -> bool {
+    (1..=MOST_NAME_BYTES).contains(&host.len())
+        && host.split('.').all(is_label)
+        && host
+            .rsplit('.')
+            .next()
+            .is_some_and(|last| last.starts_with(|first: char| first.is_ascii_lowercase()))
 }
 
 fn is_label(label: &str) -> bool {
@@ -235,6 +290,13 @@ mod tests {
         addresses: Vec<AddressCase>,
         hosts: Vec<HostCase>,
         dials: Vec<DialCase>,
+        endpoints: Vec<EndpointCase>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct EndpointCase {
+        endpoint: String,
+        accepted: bool,
     }
 
     #[derive(serde::Deserialize)]
@@ -267,7 +329,7 @@ mod tests {
         let vectors: Vectors =
             serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
         assert!(!vectors.addresses.is_empty() && !vectors.hosts.is_empty());
-        assert!(!vectors.dials.is_empty());
+        assert!(!vectors.dials.is_empty() && !vectors.endpoints.is_empty());
         vectors
     }
 
@@ -292,6 +354,22 @@ mod tests {
                 if let Err(refused) = got {
                     assert_eq!(refused, Refused::Host(case.host.clone()));
                 }
+            }
+        }
+    }
+
+    /// An endpoint of the vectors is host:port in its one form, which its text gives again.
+    #[test]
+    fn the_endpoints_of_the_vectors() {
+        for case in vectors().endpoints {
+            let got = Endpoint::parse(&case.endpoint);
+            assert_eq!(got.is_ok(), case.accepted, "{:?}", case.endpoint);
+            if let Ok(endpoint) = got {
+                assert_eq!(endpoint.to_string(), case.endpoint);
+                assert_eq!(
+                    format!("{}:{}", endpoint.host(), endpoint.port()),
+                    case.endpoint
+                );
             }
         }
     }

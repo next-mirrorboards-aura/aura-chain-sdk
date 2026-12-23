@@ -90,10 +90,10 @@ func parseSeq(text string, bits int) (uint64, error) {
 
 // checkLease says whether lease is one EncodeLease takes.
 func checkLease(lease mtypes.LeaseID) error {
-	if err := checkAddress(lease.Owner); err != nil {
+	if err := CheckAddress(lease.Owner); err != nil {
 		return fmt.Errorf("%w: owner: %w", ErrLease, err)
 	}
-	if err := checkAddress(lease.Provider); err != nil {
+	if err := CheckAddress(lease.Provider); err != nil {
 		return fmt.Errorf("%w: provider: %w", ErrLease, err)
 	}
 
@@ -109,10 +109,10 @@ func checkLease(lease mtypes.LeaseID) error {
 	return nil
 }
 
-// checkAddress says whether address is a canonical bech32 address of AddressPrefix: in lowercase,
+// CheckAddress says whether address is a canonical bech32 address of AddressPrefix: in lowercase,
 // with a valid checksum (bech32, not bech32m), 1 to 255 bytes of data, at most 255 characters, and
 // the text that encoding its bytes again gives.
-func checkAddress(address string) error {
+func CheckAddress(address string) error {
 	if address == "" || len(address) > maxAddressLength {
 		return fmt.Errorf("%d characters, not 1 to %d", len(address), maxAddressLength)
 	}

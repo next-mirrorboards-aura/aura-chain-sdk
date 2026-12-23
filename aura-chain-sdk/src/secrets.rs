@@ -423,7 +423,7 @@ pub enum SealError {
     #[error("the report of the cell: {0}")]
     Quote(#[from] QuoteError),
     #[error(
-        "the binding of the service names another lease, manifest service or guard configuration"
+        "the binding of the service names another place, lease, manifest service or guard configuration"
     )]
     Binding,
     #[error("there are no secrets to seal")]
@@ -450,10 +450,11 @@ pub fn seal_for_cell<R: CryptoRng + RngCore>(
     rng: &mut R,
 ) -> Result<Vec<u8>, SealError> {
     let target = binding.target();
-    if target.lease != *cell.lease
-        || target.manifest_service != *manifest_service
-        || target.guard_config_hash != terms.config
-    {
+    // Pakiet idzie tylko do komórki na najmie: usługa w miejscu poza najmem nie ma raportu.
+    let named = target.at.leased().is_some_and(|leased| {
+        leased.lease == *cell.lease && leased.manifest_service == *manifest_service
+    });
+    if !named || target.guard_config_hash != terms.config {
         return Err(SealError::Binding);
     }
     let want =

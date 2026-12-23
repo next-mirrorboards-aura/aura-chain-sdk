@@ -22,12 +22,15 @@ most 16 distinct addresses in their form to dial. The one address is the least o
 address before every IPv6 address, and within a family by the bytes of the address, whatever the
 order of the answer. A refusal names host, no_address (DNS gave none), resolved (an address given on
 aura-localnet), address (the first address that is not public) or too_many (more than 16 distinct
-addresses), the first of them that holds in this order.
+addresses), the first of them that holds in this order. An endpoint, the address of the guard of a
+shared service in its binding, is host:port: a host by the rule of the name, whatever its reach, and
+a port from 1 to 65535 in decimal without a leading zero.
 """
 
 import ipaddress
 import json
 import pathlib
+import re
 import sys
 
 # Blocks of IPv4 no caller connects to: this network, private, shared (CGNAT), loopback,
@@ -136,6 +139,15 @@ def is_host(text, reach):
         return False
     local = text == "localhost" or text.endswith(".localhost")
     return local if reach == LOCALNET else not local and len(labels) > 1
+
+
+def is_endpoint(text):
+    """Whether text is host:port in its one form, by a pattern apart from the code it checks."""
+    host, colon, port = text.partition(":")
+    if not colon or not re.fullmatch(r"[1-9][0-9]{0,4}", port, re.ASCII) or int(port) > 65535:
+        return False
+    # A name is a host of the localnet or of every other aura, or one label alone.
+    return is_host(host, LOCALNET) or is_host(host, PUBLIC) or is_host(host + ".example", PUBLIC) and re.fullmatch(r"[a-z][a-z0-9-]*", host) is not None
 
 
 def one_address(host, reach, resolved):
@@ -262,6 +274,23 @@ DIALS = [
 ]
 
 
+ENDPOINTS = [
+    # (host:port, accepted), written by hand like the hosts.
+    ("xs3.provider.example:8443", True), ("localhost:1", True), ("xs3.localhost:65535", True),
+    ("xs3:8443", True), ("a.b0:80", True), (LABEL63 + ".example:443", True),
+    ("", False), (":", False), (":443", False), ("provider.example", False), ("provider.example:", False),
+    ("provider.example:0", False), ("provider.example:65536", False), ("provider.example:99999", False),
+    ("provider.example:18446744073709551617", False), ("provider.example:080", False),
+    ("provider.example:+80", False), ("provider.example:-1", False), ("provider.example:80 ", False),
+    (" provider.example:80", False), ("provider.example:80\n", False), ("provider.example:8_0", False),
+    ("provider.example:0x50", False), ("provider.example:https", False), ("provider.example:80:80", False),
+    ("provider.example:\u0661", False), ("Provider.example:443", False), ("provider.example.:443", False),
+    ("https://provider.example:443", False), ("user@provider.example:443", False),
+    ("provider.example:443/", False), ("127.0.0.1:443", False), ("[::1]:443", False), ("::1:443", False),
+    ("1:443", False), ("a.1:443", False), ("a" * 64 + ".example:443", False), ("a_b.example:443", False),
+]
+
+
 def cases():
     addresses = []
     for text, expected in ADDRESSES:
@@ -291,17 +320,24 @@ def cases():
         if one_address(host, reach, resolved) != (refused, expected):
             sys.exit(f"{host!r} on {reach} {resolved}: the rule says {one_address(host, reach, resolved)}, the line says {(refused, expected)}")
         dials.append({"host": host, "reach": reach, "resolved": resolved, "refused": refused, "dial": expected})
-    return addresses, hosts, dials
+    for text, expected in ENDPOINTS:
+        if is_endpoint(text) != expected:
+            sys.exit(f"{text!r}: the rule says {not expected}, the line says {expected}")
+    if len({text for text, _ in ENDPOINTS}) != len(ENDPOINTS):
+        sys.exit("an endpoint is twice")
+    endpoints = [{"endpoint": text, "accepted": accepted} for text, accepted in ENDPOINTS]
+    return addresses, hosts, dials, endpoints
 
 
 def vectors():
-    addresses, hosts, dials = cases()
+    addresses, hosts, dials, endpoints = cases()
     parts = __doc__.split("\n\n")
     return {
         "description": " ".join((parts[1] + " " + parts[3]).split()),
         "addresses": addresses,
         "hosts": hosts,
         "dials": dials,
+        "endpoints": endpoints,
     }
 
 

@@ -23,7 +23,7 @@ service Query {
   rpc Params(QueryParamsRequest) returns (QueryParamsResponse);
   // Pin zwraca przypięcie usługi; usługa bez przypięcia ma pusty wpis z licznikiem 0.
   rpc Pin(QueryPinRequest) returns (QueryPinResponse);
-  // Binding zwraca wiązanie usługi z najmem; usługa bez wiązania ma pusty wpis z licznikiem 0.
+  // Binding zwraca wiązanie usługi; usługa bez wiązania ma pusty wpis z licznikiem 0.
   rpc Binding(QueryBindingRequest) returns (QueryBindingResponse);
   // Bindings zwraca wiązania usług rosnąco po numerze usługi, także odwołane, najwyżej 100 na
   // stronę, bez liczenia wszystkich (FW-316).
@@ -83,13 +83,13 @@ message QueryPinResponse {
   Pin pin = 1;
 }
 
-// Prośba o wiązanie usługi z najmem.
+// Prośba o wiązanie usługi.
 message QueryBindingRequest {
   // Numer tożsamości usługi.
   uint64 service = 1;
 }
 
-// Wiązanie usługi z najmem.
+// Wiązanie usługi.
 message QueryBindingResponse {
   // Wiązanie; licznik 0, gdy usługa nie ma wiązania.
   Binding binding = 1;
@@ -104,7 +104,7 @@ message QueryBindingsRequest {
 
 // Strona wiązań usług.
 message QueryBindingsResponse {
-  // Wiązania rosnąco po numerze usługi; odwołane mają pusty najem.
+  // Wiązania rosnąco po numerze usługi; odwołane nie mają najmu ani miejsca.
   repeated ServiceBinding bindings = 1;
   // Następna strona.
   cosmos.base.query.v1beta1.PageResponse pagination = 2;

@@ -1,13 +1,17 @@
 syntax = "proto3";
 
-// Wiązanie usługi z najmem, który ją obsługuje, w katalogu (FW-316).
+// Wiązanie usługi z miejscem, które ją obsługuje, w katalogu (FW-316).
 package aura.catalog.v1;
 
 option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";
 
 // Treść wiązania, którą podpisuje klucz tożsamości usługi: secp256k1 nad SHA-256(
-// `aura/catalog/binding/v1` || bajty treści), 64 bajty r||s z niskim s. Łańcuch dekoduje treść
+// `aura/catalog/binding/v2` || bajty treści), 64 bajty r||s z niskim s. Łańcuch dekoduje treść
 // dopiero po sprawdzeniu podpisu nad jej bajtami.
+//
+// Wiązanie ma jedną z trzech postaci: najem (`lease`, `manifest_service`), miejsce wspólnej usługi
+// (`place`, `address`, u usługi kluczy także `sealing_key`) albo odwołanie, które nie wskazuje
+// niczego. `guard_config_hash` mają dwie pierwsze. Pola innej postaci są puste.
 message BindingContent {
   // Chain-id łańcucha aury, na którym wiązanie obowiązuje.
   string aura_chain_id = 1;
@@ -15,56 +19,69 @@ message BindingContent {
   string mirrorboards_chain_id = 2;
   // Numer tożsamości usługi na łańcuchu Mirrorboards.
   uint64 service = 3;
-  // Najem w jedynej formie `owner/dseq/gseq/oseq/provider`, tej samej co w `AURA_CELL_LEASE`;
-  // pusty odwołuje wiązanie, a wtedy puste są też `manifest_service` i `guard_config_hash`.
+  // Najem w jedynej formie `owner/dseq/gseq/oseq/provider`, tej samej co w `AURA_CELL_LEASE`.
   string lease = 4;
   // Nazwa usługi w manifeście najmu, z której provider wylicza host wejścia.
   string manifest_service = 5;
+  // Miejsce wspólnej usługi u providera: `provider/nazwa`, konto providera i etykieta DNS.
+  string place = 6;
+  // Adres strażnika wspólnej usługi: `host:port`, nazwa DNS małymi literami i port.
+  string address = 7;
+  // Klucz X25519 (32 bajty), do którego pieczętuje się koperty kluczy; ma go tylko usługa kluczy.
+  bytes sealing_key = 8;
   // Skrót jawnej konfiguracji strażnika (FW-306), 32 bajty.
-  bytes guard_config_hash = 6;
+  bytes guard_config_hash = 9;
   // Liczba przyjętych wcześniej wiązań i odwołań tej usługi: każdy podpis przechodzi raz.
-  uint64 sequence = 7;
+  uint64 sequence = 10;
   // Czas bloku aury w sekundach od epoki Unix, po którym podpis nie przechodzi; najwyżej godzinę
   // po bloku, w którym wiązanie trafia na łańcuch.
-  uint64 expires_at = 8;
+  uint64 expires_at = 11;
 }
 
 // Wiązanie usługi w stanie katalogu, pod kluczem przedrostka 5 i numeru usługi u64 BE.
 // Dzwoniący, nadawca sekretów i strażnik czytają je z dowodem i przyjmują tylko wtedy, gdy łańcuch
 // i klucz są te, które widzą na swoim najnowszym korzeniu Mirrorboards. Łańcuch nie sprawdza, czy
-// najem jest aktywny: robi to każdy, kto czyta wiązanie.
+// najem jest aktywny ani czy pod adresem ktoś odpowiada: robi to każdy, kto czyta wiązanie.
 message Binding {
-  // Najem, który obsługuje usługę; pusty po odwołaniu.
+  // Najem, który obsługuje usługę; pusty przy miejscu i po odwołaniu.
   string lease = 1;
-  // Nazwa usługi w manifeście najmu; pusta po odwołaniu.
+  // Nazwa usługi w manifeście najmu; pusta bez najmu.
   string manifest_service = 2;
+  // Miejsce wspólnej usługi; puste przy najmie i po odwołaniu.
+  string place = 3;
+  // Adres strażnika wspólnej usługi; pusty bez miejsca.
+  string address = 4;
+  // Klucz pieczętowania usługi kluczy; pusty u każdej innej usługi.
+  bytes sealing_key = 5;
   // Skrót jawnej konfiguracji strażnika (FW-306); pusty po odwołaniu.
-  bytes guard_config_hash = 3;
+  bytes guard_config_hash = 6;
   // Liczba przyjętych wiązań i odwołań usługi, od 1.
-  uint64 sequence = 4;
+  uint64 sequence = 7;
   // Chain-id łańcucha Mirrorboards, z którego tożsamość usługi została udowodniona.
-  string mirrorboards_chain_id = 5;
+  string mirrorboards_chain_id = 8;
   // Klient mirrorlink, którego korzeń udowodnił tożsamość usługi.
-  string client_id = 6;
+  string client_id = 9;
   // Klucz tożsamości usługi (secp256k1, 33 bajty), który podpisał wiązanie.
-  bytes key = 7;
+  bytes key = 10;
   // Najniższa wysokość dowodu tożsamości, którą łańcuch przyjmie w następnym wiązaniu usługi przy
   // tym samym łańcuchu Mirrorboards; reguła jak w `Pin`.
-  uint64 min_identity_height = 8;
+  uint64 min_identity_height = 11;
 }
 
-// Wiązanie usługi przyjęte w bloku.
-message EventLeaseBound {
+// Wiązanie usługi przyjęte w bloku; bez najmu i bez miejsca to odwołanie.
+message EventServiceBound {
   // Numer tożsamości usługi.
   uint64 service = 1;
-  // Najem; pusty to odwołanie.
+  // Najem.
   string lease = 2;
+  // Miejsce wspólnej usługi.
+  string place = 3;
   // Liczba przyjętych wiązań i odwołań usługi po tym.
-  uint64 sequence = 3;
+  uint64 sequence = 4;
   // Konto aury, które wniosło wiązanie.
-  string signer = 4;
+  string signer = 5;
   // Klucz tożsamości usługi, który podpisał.
-  bytes key = 5;
+  bytes key = 6;
   // Klient mirrorlink, którego korzeń udowodnił tożsamość.
-  string client_id = 6;
+  string client_id = 7;
 }

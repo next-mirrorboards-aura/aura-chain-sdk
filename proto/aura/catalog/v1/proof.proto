@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-// Dowód tożsamości usługi w wiadomościach, które podpisuje jej klucz.
+// Dowód tożsamości w wiadomościach, które podpisuje jej klucz.
 package aura.catalog.v1;
 
 option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/catalog/v1;catalogv1";

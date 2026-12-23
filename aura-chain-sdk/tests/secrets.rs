@@ -52,6 +52,25 @@ fn serving_for(lease: &str, manifest_service: &str, config: [u8; 32]) -> Serving
         .unwrap()
 }
 
+/// Wiązanie usługi z miejscem poza najmem u providera najmu [`LEASE`], poza tym jak [`serving`].
+fn serving_at_a_place() -> Serving {
+    let provider = LEASE.rsplit('/').next().unwrap();
+    let entry = proto::Binding {
+        place: format!("{provider}/echo"),
+        address: "echo.provider.example:8443".to_owned(),
+        guard_config_hash: CONFIG.to_vec(),
+        sequence: 1,
+        mirrorboards_chain_id: "mirrorboards-localnet".to_owned(),
+        key: vec![2; 33],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    binding::unproven(12, &entry)
+        .unwrap()
+        .serving("mirrorboards-localnet", &[2; 33])
+        .unwrap()
+}
+
 /// Deterministyczne źródło tylko dla testów: SHA-256 ziarna i licznika.
 struct TestRng(u64);
 
@@ -686,6 +705,7 @@ fn a_sender_seals_only_for_the_lease_service_and_configuration_of_the_binding() 
             echo(),
         ),
         ("another configuration", serving(LEASE, [5; 32]), echo()),
+        ("a place outside a lease", serving_at_a_place(), echo()),
         (
             "the delivery for another manifest service",
             serving(LEASE, CONFIG),

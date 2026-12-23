@@ -4,7 +4,7 @@ import "encoding/binary"
 
 // Magazyn modułu katalogu: nazwa i przedrostki kolekcji. Keeper zapisuje nimi stan, a strażnik
 // (Rust, `aura_chain_sdk::catalog`) czyta z dowodem przypięcia usług (FW-282) i ich wiązania
-// z najmem (FW-316), więc to kontrakt obu stron (FW-71), z wektorami `testdata/catalog/pin.json`
+// (FW-316), więc to kontrakt obu stron (FW-71), z wektorami `testdata/catalog/pin.json`
 // i `testdata/catalog/binding.json`.
 const (
 	// StoreKey to nazwa magazynu modułu w drzewie magazynów aury.

@@ -1,0 +1,138 @@
+syntax = "proto3";
+
+// Rejestr zasobów wspólnych usług (FW-326): kto jest właścicielem zasobu, która usługa go trzyma,
+// czy działa i jaki ma opis.
+package aura.resource.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/resource/v1;resourcev1";
+
+// Stan zasobu.
+enum State {
+  // Brak stanu; wpis nigdy go nie ma.
+  STATE_UNSPECIFIED = 0;
+  // Zasób działa.
+  STATE_OPEN = 1;
+  // Zasób zamknięty: nikt go nie używa, a od `delete_from` usługa kasuje jego dane.
+  STATE_CLOSED = 2;
+}
+
+// Treść zapisu wpisu, którą podpisuje klucz tożsamości właściciela: secp256k1 nad SHA-256(
+// `aura/resource/write/v1` || bajty treści), 64 bajty r||s z niskim s. Niesie cały wpis, jaki ma być
+// po zapisie, także pola, które się nie zmieniają; łańcuch porównuje ją z zapisanym wpisem.
+message WriteContent {
+  // Chain-id łańcucha aury, na którym zapis obowiązuje.
+  string aura_chain_id = 1;
+  // Chain-id łańcucha Mirrorboards przypiętego w mirrorlink tej aury.
+  string mirrorboards_chain_id = 2;
+  // Numer zasobu; 0 zakłada nowy, któremu numer nadaje łańcuch.
+  uint64 id = 3;
+  // Numer tożsamości właściciela, najwyższego poziomu na łańcuchu Mirrorboards.
+  uint64 owner = 4;
+  // Numer tożsamości płatnika; dziś zawsze właściciel.
+  uint64 payer = 5;
+  // Typ zasobu: pełna nazwa jego usługi proto, np. `aura.xs3.v1.Bucket`.
+  string type = 6;
+  // Numer tożsamości wspólnej usługi, która trzyma zasób.
+  uint64 service = 7;
+  // Stan po zapisie.
+  State state = 8;
+  // Czas bloku aury w sekundach od epoki Unix, od którego usługa kasuje dane; 0 przy zasobie
+  // otwartym. Czas sprzed bloku znaczy „od razu”.
+  uint64 delete_from = 9;
+  // Wersja opisu: 1 przy założeniu, o 1 wyższa przy każdej zmianie opisu.
+  uint64 description_version = 10;
+  // Skrót opisu, 32 bajty.
+  bytes description_hash = 11;
+  // Liczba przyjętych wcześniej zapisów tego właściciela, wszystkich jego zasobów razem: każdy
+  // podpis przechodzi raz, także założenie.
+  uint64 sequence = 12;
+  // Czas bloku aury w sekundach od epoki Unix, po którym podpis nie przechodzi; najwyżej godzinę
+  // po bloku, w którym zapis trafia na łańcuch.
+  uint64 expires_at = 13;
+}
+
+// Wpis zasobu w stanie modułu, pod kluczem przedrostka 3 i numeru zasobu u64 BE. Zostaje na
+// zawsze, także po skasowaniu danych: każdy może wtedy udowodnić, że zasób jest zamknięty.
+message Resource {
+  // Numer tożsamości właściciela; nigdy się nie zmienia.
+  uint64 owner = 1;
+  // Numer tożsamości płatnika; nigdy się nie zmienia.
+  uint64 payer = 2;
+  // Typ zasobu; nigdy się nie zmienia.
+  string type = 3;
+  // Numer tożsamości wspólnej usługi, która trzyma zasób; nigdy się nie zmienia.
+  uint64 service = 4;
+  // Stan: otwarty albo zamknięty.
+  State state = 5;
+  // Czas w sekundach od epoki Unix, od którego usługa kasuje dane, nie wcześniejszy niż blok
+  // zamknięcia; 0 przy zasobie otwartym. Kasować wolno dopiero wtedy, gdy czas nagłówka, który
+  // dowodzi wpisu, jest nie mniejszy: od tego czasu łańcuch nie przyjmuje już żadnej zmiany wpisu.
+  uint64 delete_from = 6;
+  // Wersja opisu, od 1.
+  uint64 description_version = 7;
+  // Skrót opisu, 32 bajty.
+  bytes description_hash = 8;
+  // Liczba zapisów właściciela po ostatnim zapisie tego wpisu.
+  uint64 sequence = 9;
+  // Chain-id łańcucha Mirrorboards, z którego tożsamość właściciela została udowodniona.
+  string mirrorboards_chain_id = 10;
+  // Klient mirrorlink, którego korzeń udowodnił tożsamość właściciela.
+  string client_id = 11;
+  // Klucz tożsamości właściciela (secp256k1, 33 bajty), który podpisał ostatni zapis.
+  bytes key = 12;
+}
+
+// Wpis zasobu z jego numerem, na stronie wpisów i w genesis.
+message ResourceEntry {
+  // Numer zasobu.
+  uint64 id = 1;
+  // Wpis.
+  Resource resource = 2;
+}
+
+// Zapisy jednego właściciela, pod kluczem przedrostka 4 i numeru właściciela u64 BE.
+message Owner {
+  // Liczba przyjętych zapisów właściciela, od 1.
+  uint64 sequence = 1;
+  // Ile wpisów właściciel założył, razem z zamkniętymi. Lista wpisów właściciela z węzła, która ma
+  // ich tyle samo, jest pełna.
+  uint64 created = 2;
+  // Chain-id łańcucha Mirrorboards, z którego tożsamość właściciela została udowodniona.
+  string mirrorboards_chain_id = 3;
+  // Najniższa wysokość dowodu tożsamości, którą łańcuch przyjmie w następnym zapisie właściciela
+  // przy tym samym łańcuchu Mirrorboards; reguła jak w `aura.catalog.v1.Pin`. Stoi przy
+  // właścicielu, więc stary klucz odpada od razu dla wszystkich jego zasobów.
+  uint64 min_identity_height = 4;
+}
+
+// Parametry modułu.
+message Params {
+  // Najwięcej wpisów jednego właściciela, razem z zamkniętymi; 0 wyłącza moduł: łańcuch nie
+  // przyjmuje wtedy żadnego zapisu.
+  uint64 max_per_owner = 1;
+  // Ile sekund po zamknięciu narzędzie domyślnie każe kasować dane. Łańcuch tego nie pilnuje, bo
+  // właściciel i tak może skasować od razu.
+  uint64 retention_seconds = 2;
+}
+
+// Wpis zasobu zapisany w bloku.
+message EventResourceWritten {
+  // Numer zasobu.
+  uint64 id = 1;
+  // Numer tożsamości właściciela.
+  uint64 owner = 2;
+  // Numer tożsamości wspólnej usługi, która trzyma zasób.
+  uint64 service = 3;
+  // Stan po zapisie.
+  State state = 4;
+  // Wersja opisu po zapisie.
+  uint64 description_version = 5;
+  // Liczba zapisów właściciela po tym.
+  uint64 sequence = 6;
+  // Konto aury, które wniosło zapis.
+  string signer = 7;
+  // Klucz tożsamości właściciela, który podpisał.
+  bytes key = 8;
+  // Klient mirrorlink, którego korzeń udowodnił tożsamość.
+  string client_id = 9;
+}

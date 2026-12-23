@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+// Odczyt aury przez strażnika dla tego, kto stoi obok niego: serwera usługi i łącznika komórki.
+package aura.guard.v1;
+
+import "aura/resource/v1/resource.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/guard/v1;guardv1";
+
+// Ledger oddaje to, co strażnik dowiódł na bieżącej migawce aury, więc pytający nie potrzebuje
+// własnego lekkiego klienta. Strażnik podaje tę usługę tylko na lokalnym gnieździe uniksowym, nigdy
+// pod swoim adresem ani na porcie: dostęp do gniazda daje katalog. Bez żywej migawki odpowiada
+// Unavailable, nigdy starym stanem.
+service Ledger {
+  // Resources zwraca wpisy zasobów z jednej migawki. Najwyżej 100 numerów, różnych i od 1; inne
+  // pytanie to InvalidArgument.
+  rpc Resources(ResourcesRequest) returns (ResourcesResponse);
+  // Locate zwraca miejsce, w którym teraz działa usługa, z tym, co trzeba do podpisu wywołania
+  // i połączenia. NotFound, gdy takiej usługi nie ma, FailedPrecondition, gdy nic jej nie obsługuje.
+  rpc Locate(LocateRequest) returns (LocateResponse);
+}
+
+// Stan aury, z którego jest odpowiedź: nagłówek, który go dowodzi.
+message At {
+  // Chain-id aury.
+  string aura_chain_id = 1;
+  // Wysokość nagłówka; dowodzi stanu po poprzednim bloku.
+  uint64 height = 2;
+  // Czas nagłówka w sekundach od epoki Unix. Z nim, a nie z zegarem, porównuje się `delete_from`.
+  uint64 time = 3;
+}
+
+// Życie zasobu na stanie z odpowiedzi.
+enum Life {
+  // Nigdy w odpowiedzi.
+  LIFE_UNSPECIFIED = 0;
+  // Dowód, że zasobu o tym numerze nie ma.
+  LIFE_ABSENT = 1;
+  // Zasób działa.
+  LIFE_OPEN = 2;
+  // Zasób zamknięty, a właściciel może go jeszcze otworzyć: danych nie wolno używać ani kasować.
+  LIFE_CLOSED = 3;
+  // Zasób zamknięty na zawsze: dane wolno i trzeba skasować. Tylko tę wartość wolno czytać jako
+  // zgodę na kasowanie.
+  LIFE_DELETED = 4;
+}
+
+// Pytanie o wpisy zasobów.
+message ResourcesRequest {
+  // Numery zasobów.
+  repeated uint64 ids = 1;
+}
+
+// Wpisy zasobów, wszystkie z jednego stanu.
+message ResourcesResponse {
+  // Stan, z którego są wpisy.
+  At at = 1;
+  // Po jednym na numer, w kolejności pytania.
+  repeated Found found = 2;
+}
+
+// Zasób o jednym numerze.
+message Found {
+  // Numer z pytania.
+  uint64 id = 1;
+  // Życie zasobu.
+  Life life = 2;
+  // Czy wpis wskazuje usługę za tym strażnikiem. Gdy nie, zasób trzyma inna usługa i ta mu odmawia.
+  bool here = 3;
+  // Wpis; puste przy LIFE_ABSENT. `type` to pełna nazwa usługi proto, np. `aura.xs3.v1.Bucket`.
+  aura.resource.v1.Resource resource = 4;
+}
+
+// Pytanie o miejsce usługi.
+message LocateRequest {
+  // Tożsamość usługi.
+  oneof service {
+    // Numer.
+    uint64 number = 1;
+    // Pełna nazwa, np. `mania/echo`.
+    string name = 2;
+  }
+}
+
+// Miejsce, w którym działa usługa.
+message LocateResponse {
+  // Stan, z którego jest odpowiedź.
+  At at = 1;
+  // Numer tożsamości usługi.
+  uint64 number = 2;
+  // Pełna nazwa tożsamości usługi.
+  string name = 3;
+  // Typ usługi z jej wpisu, pełna nazwa usługi proto.
+  string type = 4;
+  // Najem, na którym działa usługa, w jedynej formie `owner/dseq/gseq/oseq/provider`; puste, gdy
+  // działa w miejscu poza najmem.
+  string lease = 5;
+  // Miejsce poza najmem, `provider/nazwa`; puste, gdy usługa działa na najmie.
+  string place = 6;
+  // Adres `host:port`, pod którym łączy się dzwoniący.
+  string address = 7;
+  // `sequence` wiązania usługi, z którego jest odpowiedź.
+  uint64 binding_sequence = 8;
+  // Wysokość aury, od której strażnik widzi obecne wiązanie własnej usługi. Dzwoniący za nim
+  // podpisuje dopiero wtedy, gdy wołany strażnik widzi co najmniej tę wysokość.
+  uint64 bound_since = 9;
+}

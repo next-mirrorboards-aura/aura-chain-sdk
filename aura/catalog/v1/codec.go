@@ -14,7 +14,7 @@ func RegisterInterfaces(registry codectypes.InterfaceRegistry) {
 		&MsgPublishRequest{},
 		&MsgUpdateParamsRequest{},
 		&MsgPinPolicyRequest{},
-		&MsgBindLeaseRequest{},
+		&MsgBindServiceRequest{},
 	)
 	msgservice.RegisterMsgServiceDesc(registry, &_Msg_serviceDesc)
 }
@@ -25,5 +25,5 @@ func RegisterLegacyAminoCodec(cdc *codec.LegacyAmino) {
 	legacy.RegisterAminoMsg(cdc, &MsgPublishRequest{}, "aura/catalog/MsgPublish")
 	legacy.RegisterAminoMsg(cdc, &MsgUpdateParamsRequest{}, "aura/catalog/MsgUpdateParams")
 	legacy.RegisterAminoMsg(cdc, &MsgPinPolicyRequest{}, "aura/catalog/MsgPinPolicy")
-	legacy.RegisterAminoMsg(cdc, &MsgBindLeaseRequest{}, "aura/catalog/MsgBindLease")
+	legacy.RegisterAminoMsg(cdc, &MsgBindServiceRequest{}, "aura/catalog/MsgBindService")
 }

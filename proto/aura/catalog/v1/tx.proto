@@ -23,9 +23,10 @@ service Msg {
   // z Mirrorboards, udowodnionej najnowszym korzeniem przypiętego klienta mirrorlink (FW-282).
   // Wnosi je dowolne konto aury.
   rpc PinPolicy(MsgPinPolicyRequest) returns (MsgPinPolicyResponse);
-  // BindLease wiąże usługę z najmem, który ją obsługuje (albo odwołuje wiązanie), podpisem klucza
-  // jej tożsamości z Mirrorboards (FW-316). Wnosi je właściciel najmu; odwołanie dowolne konto.
-  rpc BindLease(MsgBindLeaseRequest) returns (MsgBindLeaseResponse);
+  // BindService wiąże usługę z najmem albo z miejscem u providera, które ją obsługuje (albo odwołuje
+  // wiązanie), podpisem klucza jej tożsamości z Mirrorboards (FW-316). Wnosi je właściciel najmu
+  // albo konto providera z miejsca; odwołanie dowolne konto.
+  rpc BindService(MsgBindServiceRequest) returns (MsgBindServiceResponse);
 }
 
 // Publikacja wersji typu.
@@ -88,12 +89,12 @@ message MsgPinPolicyResponse {
   uint64 sequence = 1;
 }
 
-// Wiązanie usługi z najmem.
-message MsgBindLeaseRequest {
+// Wiązanie usługi z najmem albo z miejscem.
+message MsgBindServiceRequest {
   option (cosmos.msg.v1.signer) = "signer";
-  option (amino.name) = "aura/catalog/MsgBindLease";
+  option (amino.name) = "aura/catalog/MsgBindService";
 
-  // Konto aury, które wnosi wiązanie: właściciel najmu z treści.
+  // Konto aury, które wnosi wiązanie: właściciel najmu albo provider miejsca z treści.
   string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
   // Numer tożsamości usługi; ten sam co w treści.
   uint64 service = 2;
@@ -110,7 +111,7 @@ message MsgBindLeaseRequest {
 }
 
 // Przyjęte wiązanie.
-message MsgBindLeaseResponse {
+message MsgBindServiceResponse {
   // Liczba przyjętych wiązań i odwołań usługi po tym.
   uint64 sequence = 1;
 }

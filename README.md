@@ -111,34 +111,63 @@ TestPinVectors ./aura/catalog/v1 -update-pin`); Rust sprawdza na nich klucz przy
 dekodowanie. Limit gazu transakcji przypięcia w narzędziu to `PinMaxGas` z zapasem
 `PinGasAdjustment` (`gas.go`); sprawdza go test gazu w aura-node.
 
-### Wiązanie z najmem
+### Wiązanie z najmem albo z miejscem
 
-Usługa mówi, który najem ją obsługuje (FW-316), wiadomością `MsgBindLeaseRequest` (Amino
-`aura/catalog/MsgBindLease`). Podpis, dowód tożsamości, licznik, termin i gaz idą tą samą ścieżką
-co przy przypięciu (`signed.go`), z własną domeną `aura/catalog/binding/v1` i własnym licznikiem:
+Usługa mówi, gdzie działa (FW-316, FW-326), wiadomością `MsgBindServiceRequest` (Amino
+`aura/catalog/MsgBindService`). Podpis, dowód tożsamości, licznik, termin i gaz idą tą samą ścieżką
+co przy przypięciu (`signed.go`), z własną domeną `aura/catalog/binding/v2` i własnym licznikiem.
+`content` to bajty `BindingContent` z łańcuchami, usługą, licznikiem, terminem i jedną z trzech
+postaci (`CheckBinding`):
 
-- `content` to bajty `BindingContent{aura_chain_id, mirrorboards_chain_id, service, lease,
-  manifest_service, guard_config_hash, sequence, expires_at}`. `lease` to najem w jedynej formie
-  `owner/dseq/gseq/oseq/provider` (`attestation.ParseLease`), tej samej co w `AURA_CELL_LEASE`,
-  `manifest_service` nazwa usługi w manifeście najmu, a `guard_config_hash` skrót jawnej
-  konfiguracji strażnika (FW-306). Pusty `lease` odwołuje wiązanie i wtedy puste są też dwa
-  pozostałe pola (`CheckBinding`);
-- wiązanie wnosi właściciel najmu z treści (`ErrLeaseOwner`, kod 17), więc cudza transakcja nie
-  wyprzedzi tej, która razem z wiązaniem zakłada najem; odwołanie wnosi dowolne konto.
+- **najem**: `lease` w jedynej formie `owner/dseq/gseq/oseq/provider` (`attestation.ParseLease`), tej
+  samej co w `AURA_CELL_LEASE`, i `manifest_service`, nazwa usługi w manifeście najmu;
+- **miejsce wspólnej usługi u providera, poza najmem**: `place` w jedynej formie `provider/nazwa`
+  (`ParsePlace`), `address`, czyli `host:port` w jedynym zapisie (`address.ParseEndpoint`), i najwyżej
+  jeden `sealing_key`, klucz X25519, którym pieczętuje się dla tej usługi (`CheckSealingKey`);
+- **odwołanie**: żadnego z tych pól.
 
-Katalog nie zna rynku: nie sprawdza, czy najem istnieje i jest aktywny. Robi to każdy, kto czyta
-wiązanie. Łańcuch zapisuje `Binding` pod `0x05 ‖ usługa` (BE), emituje `EventLeaseBound`,
-a zapytanie `Binding` zwraca wpis (pusty, gdy go nie ma). `Bindings` daje wszystkie wiązania
-rosnąco po numerze usługi, z odwołanymi (pusty najem), najwyżej 100 na stronę
+Obie pierwsze mają `guard_config_hash`, skrót jawnej konfiguracji strażnika (FW-306), a pola jednej
+postaci nie występują z polami drugiej. Wiązanie wnosi właściciel najmu albo provider miejsca
+z treści (`At.Account`, `ErrBindingAccount`, kod 17), więc cudza transakcja nie wyprzedzi tej, która
+razem z wiązaniem zakłada najem; odwołanie wnosi dowolne konto.
+
+Katalog nie zna rynku ani providerów: nie sprawdza, czy najem jest aktywny i czy pod adresem miejsca
+coś odpowiada. Robi to każdy, kto czyta wiązanie. Łańcuch zapisuje `Binding` pod `0x05 ‖ usługa`
+(BE), emituje `EventServiceBound`, a zapytanie `Binding` zwraca wpis (pusty, gdy go nie ma).
+`Bindings` daje wszystkie wiązania rosnąco po numerze usługi, z odwołanymi, najwyżej 100 na stronę
 (`MaxBindingsPerPage`), bez liczenia wszystkich: `count_total` jest odrzucane. Czyta je nadawca
 sekretów (FW-316).
 
 W Rust wiąże i czyta moduł `binding`. `binding::proven` sprawdza dowód wpisu albo jego braku,
-a `Binding::serving(chain, key)` daje najem dopiero wtedy, gdy łańcuch Mirrorboards i klucz są
-tymi, które wołający widzi na najnowszym zaufanym stanie. Wynik, `Serving`, nie ma innego
-konstruktora, więc adres usługi, najem i skrót konfiguracji nie wezmą się z niesprawdzonej
-odpowiedzi. Wektory podpisu i dowodów są w `testdata/catalog/binding.json` (`go test
+a `Binding::serving(chain, key)` daje cel (`Target`, z `At::Lease` albo `At::Place`) dopiero wtedy,
+gdy łańcuch Mirrorboards i klucz są tymi, które wołający widzi na najnowszym zaufanym stanie. Wynik,
+`Serving`, nie ma innego konstruktora, więc adres usługi, najem i skrót konfiguracji nie wezmą się
+z niesprawdzonej odpowiedzi. Wektory podpisu i dowodów są w `testdata/catalog/binding.json` (`go test
 ./aura/catalog/v1 -run TestBindingVectors -args -update-binding`).
+
+### Rejestr zasobów
+
+Moduł `resource` trzyma wpisy zasobów wspólnych usług (FW-326): czyj jest zasób, jakiego typu,
+u której usługi, w jakim jest stanie i jaki ma opis. Wpis zakłada i zmienia `MsgWriteRequest`,
+podpisany kluczem tożsamości właściciela, najwyższego poziomu, w domenie `aura/resource/write/v1`.
+Sprawdzenia są te same co przy przypięciu i wiązaniu, z tymi samymi kodami odmów.
+
+- `content` to bajty `WriteContent`: cały wynikowy wpis, numer zasobu (0 zakłada nowy), licznik
+  i termin. Licznik jest jeden dla wszystkich zapisów właściciela, więc także założenie, które nie
+  zna jeszcze numeru, przechodzi raz.
+- Płatnik, typ i usługa nie zmieniają się nigdy. Nowy opis ma następną wersję i inny skrót,
+  a zmienia się tylko w zasobie, który po zapisie jest otwarty.
+- Zamknięcie podaje `delete_from`, czas w sekundach, od którego usługa kasuje dane; wcześniejszy niż
+  blok staje się czasem bloku. Do tej chwili zasób można otworzyć z powrotem, od niej wpis jest
+  ostateczny (`ErrDeleted`).
+- Właściciel ma najwyżej `max_per_owner` zasobów, razem z zamkniętymi; 0 wyłącza rejestr.
+
+Numer zasobu nie wraca do obiegu, a wpisów łańcuch nie usuwa. Wpis leży pod `0x03 ‖ numer` (BE),
+a licznik i liczba zasobów właściciela pod `0x04 ‖ numer tożsamości`. W Rust pisze i czyta moduł
+`resource`: `Resource::life` mówi z czasu nagłówka, który dowiódł wpisu, czy zasób jest otwarty,
+zamknięty czy do skasowania, i odmawia wpisu z innego łańcucha Mirrorboards albo klienta. Lista
+z węzła jest pełna, gdy ma tyle wpisów, ile mówi udowodnione `Owner.created`. Wektory są w
+`testdata/resource/vectors.json` (`go test ./aura/resource/v1 -args -update-resource`).
 
 Klient węzła w Rust: `chain::Chain` nad dowolnym transportem connectrpc, w kształcie `Chain`
 z `mirrorboards-chain-sdk`. Katalogu i konta nie czyta bez dowodu (FW-296): `proven(store, key,

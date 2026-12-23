@@ -1,19 +1,23 @@
-//! Wiązanie usługi z najmem, który ją obsługuje (FW-316): treść i podpis dla tego, kto wiąże,
+//! Wiązanie usługi z miejscem, które ją obsługuje, najmem albo miejscem u providera poza najmem
+//! (FW-316): treść i podpis dla tego, kto wiąże,
 //! i sprawdzone wiązanie dla tego, kto dzwoni, wysyła sekrety albo jest strażnikiem. Te same
 //! reguły ma Go (`catalogv1`), a obie strony czytają wektory `testdata/catalog/binding.json`.
 //!
-//! Adres, najem i skrót konfiguracji strażnika wychodzą z tego modułu tylko jako [`Serving`],
+//! Adres, najem, klucz pieczętowania i skrót konfiguracji strażnika wychodzą z tego modułu tylko jako [`Serving`],
 //! którego nie da się zbudować bez bieżącego klucza tożsamości usługi i bez dowodu wpisu; jedyny
 //! wyjątek to [`unproven`], wpis od węzła, któremu czytający ufa, tylko na localnecie (K18.6 §5).
 //! Łańcuch aury nie sprawdza, czy najem jest aktywny: robi to każdy, kto czyta wiązanie.
 
 use buffa::Message as _;
 use buffa_types::google::protobuf::Any;
+use curve25519_dalek::montgomery::MontgomeryPoint;
+use curve25519_dalek::scalar::Scalar;
 use mirrorboards_chain_sdk::proof::{self, InvalidProof, Proven};
 use mirrorboards_chain_sdk::tx;
 
+use crate::address::Endpoint;
 use crate::catalog::{self, NotAPrivateKey, ServiceProof};
-use crate::cell::lease::Lease;
+use crate::cell::lease::{Lease, check_address};
 use crate::proto::aura::catalog::v1 as proto;
 
 /// Przedrostek wiązań: numer usługi (u64 BE) → `Binding` (`catalogv1.BindingsPrefix`).
@@ -21,14 +25,17 @@ pub const PREFIX: u8 = 5;
 
 /// Domena podpisu wiązania: klucz tożsamości usługi podpisuje SHA-256(domena ‖ bajty
 /// `BindingContent`) (`catalogv1.BindingDomain`).
-pub const DOMAIN: &str = "aura/catalog/binding/v1";
+pub const DOMAIN: &str = "aura/catalog/binding/v2";
 
-/// Kod odmowy wiązania, którego najem należy do innego konta niż wysyłające
-/// (`catalogv1.ErrLeaseOwner`).
-pub const LEASE_OWNER: u32 = 17;
+/// Kod odmowy wiązania, którego najem albo miejsce należy do innego konta niż wysyłające
+/// (`catalogv1.ErrBindingAccount`).
+pub const BINDING_ACCOUNT: u32 = 17;
 
 /// Najdłuższa nazwa usługi manifestu: etykieta DNS (`catalogv1.MaxManifestServiceBytes`).
 pub const MAX_MANIFEST_SERVICE_BYTES: usize = 63;
+
+/// Najdłuższa nazwa miejsca: etykieta DNS (`catalogv1.MaxPlaceNameBytes`).
+pub const MAX_PLACE_NAME_BYTES: usize = 63;
 
 /// Długość klucza publicznego tożsamości: secp256k1 w postaci skompresowanej.
 const KEY_BYTES: usize = 33;
@@ -46,14 +53,7 @@ pub struct NotAManifestService(String);
 impl ManifestService {
     /// Nazwa z tekstu `text` (`catalogv1.CheckBinding`).
     pub fn parse(text: &str) -> Result<Self, NotAManifestService> {
-        let bytes = text.as_bytes();
-        let holds = bytes.len() <= MAX_MANIFEST_SERVICE_BYTES
-            && bytes.first().is_some_and(u8::is_ascii_lowercase)
-            && bytes.last() != Some(&b'-')
-            && bytes
-                .iter()
-                .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'));
-        if !holds {
+        if !is_label(text, MAX_MANIFEST_SERVICE_BYTES) {
             return Err(NotAManifestService(text.to_owned()));
         }
         Ok(Self(text.to_owned()))
@@ -65,15 +65,165 @@ impl ManifestService {
     }
 }
 
-/// Co wskazuje wiązanie: najem, usługa jego manifestu i jawna konfiguracja strażnika.
+/// Czy `text` to etykieta DNS, która zaczyna się od litery, najwyżej `most` bajtów.
+fn is_label(text: &str, most: usize) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() <= most
+        && bytes.first().is_some_and(u8::is_ascii_lowercase)
+        && bytes.last() != Some(&b'-')
+        && bytes
+            .iter()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+}
+
+/// Miejsce, w którym provider prowadzi wspólną usługę poza najmem: jego konto i nazwa, którą sam
+/// nadał (`catalogv1.Place`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    provider: String,
+    name: String,
+}
+
+/// Tekst, który nie jest miejscem wspólnej usługi.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0:?} is not a place of a shared service: provider/name")]
+pub struct NotAPlace(String);
+
+impl Place {
+    /// Miejsce z tekstu `provider/nazwa`, tylko w jedynej formie (`catalogv1.ParsePlace`): kanoniczny
+    /// adres konta aury i etykieta DNS, która zaczyna się od litery.
+    pub fn parse(text: &str) -> Result<Self, NotAPlace> {
+        text.split_once('/')
+            .filter(|(provider, name)| {
+                check_address(provider).is_ok() && is_label(name, MAX_PLACE_NAME_BYTES)
+            })
+            .map(|(provider, name)| Self {
+                provider: provider.to_owned(),
+                name: name.to_owned(),
+            })
+            .ok_or_else(|| NotAPlace(text.to_owned()))
+    }
+
+    /// Konto providera.
+    pub fn provider(&self) -> &str {
+        &self.provider
+    }
+
+    /// Nazwa miejsca u tego providera.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// Miejsce w jedynej formie, którą czyta [`Place::parse`].
+impl std::fmt::Display for Place {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}/{}", self.provider, self.name)
+    }
+}
+
+/// Klucz publiczny X25519, do którego pieczętuje się koperty dla usługi kluczy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SealingKey([u8; 32]);
+
+/// Bajty, które nie są kluczem pieczętowania.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("not an X25519 key to seal to")]
+pub struct NotASealingKey;
+
+impl SealingKey {
+    /// Klucz z 32 bajtów współrzędnej u (`catalogv1.CheckSealingKey`): w jedynym zapisie, czyli
+    /// mniejszej od 2^255 − 19 i bez najwyższego bitu, i nie punkt małego rzędu, z którym wspólny
+    /// sekret jest zerem, więc kopertę otworzyłby każdy.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, NotASealingKey> {
+        let bytes: [u8; 32] = bytes.try_into().map_err(|_| NotASealingKey)?;
+        let point = MontgomeryPoint(bytes);
+        // Mnożenie przez 8 zeruje dokładnie punkty małego rzędu krzywej i jej skręcenia: ich rzędy to
+        // 1, 2, 4 i 8.
+        let small = (point * Scalar::from(8u8)).0 == [0; 32];
+        if small || !is_reduced(&bytes) {
+            return Err(NotASealingKey);
+        }
+        Ok(Self(bytes))
+    }
+
+    /// Bajty klucza.
+    pub fn to_bytes(&self) -> [u8; 32] {
+        self.0
+    }
+}
+
+/// Czy `bytes` (little-endian) to liczba mniejsza od 2^255 − 19: bajty 0xed, 30 razy 0xff i 0x7f.
+fn is_reduced(bytes: &[u8; 32]) -> bool {
+    let mut prime = [0xff; 32];
+    (prime[0], prime[31]) = (0xed, 0x7f);
+    bytes.iter().rev().lt(prime.iter().rev())
+}
+
+/// Co wskazuje wiązanie: gdzie działa usługa i jaką jawną konfigurację ma jej strażnik.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
+    /// Najem albo miejsce poza najmem.
+    pub at: At,
+    /// Skrót jawnej konfiguracji strażnika ([`crate::cell::guard_config::GuardConfig::hash`]).
+    pub guard_config_hash: [u8; 32],
+}
+
+/// Gdzie działa usługa. Dwa warianty, a nie dwa pola: nikt nie przeczyta miejsca jako najmu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum At {
+    /// Usługa w komórce na najmie.
+    Lease(Leased),
+    /// Wspólna usługa u providera poza najmem.
+    Place(Placed),
+}
+
+/// Usługa na najmie.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leased {
     /// Najem, który obsługuje usługę.
     pub lease: Lease,
     /// Nazwa usługi w manifeście najmu.
     pub manifest_service: ManifestService,
-    /// Skrót jawnej konfiguracji strażnika ([`crate::cell::guard_config::GuardConfig::hash`]).
-    pub guard_config_hash: [u8; 32],
+}
+
+/// Wspólna usługa poza najmem.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    /// Miejsce u providera.
+    pub place: Place,
+    /// Adres strażnika usługi. Łańcuch nie sprawdza jego zasięgu: dzwoniący bierze host tylko przez
+    /// [`crate::address::dial`].
+    pub address: Endpoint,
+    /// Klucz pieczętowania; ma go tylko usługa kluczy.
+    pub sealing_key: Option<SealingKey>,
+}
+
+impl At {
+    /// Usługa na najmie; `None`, gdy działa w miejscu poza najmem.
+    pub fn leased(&self) -> Option<&Leased> {
+        match self {
+            Self::Lease(leased) => Some(leased),
+            Self::Place(_) => None,
+        }
+    }
+
+    /// Wspólna usługa poza najmem; `None`, gdy działa na najmie.
+    pub fn placed(&self) -> Option<&Placed> {
+        match self {
+            Self::Lease(_) => None,
+            Self::Place(placed) => Some(placed),
+        }
+    }
+
+    /// Konto aury, które wnosi wiązanie z tym miejscem (`catalogv1.At.Account`): właściciel najmu
+    /// albo provider miejsca.
+    pub fn account(&self) -> &str {
+        match self {
+            Self::Lease(leased) => leased.lease.owner(),
+            Self::Place(placed) => placed.place.provider(),
+        }
+    }
 }
 
 /// Sieć i usługa, dla której podpisuje się wiązanie, z licznikiem i terminem.
@@ -94,27 +244,32 @@ pub struct Scope<'a> {
 /// Zakodowana treść wiązania z `target`, a przy `None` odwołania, którą podpisuje klucz
 /// tożsamości usługi ([`sign`]).
 pub fn content(scope: Scope<'_>, target: Option<&Target>) -> Vec<u8> {
-    let (lease, manifest_service, guard_config_hash) = target
-        .map(|target| {
-            (
-                target.lease.to_string(),
-                target.manifest_service.0.clone(),
-                target.guard_config_hash.to_vec(),
-            )
-        })
-        .unwrap_or_default();
-    proto::BindingContent {
+    let mut content = proto::BindingContent {
         aura_chain_id: scope.aura_chain_id.to_owned(),
         mirrorboards_chain_id: scope.mirrorboards_chain_id.to_owned(),
         service: scope.service,
-        lease,
-        manifest_service,
-        guard_config_hash,
         sequence: scope.accepted,
         expires_at: scope.expires_at,
         ..Default::default()
+    };
+    if let Some(target) = target {
+        content.guard_config_hash = target.guard_config_hash.to_vec();
+        match &target.at {
+            At::Lease(leased) => {
+                content.lease = leased.lease.to_string();
+                content.manifest_service = leased.manifest_service.0.clone();
+            }
+            At::Place(placed) => {
+                content.place = placed.place.to_string();
+                content.address = placed.address.to_string();
+                content.sealing_key = placed
+                    .sealing_key
+                    .map(|key| key.to_bytes().to_vec())
+                    .unwrap_or_default();
+            }
+        }
     }
-    .encode_to_vec()
+    content.encode_to_vec()
 }
 
 /// Treść wiązania przeczytana z podpisywanych bajtów.
@@ -130,7 +285,7 @@ pub struct Content {
     pub accepted: u64,
     /// Koniec ważności podpisu w sekundach Unix.
     pub expires_at: u64,
-    /// Najem; `None` odwołuje wiązanie.
+    /// Gdzie działa usługa; `None` odwołuje wiązanie.
     pub target: Option<Target>,
 }
 
@@ -138,7 +293,14 @@ impl Content {
     /// Treść, z której [`content`] robi dokładnie `bytes`; `None` dla każdych innych bajtów.
     pub fn read(bytes: &[u8]) -> Option<Self> {
         let read = proto::BindingContent::decode_from_slice(bytes).ok()?;
-        let target = target(&read.lease, &read.manifest_service, &read.guard_config_hash)?;
+        let target = target(Fields {
+            lease: &read.lease,
+            manifest_service: &read.manifest_service,
+            place: &read.place,
+            address: &read.address,
+            sealing_key: &read.sealing_key,
+            guard_config_hash: &read.guard_config_hash,
+        })?;
         let read = Self {
             aura_chain_id: read.aura_chain_id,
             mirrorboards_chain_id: read.mirrorboards_chain_id,
@@ -158,15 +320,59 @@ impl Content {
     }
 }
 
-/// Cel wiązania z jego pól: cały najem albo nic; inne pola to `None` na zewnątrz.
-fn target(lease: &str, service: &str, guard_config_hash: &[u8]) -> Option<Option<Target>> {
-    if lease.is_empty() {
-        return (service.is_empty() && guard_config_hash.is_empty()).then_some(None);
-    }
+/// Pola wiązania, które mówią, gdzie działa usługa: te same w treści i w stanie.
+struct Fields<'a> {
+    lease: &'a str,
+    manifest_service: &'a str,
+    place: &'a str,
+    address: &'a str,
+    sealing_key: &'a [u8],
+    guard_config_hash: &'a [u8],
+}
+
+/// Cel wiązania z jego pól (`catalogv1.CheckBinding`): cały najem, całe miejsce albo nic; inne pola to
+/// `None` na zewnątrz.
+fn target(fields: Fields<'_>) -> Option<Option<Target>> {
+    let at = match fields {
+        Fields {
+            lease: "",
+            manifest_service: "",
+            place: "",
+            address: "",
+            sealing_key: [],
+            guard_config_hash: [],
+        } => return Some(None),
+        Fields {
+            lease,
+            manifest_service,
+            place: "",
+            address: "",
+            sealing_key: [],
+            ..
+        } => At::Lease(Leased {
+            lease: Lease::parse(lease).ok()?,
+            manifest_service: ManifestService::parse(manifest_service).ok()?,
+        }),
+        Fields {
+            lease: "",
+            manifest_service: "",
+            place,
+            address,
+            sealing_key,
+            ..
+        } => At::Place(Placed {
+            place: Place::parse(place).ok()?,
+            address: Endpoint::parse(address).ok()?,
+            sealing_key: match sealing_key {
+                [] => None,
+                key => Some(SealingKey::from_bytes(key).ok()?),
+            },
+        }),
+        _ => return None,
+    };
     Some(Some(Target {
-        lease: Lease::parse(lease).ok()?,
-        manifest_service: ManifestService::parse(service).ok()?,
-        guard_config_hash: guard_config_hash.try_into().ok()?,
+        at,
+        guard_config_hash: fields.guard_config_hash.try_into().ok()?,
     }))
 }
 
@@ -176,7 +382,7 @@ pub fn sign(content: &[u8], private_key: &[u8]) -> Result<[u8; 64], NotAPrivateK
     catalog::sign_content(DOMAIN, content, private_key)
 }
 
-/// Wiadomość wiązania z konta aury `signer`, właściciela najmu: treść, podpis klucza tożsamości
+/// Wiadomość wiązania z konta aury `signer`, właściciela najmu albo providera miejsca: treść, podpis klucza tożsamości
 /// usługi i dowód jej tożsamości.
 pub fn message(
     signer: &str,
@@ -185,7 +391,7 @@ pub fn message(
     signature: &[u8; 64],
     proof: ServiceProof,
 ) -> Any {
-    tx::message(&proto::MsgBindLeaseRequest {
+    tx::message(&proto::MsgBindServiceRequest {
         signer: signer.to_owned(),
         service,
         content: content.to_vec(),
@@ -225,7 +431,7 @@ pub struct Binding {
     key: Vec<u8>,
 }
 
-/// Dlaczego wiązanie nie mówi, który najem obsługuje usługę.
+/// Dlaczego wiązanie nie mówi, gdzie działa usługa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum NotServing {
     /// Wiązanie jest odwołane.
@@ -239,7 +445,7 @@ pub enum NotServing {
     AnotherKey,
 }
 
-/// Najem, na który wskazuje usługa: z udowodnionego wiązania podpisanego jej bieżącym kluczem. Nie
+/// Miejsce, na które wskazuje usługa: z udowodnionego wiązania podpisanego jej bieżącym kluczem. Nie
 /// da się go zbudować inaczej niż przez [`Binding::serving`]. Nie mówi, że najem jest aktywny:
 /// zanim wołający wyśle tam wywołanie albo sekret, dowodzi też stanu najmu na rynku aury.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -260,7 +466,7 @@ impl Serving {
         self.sequence
     }
 
-    /// Najem, usługa manifestu i skrót konfiguracji strażnika.
+    /// Najem albo miejsce i skrót konfiguracji strażnika.
     pub fn target(&self) -> &Target {
         &self.target
     }
@@ -272,13 +478,13 @@ impl Binding {
         self.sequence
     }
 
-    /// Najem z wiązania; `None`, gdy usługa je odwołała. Nie mówi, że najem obsługuje usługę: to mówi
+    /// Cel wiązania; `None`, gdy usługa je odwołała. Nie mówi, że usługa tam działa: to mówi
     /// dopiero [`Binding::serving`].
     pub fn target(&self) -> Option<&Target> {
         self.target.as_ref()
     }
 
-    /// Najem, który obsługuje usługę, gdy wiązanie pochodzi z łańcucha `mirrorboards_chain_id`
+    /// Miejsce, w którym działa usługa, gdy wiązanie pochodzi z łańcucha `mirrorboards_chain_id`
     /// i podpisał je `identity_key`, bieżący klucz tożsamości usługi z najnowszego zaufanego stanu
     /// Mirrorboards; świeżość tego stanu to sprawa wołającego. Klienta IBC z wpisu nie trzeba
     /// porównywać (inaczej niż przy przypięciu): klient innego łańcucha mógłby podstawić tylko
@@ -340,7 +546,7 @@ pub fn unproven(service: u64, entry: &[u8]) -> Option<Binding> {
 }
 
 /// Wiązanie z bajtów wpisu, w kształcie, jaki zapisuje łańcuch: licznik od 1, łańcuch i klucz, które
-/// go podpisały, i cały najem albo nic (`catalogv1.CheckBinding`).
+/// go podpisały, i cel według [`target`].
 fn decode(service: u64, bytes: &[u8]) -> Option<Binding> {
     let stored = proto::Binding::decode_from_slice(bytes).ok()?;
     if stored.sequence == 0
@@ -349,11 +555,14 @@ fn decode(service: u64, bytes: &[u8]) -> Option<Binding> {
     {
         return None;
     }
-    let target = target(
-        &stored.lease,
-        &stored.manifest_service,
-        &stored.guard_config_hash,
-    )?;
+    let target = target(Fields {
+        lease: &stored.lease,
+        manifest_service: &stored.manifest_service,
+        place: &stored.place,
+        address: &stored.address,
+        sealing_key: &stored.sealing_key,
+        guard_config_hash: &stored.guard_config_hash,
+    })?;
     Some(Binding {
         service,
         target,

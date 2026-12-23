@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+// Transakcje rejestru zasobów.
+package aura.resource.v1;
+
+import "amino/amino.proto";
+import "aura/catalog/v1/proof.proto";
+import "aura/resource/v1/resource.proto";
+import "cosmos/msg/v1/msg.proto";
+import "cosmos_proto/cosmos.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/resource/v1;resourcev1";
+
+// Msg zmienia rejestr zasobów.
+service Msg {
+  option (cosmos.msg.v1.service) = true;
+
+  // Write zakłada wpis zasobu albo go zmienia (opis, zamknięcie, cofnięcie zamknięcia) podpisem
+  // klucza tożsamości właściciela z Mirrorboards, udowodnionej korzeniem przypiętego klienta
+  // mirrorlink. Wnosi go dowolne konto aury.
+  rpc Write(MsgWriteRequest) returns (MsgWriteResponse);
+  // UpdateParams zmienia parametry modułu; tylko przez zarząd łańcucha.
+  rpc UpdateParams(MsgUpdateParamsRequest) returns (MsgUpdateParamsResponse);
+}
+
+// Zapis wpisu zasobu.
+message MsgWriteRequest {
+  option (cosmos.msg.v1.signer) = "signer";
+  option (amino.name) = "aura/resource/MsgWrite";
+
+  // Konto aury, które wnosi zapis i płaci za niego.
+  string signer = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // Numer tożsamości właściciela; ten sam co w treści.
+  uint64 owner = 2;
+  // Zakodowana treść WriteContent, najwyżej 1 KiB.
+  bytes content = 3;
+  // Podpis treści kluczem tożsamości właściciela: 64 bajty r||s z niskim s.
+  bytes signature = 4;
+  // Zakodowana tożsamość właściciela (`mirrorboards.identity.v1.Identity`) z magazynu Mirrorboards.
+  bytes identity = 5;
+  // Wysokość Mirrorboards H zapytania o tożsamość; jak w `aura.catalog.v1.MsgPinPolicyRequest`.
+  uint64 identity_height = 6;
+  // Dowód ICS23 tożsamości na wysokości H: dokładnie dwie operacje.
+  repeated aura.catalog.v1.ProofOp proof = 7;
+}
+
+// Przyjęty zapis.
+message MsgWriteResponse {
+  // Numer zasobu; przy założeniu ten, który nadał łańcuch.
+  uint64 id = 1;
+  // Liczba przyjętych zapisów właściciela po tym.
+  uint64 sequence = 2;
+}
+
+// Zmiana parametrów modułu.
+message MsgUpdateParamsRequest {
+  option (cosmos.msg.v1.signer) = "authority";
+  option (amino.name) = "aura/resource/MsgUpdateParams";
+
+  // Adres zarządu łańcucha: konto modułu gov, tak jak w modułach Akasha.
+  string authority = 1 [(cosmos_proto.scalar) = "cosmos.AddressString"];
+  // Nowe parametry, wszystkie naraz.
+  Params params = 2 [(amino.dont_omitempty) = true];
+}
+
+// Parametry zmienione.
+message MsgUpdateParamsResponse {}

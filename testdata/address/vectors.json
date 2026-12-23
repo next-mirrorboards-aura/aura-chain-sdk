@@ -1,5 +1,5 @@
 {
-  "description": "x calls a service at the ingress host of its lease and the sender of the secrets calls the gateway of a provider; both take the host and its address only by these rules (K18.7 section 4). Go (package aura/address) and Rust (aura_chain_sdk::address) take exactly the cases with no refusal. Run from the repository root: A host is a DNS name in small letters, never an address: labels of letters, digits and hyphens, no hyphen at an edge, at most 63 bytes each and 253 in all, no dot at the end, and a last label that begins with a letter; outside aura-localnet it has at least two labels, since a resolver would put a search domain after one label alone (the caller asks DNS for the host with a dot at its end). On aura-localnet, a reach the caller names, never one it guesses from a name, the host is localhost or under it, the caller asks no DNS and connects to 127.0.0.1. On every other aura the caller connects to one address of the host from DNS, and only when every address of the answer is public: an IPv4 address outside the blocks below, an IPv6 address in 2000::/3 outside the blocks below, or an IPv4 address written in IPv6 (mapped ::ffff:0:0/96, which the caller dials as IPv4, or the NAT64 prefix 64:ff9b::/96) whose IPv4 address is public, and when the answer has at most 16 distinct addresses in their form to dial. The one address is the least of them: every IPv4 address before every IPv6 address, and within a family by the bytes of the address, whatever the order of the answer. A refusal names host, no_address (DNS gave none), resolved (an address given on aura-localnet), address (the first address that is not public) or too_many (more than 16 distinct addresses), the first of them that holds in this order.",
+  "description": "x calls a service at the ingress host of its lease and the sender of the secrets calls the gateway of a provider; both take the host and its address only by these rules (K18.7 section 4). Go (package aura/address) and Rust (aura_chain_sdk::address) take exactly the cases with no refusal. Run from the repository root: A host is a DNS name in small letters, never an address: labels of letters, digits and hyphens, no hyphen at an edge, at most 63 bytes each and 253 in all, no dot at the end, and a last label that begins with a letter; outside aura-localnet it has at least two labels, since a resolver would put a search domain after one label alone (the caller asks DNS for the host with a dot at its end). On aura-localnet, a reach the caller names, never one it guesses from a name, the host is localhost or under it, the caller asks no DNS and connects to 127.0.0.1. On every other aura the caller connects to one address of the host from DNS, and only when every address of the answer is public: an IPv4 address outside the blocks below, an IPv6 address in 2000::/3 outside the blocks below, or an IPv4 address written in IPv6 (mapped ::ffff:0:0/96, which the caller dials as IPv4, or the NAT64 prefix 64:ff9b::/96) whose IPv4 address is public, and when the answer has at most 16 distinct addresses in their form to dial. The one address is the least of them: every IPv4 address before every IPv6 address, and within a family by the bytes of the address, whatever the order of the answer. A refusal names host, no_address (DNS gave none), resolved (an address given on aura-localnet), address (the first address that is not public) or too_many (more than 16 distinct addresses), the first of them that holds in this order. An endpoint, the address of the guard of a shared service in its binding, is host:port: a host by the rule of the name, whatever its reach, and a port from 1 to 65535 in decimal without a leading zero.",
   "addresses": [
     {
       "address": "1.1.1.1",
@@ -1200,6 +1200,160 @@
       ],
       "refused": "host",
       "dial": null
+    }
+  ],
+  "endpoints": [
+    {
+      "endpoint": "xs3.provider.example:8443",
+      "accepted": true
+    },
+    {
+      "endpoint": "localhost:1",
+      "accepted": true
+    },
+    {
+      "endpoint": "xs3.localhost:65535",
+      "accepted": true
+    },
+    {
+      "endpoint": "xs3:8443",
+      "accepted": true
+    },
+    {
+      "endpoint": "a.b0:80",
+      "accepted": true
+    },
+    {
+      "endpoint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example:443",
+      "accepted": true
+    },
+    {
+      "endpoint": "",
+      "accepted": false
+    },
+    {
+      "endpoint": ":",
+      "accepted": false
+    },
+    {
+      "endpoint": ":443",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:0",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:65536",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:99999",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:18446744073709551617",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:080",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:+80",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:-1",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:80 ",
+      "accepted": false
+    },
+    {
+      "endpoint": " provider.example:80",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:80\n",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:8_0",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:0x50",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:https",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:80:80",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:\u0661",
+      "accepted": false
+    },
+    {
+      "endpoint": "Provider.example:443",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example.:443",
+      "accepted": false
+    },
+    {
+      "endpoint": "https://provider.example:443",
+      "accepted": false
+    },
+    {
+      "endpoint": "user@provider.example:443",
+      "accepted": false
+    },
+    {
+      "endpoint": "provider.example:443/",
+      "accepted": false
+    },
+    {
+      "endpoint": "127.0.0.1:443",
+      "accepted": false
+    },
+    {
+      "endpoint": "[::1]:443",
+      "accepted": false
+    },
+    {
+      "endpoint": "::1:443",
+      "accepted": false
+    },
+    {
+      "endpoint": "1:443",
+      "accepted": false
+    },
+    {
+      "endpoint": "a.1:443",
+      "accepted": false
+    },
+    {
+      "endpoint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example:443",
+      "accepted": false
+    },
+    {
+      "endpoint": "a_b.example:443",
+      "accepted": false
     }
   ]
 }
