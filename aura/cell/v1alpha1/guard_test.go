@@ -364,6 +364,7 @@ type guardValues struct {
 	MostCalls               uint64            `json:"most_calls"`
 	DefaultMaxCalls         uint64            `json:"default_max_calls"`
 	DefaultCallsPerIdentity uint64            `json:"default_calls_per_identity"`
+	CallsPerConnection      uint32            `json:"calls_per_connection"`
 	Envelope                [][2]string       `json:"envelope"`
 	Cases                   []guardValuesCase `json:"cases"`
 }
@@ -400,7 +401,8 @@ func TestTheValuesOfTheEnvelopeHaveOneForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	if vectors.MostCalls != v1alpha1.GuardMostCalls || vectors.DefaultMaxCalls != v1alpha1.GuardDefaultMaxCalls ||
-		vectors.DefaultCallsPerIdentity != v1alpha1.GuardDefaultCallsPerIdentity {
+		vectors.DefaultCallsPerIdentity != v1alpha1.GuardDefaultCallsPerIdentity ||
+		vectors.CallsPerConnection != v1alpha1.GuardCallsPerConnection {
 		t.Errorf("the limits of calls %+v", vectors)
 	}
 	if len(vectors.Cases) < 200 {

@@ -93,6 +93,10 @@ pub const DEFAULT_MAX_CALLS: u64 = 128;
 /// Przydział wywołań jednej tożsamości, gdy koperta go nie podaje.
 pub const DEFAULT_CALLS_PER_IDENTITY: u64 = 32;
 
+/// Najwięcej wywołań na jednym połączeniu HTTP/2 ze strażnikiem (`GuardCallsPerConnection`). Brama
+/// przed nim zna tę liczbę z góry i dalsze wywołania wysyła następnym połączeniem.
+pub const CALLS_PER_CONNECTION: u32 = 16;
+
 /// Usługa samego strażnika: usługa za strażnikiem nie może nią być, bo jej metody strażnik
 /// obsługuje sam.
 pub const GUARD_SERVICE: &str = "aura.guard.v1.Guard";
@@ -679,6 +683,7 @@ mod tests {
         most_calls: u64,
         default_max_calls: u64,
         default_calls_per_identity: u64,
+        calls_per_connection: u32,
         envelope: Vec<(String, String)>,
         cases: Vec<ValuesCase>,
     }
@@ -710,6 +715,7 @@ mod tests {
             ),
             (MOST_CALLS, DEFAULT_MAX_CALLS, DEFAULT_CALLS_PER_IDENTITY)
         );
+        assert_eq!(vectors.calls_per_connection, CALLS_PER_CONNECTION);
         assert!(vectors.cases.len() >= 200);
         for case in &vectors.cases {
             let mut envelope: Vec<(String, String)> = vectors

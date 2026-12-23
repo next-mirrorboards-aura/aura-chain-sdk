@@ -258,6 +258,7 @@ def vectors():
         "most_calls": MOST_CALLS,
         "default_max_calls": 128,
         "default_calls_per_identity": 32,
+        "calls_per_connection": 16,
         "envelope": [list(pair) for pair in ENVELOPE],
         "cases": cases(),
     }

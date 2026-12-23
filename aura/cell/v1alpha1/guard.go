@@ -355,6 +355,10 @@ const (
 	GuardMostCalls               uint64 = 8191
 )
 
+// GuardCallsPerConnection to najwięcej wywołań na jednym połączeniu HTTP/2 ze strażnikiem. Brama
+// przed nim zna tę liczbę z góry i dalsze wywołania wysyła następnym połączeniem.
+const GuardCallsPerConnection uint32 = 16
+
 // GuardServiceName to usługa samego strażnika (`aura.guard.v1.Guard`): usługa za strażnikiem
 // nie może nią być, bo jej metody strażnik obsługuje sam.
 const GuardServiceName = "aura.guard.v1.Guard"
