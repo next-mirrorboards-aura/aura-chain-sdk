@@ -1,0 +1,69 @@
+{
+  "vectors": [
+    {
+      "name": "empty object",
+      "input": "{ }",
+      "canonical": "{}"
+    },
+    {
+      "name": "empty list",
+      "input": "[ ]",
+      "canonical": "[]"
+    },
+    {
+      "name": "literals",
+      "input": "[ null , true , false ]",
+      "canonical": "[null,true,false]"
+    },
+    {
+      "name": "keys by UTF-16 units, not by code points",
+      "input": "{\"\\ufb33\":\"a\",\"\\ud83d\\ude00\":\"b\",\"\\u20ac\":\"c\",\"\\u00f6\":\"d\",\"a\":\"e\",\"1\":\"f\",\"\\r\":\"g\"}",
+      "canonical": "{\"\\r\":\"g\",\"1\":\"f\",\"a\":\"e\",\"ö\":\"d\",\"€\":\"c\",\"😀\":\"b\",\"דּ\":\"a\"}"
+    },
+    {
+      "name": "a shorter key goes first",
+      "input": "{\"ab\":\"1\",\"a\":\"2\",\"\":\"3\"}",
+      "canonical": "{\"\":\"3\",\"a\":\"2\",\"ab\":\"1\"}"
+    },
+    {
+      "name": "escapes only where JSON needs them",
+      "input": "\"\\u0000\\u001f\\b\\f\\n\\r\\t\\\"\\\\\\/\\u007f\\u2028\\u2029\\u00e9\"",
+      "canonical": "\"\\u0000\\u001f\\b\\f\\n\\r\\t\\\"\\\\/  é\""
+    },
+    {
+      "name": "other controls in lower-case hex",
+      "input": "\"\\u000B\\u001A\"",
+      "canonical": "\"\\u000b\\u001a\""
+    },
+    {
+      "name": "nested",
+      "input": "{ \"b\" : [ { \"d\" : \"x\" , \"c\" : null } ] , \"a\" : { } }",
+      "canonical": "{\"a\":{},\"b\":[{\"c\":null,\"d\":\"x\"}]}"
+    },
+    {
+      "name": "keys are escaped like values",
+      "input": "{\"a\\\"b\":\"c\\nd\"}",
+      "canonical": "{\"a\\\"b\":\"c\\nd\"}"
+    },
+    {
+      "name": "a number",
+      "input": "1",
+      "number": ""
+    },
+    {
+      "name": "a number in a list",
+      "input": "[\"a\",1.5]",
+      "number": "/1"
+    },
+    {
+      "name": "a number in an object",
+      "input": "{\"a\":{\"b/c~\":-0}}",
+      "number": "/a/b~1c~0"
+    },
+    {
+      "name": "an exponent",
+      "input": "[{\"x\":[1e3]}]",
+      "number": "/0/x/0"
+    }
+  ]
+}
