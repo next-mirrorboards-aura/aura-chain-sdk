@@ -45,6 +45,12 @@ const ShortestBlockTime = time.Second
 // pozwala sprawdzić dowodu, który jest jeszcze ważny.
 const EvidenceMaxAgeBlocks = int64(EvidenceMaxAgeDuration / ShortestBlockTime)
 
+// MaxValidators to najwięcej walidatorów aury. Lekki klient odrzuca większy zbiór, żeby wielkość
+// tego, co trzyma i sprawdza, była znana; węzeł aury nie przyjmuje więc w parametrach stakingu
+// większego max_validators, ani w genezie, ani z głosowania. Podnosi ją tylko nowe wydanie klientów,
+// a po nim węzła.
+const MaxValidators = 1000
+
 // BlockMaxTxs to największa liczba transakcji w bloku aury (FW-303): węzeł nie proponuje
 // i nie przyjmuje większego bloku. Nie jest parametrem konsensusu CometBFT, więc nie wchodzi
 // do consensus_hash; pilnuje go handler propozycji węzła aury.

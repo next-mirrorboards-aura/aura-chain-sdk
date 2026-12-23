@@ -88,9 +88,9 @@ pub const CLOCK_DRIFT: Duration = Duration::from_secs(10);
 /// Najwięcej bloków, które jedno odświeżenie pobiera przy bisekcji; więcej to błąd, nie pętla.
 pub const MAX_BLOCKS: usize = 32;
 
-/// Najwięcej walidatorów w zbiorze: tyle, ile głosów przyjmuje CometBFT (`types.MaxVotesCount`,
-/// wektor Go `testdata/light/consensus.json`).
-pub const MAX_VALIDATORS: usize = 10_000;
+/// Najwięcej walidatorów w zbiorze: tyle, ile dopuszcza węzeł aury w parametrach stakingu
+/// (`light.MaxValidators`, wektor Go `testdata/light/consensus.json`).
+pub const MAX_VALIDATORS: usize = 1000;
 
 /// Najwięcej nagłówków wstecz od zaufanego w [`Trusted::back`]: okno `timeout_height` transakcji
 /// ([`TIMEOUT_BLOCKS`]) z zapasem na przystanek ([`ANCHOR_SPAN`]).

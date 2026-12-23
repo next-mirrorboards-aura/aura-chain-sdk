@@ -257,15 +257,15 @@ func TestConsensusVector(t *testing.T) {
 	written(t, consensusPath, Consensus{
 		Description: "The block parameters of aura (FW-300), the most transactions of a block (FW-303), " +
 			"the consensus_hash of a header with the block parameters, as CometBFT " +
-			"computes it (ConsensusParams.Hash), and the most votes CometBFT takes in a commit (MaxVotesCount), " +
-			"the bound of a validator set, and the longest trust period of a light client (FW-299), which is also the " +
+			"computes it (ConsensusParams.Hash), the most validators of aura, " +
+			"and the longest trust period of a light client (FW-299), which is also the " +
 			"shortest age to which aura takes evidence; the gas a message pays for each byte of its response (FW-323) and " +
 			"the largest answer of aura.results.v1.Query/Outcomes it bounds. Written by go test -update in aura/light.",
 		BlockMaxBytes:         light.BlockMaxBytes,
 		BlockMaxGas:           light.BlockMaxGas,
 		BlockMaxTxs:           light.BlockMaxTxs,
 		ConsensusHash:         hex.EncodeToString(light.ConsensusHash()),
-		MaxValidators:         cmttypes.MaxVotesCount,
+		MaxValidators:         light.MaxValidators,
 		OutcomesLimit:         light.OutcomesLimit,
 		ResponseGasPerByte:    light.ResponseGasPerByte,
 		TrustPeriodCapSeconds: int64(light.TrustPeriodCap / time.Second),

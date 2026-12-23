@@ -215,19 +215,22 @@ impl Node {
             .strip_prefix("/validators?height=")
             .unwrap_or_else(|| panic!("an unexpected request {path}"));
         let (height, page) = rest.split_once("&page=").expect("a validators page");
-        assert_eq!(page, format!("1&per_page={PER_PAGE}"));
+        let (page, per_page) = page.split_once("&per_page=").expect("the size of a page");
+        assert_eq!(per_page, PER_PAGE.to_string());
+        let page: usize = page.parse().expect("a page number");
         let height: u64 = height.parse().expect("a validators height");
         let set = match (blocks.get(&height), blocks.get(&(height - 1))) {
             (Some(block), _) => block.validators.clone(),
             (None, Some(below)) => below.next_validators.clone(),
             (None, None) => return above(),
         };
-        let count = set.validators().len().to_string();
+        let shown = set.validators().chunks(PER_PAGE).nth(page - 1);
+        let shown = shown.expect("a page of the validators");
         result(&json!({
             "block_height": height.to_string(),
-            "validators": set.validators(),
-            "count": count,
-            "total": count,
+            "validators": shown,
+            "count": shown.len().to_string(),
+            "total": set.validators().len().to_string(),
         }))
     }
 }

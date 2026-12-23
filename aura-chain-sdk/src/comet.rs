@@ -40,7 +40,7 @@ pub use http::HttpFetch;
 
 /// Najwięcej bajtów odpowiedzi `/commit`: [`MAX_VALIDATORS`] podpisów po około 250 bajtów JSON
 /// i nagłówek.
-pub const COMMIT_LIMIT: usize = 4 * 1024 * 1024;
+pub const COMMIT_LIMIT: usize = 512 * 1024;
 
 /// Najwięcej walidatorów na stronę `/validators` (`maxPerPage` CometBFT).
 pub const PER_PAGE: usize = 100;
@@ -62,10 +62,9 @@ pub const BLOCK_LIMIT: usize = 4 * BLOCK_MAX_BYTES as usize + COMMIT_LIMIT;
 /// Najwięcej bajtów wszystkich odpowiedzi jednego [`Source::update`] u wołającego, który nie
 /// potrzebuje mniejszego budżetu (`x`), i jednego [`Source::enter`] albo [`Source::prove`]:
 /// bisekcja [`light::MAX_BLOCKS`]
-/// bloków ze zbiorami rzędu tysiąca walidatorów. Więcej to węzeł, który karmi klienta zmyślonymi
-/// dużymi zbiorami (M2 planu kroku 3). Przy zbiorach blisko [`MAX_VALIDATORS`] (około 7 MB na
-/// blok ze zmianą zbioru) budżet mieści około 9 bloków; postęp zostaje w [`Stopped`], więc
-/// następne odświeżenie idzie dalej.
+/// bloków ze zbiorami do [`MAX_VALIDATORS`] walidatorów (około 0,7 MB na blok ze zmianą zbioru).
+/// Więcej to węzeł, który karmi klienta zmyślonymi blokami (M2 planu kroku 3); postęp zostaje
+/// w [`Stopped`], więc następne odświeżenie idzie dalej.
 pub const UPDATE_BUDGET: usize = 64 * 1024 * 1024;
 
 /// Najwięcej znaków tekstu od węzła w błędzie.

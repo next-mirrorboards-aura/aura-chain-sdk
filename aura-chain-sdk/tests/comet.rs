@@ -987,6 +987,9 @@ fn testgen_node(chain: &[LightBlock], padding: usize) -> Node {
     node
 }
 
+/// Budżet mniejszy niż najwięcej, ile mogą zająć odpowiedzi w granicach [`light::MAX_BLOCKS`].
+const BUDGET: usize = 8 * 1024 * 1024;
+
 #[test]
 fn an_update_stops_at_its_byte_budget_and_keeps_its_progress() {
     // Każda wysokość ma nowy zbiór, więc bisekcja pobiera wiele bloków, a każdy commit ma prawie
@@ -1008,7 +1011,7 @@ fn an_update_stops_at_its_byte_budget_and_keeps_its_progress() {
         trusted(chain[1].clone()),
         5,
         period(),
-        UPDATE_BUDGET,
+        BUDGET,
         || after(5, 1),
         || false,
     ))
@@ -1020,23 +1023,18 @@ fn an_update_stops_at_its_byte_budget_and_keeps_its_progress() {
         trusted(chain[1].clone()),
         last,
         period(),
-        UPDATE_BUDGET,
+        BUDGET,
         || after(last, 1),
         || false,
     ))
     .unwrap_err();
-    assert_eq!(
-        stopped.error,
-        CometError::Budget {
-            limit: UPDATE_BUDGET
-        }
-    );
+    assert_eq!(stopped.error, CometError::Budget { limit: BUDGET });
     let commits = node
         .asked()
         .iter()
         .filter(|path| path.starts_with("/commit"))
         .count();
-    assert_eq!(commits, UPDATE_BUDGET / (COMMIT_LIMIT - 1024) + 1);
+    assert_eq!(commits, BUDGET / (COMMIT_LIMIT - 1024) + 1);
     assert!(stopped.trusted.height() > 1);
     assert_eq!(
         stopped.trusted,
@@ -1062,7 +1060,7 @@ fn an_update_may_spend_exactly_its_byte_budget() {
             trusted(chain[1].clone()),
             last,
             period(),
-            UPDATE_BUDGET,
+            BUDGET,
             || after(last, 1),
             || false,
         ))
@@ -1085,7 +1083,7 @@ fn an_update_may_spend_exactly_its_byte_budget() {
         .iter()
         .map(|path| node.answers.borrow()[path].body.len())
         .sum();
-    let mut missing = UPDATE_BUDGET - spent;
+    let mut missing = BUDGET - spent;
     for path in &once {
         let mut answers = node.answers.borrow_mut();
         let body = &mut answers.get_mut(*path).unwrap().body;
@@ -1113,9 +1111,7 @@ fn an_update_may_spend_exactly_its_byte_budget() {
         .push(b' ');
     assert_eq!(
         update(&node).unwrap_err().error,
-        CometError::Budget {
-            limit: UPDATE_BUDGET
-        }
+        CometError::Budget { limit: BUDGET }
     );
 }
 
