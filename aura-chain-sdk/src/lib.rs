@@ -16,6 +16,7 @@ pub mod catalog;
 pub mod cell;
 #[cfg(feature = "rpc")]
 pub mod chain;
+#[cfg(feature = "secrets")]
 pub mod checkpoint;
 pub mod class;
 pub mod comet;
