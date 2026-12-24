@@ -23,6 +23,7 @@ use crate::catalog::ServiceProof;
 use crate::comet::{Outcomes, OutcomesError};
 use crate::light::{BLOCK_MAX_TXS, OUTCOMES_LIMIT};
 use crate::market::Offer;
+use crate::policy::MAX_POLICIES_PER_ADMIN;
 use crate::proto::akash::deployment::v1beta4::{
     DeploymentFilters, QueryClient as DeploymentClient, QueryDeploymentsRequest,
 };
@@ -37,8 +38,10 @@ use crate::proto::aura::mirrorlink::v1::{
     Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
 };
 use crate::proto::aura::policy::v1::{
-    __buffa::view::{QueryPolicyHeadResponseView, QueryPolicyResponseView},
-    PolicyHead, QUERY_POLICY_HEAD_SPEC, QUERY_POLICY_SPEC, QueryClient as PolicyClient,
+    __buffa::view::{
+        QueryPoliciesResponseView, QueryPolicyHeadResponseView, QueryPolicyResponseView,
+    },
+    PolicyHead, QUERY_POLICIES_SPEC, QUERY_POLICY_HEAD_SPEC, QUERY_POLICY_SPEC,
     QueryPoliciesRequest, QueryPolicyHeadRequest, QueryPolicyRequest,
 };
 use crate::proto::aura::results::v1::{
@@ -224,6 +227,50 @@ impl Bounded for PolicyAnswer {
     };
 }
 
+/// Najwięcej wpisów na stronie polityk, o którą pyta [`Chain::policy_count`]: wszystkie wpisy
+/// jednego admina ([`MAX_POLICIES_PER_ADMIN`]).
+#[allow(clippy::cast_possible_truncation)]
+pub const POLICIES_PER_PAGE: u64 = MAX_POLICIES_PER_ADMIN as u64;
+
+/// Pola z granicą strony polityk: najwyżej [`MAX_POLICIES_PER_ADMIN`] wpisów (pole 1) i raz strona
+/// (pole 2).
+const PAGE_OF_POLICIES: Shape = Shape::new(&[
+    Field {
+        number: 1,
+        most: MAX_POLICIES_PER_ADMIN,
+        kind: Kind::Message(&POLICY_ENTRY),
+    },
+    Field {
+        number: 2,
+        most: 1,
+        kind: Kind::Message(&FLAT),
+    },
+]);
+
+/// Pola z granicą wpisu strony polityk: głowa (pole 2) raz.
+const POLICY_ENTRY: Shape = Shape::new(&[Field {
+    number: 2,
+    most: 1,
+    kind: Kind::Message(&FLAT),
+}]);
+
+/// Najwięcej rekordów strony polityk: po 7 rekordów na każdy z najwyżej
+/// [`MAX_POLICIES_PER_ADMIN`] wpisów (wpis, numer i głowa) i 3 rekordy strony; granica to dwa razy
+/// tyle.
+pub const PAGE_OF_POLICIES_RECORDS: usize =
+    2 * (MAX_POLICIES_PER_ADMIN * (2 + POLICY_HEAD_RECORDS) + 3);
+
+/// Granica strony polityk ([`Chain::policy_count`]).
+#[derive(Debug)]
+pub struct PageOfPolicies;
+
+impl Bounded for PageOfPolicies {
+    const BOUND: Bound = Bound {
+        shape: &PAGE_OF_POLICIES,
+        records: PAGE_OF_POLICIES_RECORDS,
+    };
+}
+
 /// Pola z granicą strony wiązań: najwyżej [`MAX_BINDINGS_PER_PAGE`] wpisów (pole 1) i raz
 /// strona (pole 2).
 const PAGE_OF_BINDINGS: Shape = Shape::new(&[
@@ -282,7 +329,6 @@ pub struct Chain<T> {
     market: MarketClient<T>,
     mirrorlink: MirrorlinkClient<T>,
     node: Node<T>,
-    policy: PolicyClient<T>,
     results: ResultsClient<T>,
     transactions: Transactions<T>,
 }
@@ -379,7 +425,6 @@ where
             market: MarketClient::new(transport.clone(), config.clone()),
             mirrorlink: MirrorlinkClient::new(transport.clone(), config.clone()),
             node: Node::new(transport.clone(), config.clone()),
-            policy: PolicyClient::new(transport.clone(), config.clone()),
             // Jedyna odpowiedź węzła ograniczona protokołem ponad CATALOG_MESSAGE_LIMIT.
             results: ResultsClient::new(
                 transport.clone(),
@@ -683,7 +728,8 @@ where
     /// po kolei, aż do ostatniej albo do `most` wpisów. Węzeł podaje co najmniej jeden wpis na
     /// stronie z następnym kluczem, inaczej to odpowiedź nie do przeczytania (pusta strona
     /// z kluczem nie kończyłaby pętli); tak samo wpis innego admina albo numer nie większy niż
-    /// poprzedni (strona powtórzona liczyłaby wpisy kilka razy).
+    /// poprzedni (strona powtórzona liczyłaby wpisy kilka razy). Strona ma najwyżej
+    /// [`POLICIES_PER_PAGE`] wpisów i granicę [`PageOfPolicies`], sprawdzaną przed dekodowaniem.
     pub async fn policy_count(&self, admin: &str, most: usize) -> Result<usize, ChainError> {
         let mut count = 0;
         let mut last = 0;
@@ -693,12 +739,22 @@ where
                 admin: admin.to_owned(),
                 pagination: PageRequest {
                     key: key.clone(),
+                    limit: POLICIES_PER_PAGE,
                     ..Default::default()
                 }
                 .into(),
                 ..Default::default()
             };
-            let response = self.policy.policies(request).await?.into_owned();
+            let response = wire::call::<_, _, QueryPoliciesResponseView<'static>, PageOfPolicies>(
+                &self.transport,
+                &self.config,
+                QUERY_POLICIES_SPEC.with_origin(connectrpc::SpecOrigin::Client),
+                request,
+                CallOptions::default(),
+            )
+            .await?
+            .view
+            .to_owned_message();
             // Strona, która powtarza wpisy albo podaje cudze, liczyłaby je kilka razy.
             for entry in &response.policies {
                 let admin_of = entry.head.as_option().map(|head| head.admin.as_str());

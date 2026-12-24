@@ -2,17 +2,18 @@
 //! dekoduje, a rekord więcej albo wpis pola ponad granicę to odmowa przed dekodowaniem.
 
 use aura_chain_sdk::chain::{
-    PIN_ANSWER_RECORDS, POLICY_ANSWER_RECORDS, POLICY_HEAD_ANSWER_RECORDS, PinAnswer, PolicyAnswer,
-    PolicyHeadAnswer,
+    PAGE_OF_POLICIES_RECORDS, PIN_ANSWER_RECORDS, POLICIES_PER_PAGE, POLICY_ANSWER_RECORDS,
+    POLICY_HEAD_ANSWER_RECORDS, PageOfPolicies, PinAnswer, PolicyAnswer, PolicyHeadAnswer,
 };
 use aura_chain_sdk::proto::aura::catalog::v1::__buffa::view::QueryPinResponseView;
 use aura_chain_sdk::proto::aura::catalog::v1::{Pin, QueryPinResponse};
 use aura_chain_sdk::proto::aura::policy::v1::__buffa::view::{
-    QueryPolicyHeadResponseView, QueryPolicyResponseView,
+    QueryPoliciesResponseView, QueryPolicyHeadResponseView, QueryPolicyResponseView,
 };
 use aura_chain_sdk::proto::aura::policy::v1::{
-    PolicyHead, QueryPolicyHeadResponse, QueryPolicyResponse,
+    PolicyEntry, PolicyHead, QueryPoliciesResponse, QueryPolicyHeadResponse, QueryPolicyResponse,
 };
+use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
 use buffa::Message as _;
 use mirrorboards_chain_sdk::wire::{self, Bounded, Exceeded, Refusal};
 
@@ -138,6 +139,49 @@ fn a_policy_answer_has_a_bound() {
             number: 1,
             most: 1,
             read: 2,
+        })
+    );
+}
+
+#[test]
+fn a_page_of_policies_has_a_bound() {
+    let page = QueryPoliciesResponse {
+        policies: (1..=POLICIES_PER_PAGE)
+            .map(|id| PolicyEntry {
+                id: u64::MAX - id,
+                head: head().into(),
+                ..Default::default()
+            })
+            .collect(),
+        pagination: PageResponse {
+            next_key: vec![7; 9],
+            total: u64::MAX,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    assert_eq!(POLICIES_PER_PAGE, 64);
+    assert_eq!(PAGE_OF_POLICIES_RECORDS, 902);
+    holds::<QueryPoliciesResponseView<'static>, PageOfPolicies>(&page, 64 * 7 + 3);
+    let entry = field(1, &[]);
+    let over = entry.repeat(65);
+    assert_eq!(
+        wire::count(&over, &PageOfPolicies::BOUND),
+        Err(Exceeded::Entries {
+            number: 1,
+            most: 64,
+            read: 65,
+        })
+    );
+    let twice = field(1, &[field(2, &[]), field(2, &[])].concat());
+    assert_eq!(
+        wire::count(&twice, &PageOfPolicies::BOUND),
+        Err(Exceeded::Entries {
+            number: 2,
+            most: 1,
+            read: 3,
         })
     );
 }
