@@ -6,7 +6,7 @@
 #![cfg(feature = "keys")]
 
 use aura_chain_sdk::keys::{Seed, WriteKey};
-use aura_chain_sdk::proto::aura::xs3::v1 as pb;
+use aura_chain_sdk::proto::aura::xs3::format::v1 as pb;
 use aura_chain_sdk::resource::description::Key;
 use aura_chain_sdk::xs3::{
     self, MANIFEST_BYTES, MAX_SIZE, PART_BYTES, SEALED_BYTES, XS3_NAME_ENTRY_DOMAIN,

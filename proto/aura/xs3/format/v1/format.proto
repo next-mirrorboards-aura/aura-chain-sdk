@@ -9,9 +9,9 @@ syntax = "proto3";
 // domyślnych, najkrótsze liczby, bez pól nieznanych) i dekoduje się ją ściśle: ponowne kodowanie
 // równa się wejściu. Pole `format` stoi pierwsze, więc czytelnik czyta je przed pełnym
 // dekodowaniem i nieznany format odrzuca jako nieznany format, nigdy jako pole nieznane.
-package aura.xs3.v1;
+package aura.xs3.format.v1;
 
-option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/xs3/v1;xs3v1";
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/xs3/format/v1;formatv1";
 
 // Jawny nagłówek wersji pliku. Kanoniczne bajty z podpisem mają najwyżej 1024 bajty; czytelnik
 // sprawdza długość przed dekodowaniem.

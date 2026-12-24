@@ -75,7 +75,7 @@ aura/resource/v1/query.proto
 aura/resource/v1/resource.proto
 aura/resource/v1/tx.proto
 aura/results/v1/query.proto
-aura/xs3/v1/format.proto
+aura/xs3/format/v1/format.proto
 cosmos/authz/v1beta1/authz.proto
 cosmos/authz/v1beta1/tx.proto
 cosmos/base/query/v1beta1/pagination.proto

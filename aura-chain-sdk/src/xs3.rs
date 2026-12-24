@@ -1,4 +1,4 @@
-//! Format zapisu schowka XS3 (`aura.xs3.v1`, format 1, zestaw 1 z FW-209): kształt jawnej wersji
+//! Format zapisu schowka XS3 (`aura.xs3.format.v1`, format 1, zestaw 1 z FW-209): kształt jawnej wersji
 //! pliku ([`pb::Version`]) i wpisu nazwy ([`pb::NameEntry`]), bajty, które podpisuje klucz zapisu
 //! epoki `w_e` ([`WriteKey`]), podpis, jego sprawdzenie kluczem `vk_e` z opisu zasobu, odwołanie
 //! do wersji i skrót listy części. Jedna droga dla demona skarbca i łącznika komórki, którzy
@@ -29,7 +29,7 @@ use buffa::{DecodeError, DecodeOptions, Message};
 use sha2::{Digest, Sha256};
 
 use crate::keys::WriteKey;
-use crate::proto::aura::xs3::v1 as pb;
+use crate::proto::aura::xs3::format::v1 as pb;
 use crate::resource::description::{Key, MAX_KEY_VERSION};
 
 /// Format schowka, który zna ten moduł.

@@ -84,7 +84,7 @@ bb459e080ea37bf3f139b0ea076e6b140f46ce9b09bf7dae89de8db5036cff2f core/aura/aura-
 36b0c5286a9e7d52f24deeb253f9a9a047a784ec64bf53f262c7d3e6d73308f5 core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/query.proto
 a328790d1578491adac16627aeede818f8d813b391258c2a7ba2aad858732bc6 core/aura/aura-chain/aura-chain-sdk/proto aura/resource/v1/tx.proto
 1353cc1cf1933bf4891cf18337940f9ee333609bb54bd0b726a8704f28367cc9 core/aura/aura-chain/aura-chain-sdk/proto aura/results/v1/query.proto
-3f76f0438dbc2c3c3757df9ad5f1084d39f9d5ea67b79aebda5b4fb2d6a63f40 core/aura/aura-chain/aura-chain-sdk/proto aura/xs3/v1/format.proto
+3ebb971f3f94ec3fa092d16ad559b147246deb3485dce2eeaf7d389104c6ef4c core/aura/aura-chain/aura-chain-sdk/proto aura/xs3/format/v1/format.proto
 fa6c44dca2c90a2aaf3a1e4776cef2e9177f70fba365f236269f0f41ac166c96 github.com/protocolbuffers/protobuf@v36.2/src google/protobuf/timestamp.proto
 8e56f61e3078e9232d39ce1b1bab28613783af8191f93a910c3617933f87a179 github.com/protocolbuffers/protobuf@v36.2/src google/protobuf/any.proto
 ecd0d4db5e36d1613bfe991c534289faa85dacdc61f5ba4930175804cc44e164 github.com/akash-network/cosmos-sdk@v0.53.9-akash.0/proto cosmos/authz/v1beta1/authz.proto
