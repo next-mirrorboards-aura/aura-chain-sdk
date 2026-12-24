@@ -997,3 +997,14 @@ fn a_generated_seed_takes_its_bytes_from_the_source() {
     b.fill_bytes(&mut expected);
     assert_eq!(seed.expose(), &expected);
 }
+
+/// Typy z katalogu, których klucze dotyczą, mają poprawną postać typu.
+#[test]
+fn the_types_of_the_keys_are_types_of_the_catalog() {
+    for r#type in [
+        aura_chain_sdk::keys::BUCKET_TYPE,
+        aura_chain_sdk::keys::KEY_SERVICE_TYPE,
+    ] {
+        assert!(aura_chain_sdk::catalog::is_type(r#type), "{type}");
+    }
+}

@@ -92,9 +92,14 @@ pub const WRAPPED_BYTES: usize = 80;
 /// Domena klucza do otwierania epoki (`sk_e`), z bajtem 0x00 na końcu.
 pub const OPEN_DOMAIN: &[u8] = b"aura/resource/open-key/v1\0";
 
-/// Typ zasobu, którego klucze nazw i znacznika wersji ([`Seed::names_key`],
-/// [`Seed::write_key`]) i zawinięte klucze wersji plików są kluczami: schowek XS3.
+/// Typ zasobu, którego klucze nazw i zapisu ([`Seed::names_key`], [`Seed::write_key`])
+/// i zawinięte klucze wersji plików są kluczami: schowek XS3.
 pub const BUCKET_TYPE: &str = "aura.xs3.v1.Bucket";
+
+/// Typ usługi kluczy w katalogu. Skarbiec wysyła koperty tylko usłudze kluczy, którą osoba
+/// ustawiła dla aury hasłem; ten typ to drugi warunek, przeciw pomyłce, nie przeciw podstawieniu:
+/// typ w katalogu może sobie wpisać każdy.
+pub const KEY_SERVICE_TYPE: &str = "aura.kbs.v1.KeyService";
 
 /// Domena klucza nazw schowka XS3 (`K_n^e`), z bajtem 0x00 na końcu.
 pub const NAMES_DOMAIN: &[u8] = b"aura/xs3/names-key/v1\0";
