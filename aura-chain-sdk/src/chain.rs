@@ -37,8 +37,9 @@ use crate::proto::aura::mirrorlink::v1::{
     Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
 };
 use crate::proto::aura::policy::v1::{
-    __buffa::view::QueryPolicyHeadResponseView, PolicyHead, QUERY_POLICY_HEAD_SPEC,
-    QueryClient as PolicyClient, QueryPoliciesRequest, QueryPolicyHeadRequest, QueryPolicyRequest,
+    __buffa::view::{QueryPolicyHeadResponseView, QueryPolicyResponseView},
+    PolicyHead, QUERY_POLICY_HEAD_SPEC, QUERY_POLICY_SPEC, QueryClient as PolicyClient,
+    QueryPoliciesRequest, QueryPolicyHeadRequest, QueryPolicyRequest,
 };
 use crate::proto::aura::results::v1::{
     Outcome, QueryClient as ResultsClient, QueryOutcomesRequest, QueryOutcomesResponse,
@@ -204,6 +205,22 @@ impl Bounded for PolicyHeadAnswer {
     const BOUND: Bound = Bound {
         shape: &POLICY_HEAD_ANSWER,
         records: POLICY_HEAD_ANSWER_RECORDS,
+    };
+}
+
+/// Najwięcej rekordów odpowiedzi o wpis polityki: głowa, bajty i oferowany admin; granica to dwa
+/// razy tyle. Bajty polityki to jeden rekord, a ich rozmiar ogranicza limit wiadomości.
+pub const POLICY_ANSWER_RECORDS: usize = 2 * (POLICY_HEAD_RECORDS + 2);
+
+/// Granica odpowiedzi o wpis polityki ([`Chain::policy`]): głowa (pole 1) raz, jak w odpowiedzi
+/// o głowę.
+#[derive(Debug)]
+pub struct PolicyAnswer;
+
+impl Bounded for PolicyAnswer {
+    const BOUND: Bound = Bound {
+        shape: &POLICY_HEAD_ANSWER,
+        records: POLICY_ANSWER_RECORDS,
     };
 }
 
@@ -712,7 +729,8 @@ where
     }
 
     /// Wpis polityki `id` albo `None`, gdy wpisu nie ma. Bajty, których SHA-256 nie jest skrótem
-    /// z głowy, to odpowiedź nie do przeczytania: węzeł podaje treść innej wersji.
+    /// z głowy, to odpowiedź nie do przeczytania: węzeł podaje treść innej wersji. Odpowiedź ma
+    /// granicę [`PolicyAnswer`], sprawdzaną przed dekodowaniem.
     pub async fn policy(&self, id: u64) -> Result<Option<StoredPolicy>, ChainError> {
         use sha2::Digest as _;
 
@@ -720,10 +738,18 @@ where
             id,
             ..Default::default()
         };
-        let response = match self.policy.policy(request).await {
-            Ok(response) => response.into_owned(),
-            Err(error) if error.code == ErrorCode::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
+        let answer = wire::call::<_, _, QueryPolicyResponseView<'static>, PolicyAnswer>(
+            &self.transport,
+            &self.config,
+            QUERY_POLICY_SPEC.with_origin(connectrpc::SpecOrigin::Client),
+            request,
+            CallOptions::default(),
+        )
+        .await;
+        let response = match answer {
+            Ok(answer) => answer.view.to_owned_message(),
+            Err(Refusal::Call(error)) if error.code == ErrorCode::NotFound => return Ok(None),
+            Err(refusal) => return Err(refusal.into()),
         };
         let head = response
             .head

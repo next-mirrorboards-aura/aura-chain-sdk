@@ -2,12 +2,17 @@
 //! dekoduje, a rekord więcej albo wpis pola ponad granicę to odmowa przed dekodowaniem.
 
 use aura_chain_sdk::chain::{
-    PIN_ANSWER_RECORDS, POLICY_HEAD_ANSWER_RECORDS, PinAnswer, PolicyHeadAnswer,
+    PIN_ANSWER_RECORDS, POLICY_ANSWER_RECORDS, POLICY_HEAD_ANSWER_RECORDS, PinAnswer, PolicyAnswer,
+    PolicyHeadAnswer,
 };
 use aura_chain_sdk::proto::aura::catalog::v1::__buffa::view::QueryPinResponseView;
 use aura_chain_sdk::proto::aura::catalog::v1::{Pin, QueryPinResponse};
-use aura_chain_sdk::proto::aura::policy::v1::__buffa::view::QueryPolicyHeadResponseView;
-use aura_chain_sdk::proto::aura::policy::v1::{PolicyHead, QueryPolicyHeadResponse};
+use aura_chain_sdk::proto::aura::policy::v1::__buffa::view::{
+    QueryPolicyHeadResponseView, QueryPolicyResponseView,
+};
+use aura_chain_sdk::proto::aura::policy::v1::{
+    PolicyHead, QueryPolicyHeadResponse, QueryPolicyResponse,
+};
 use buffa::Message as _;
 use mirrorboards_chain_sdk::wire::{self, Bounded, Exceeded, Refusal};
 
@@ -107,6 +112,28 @@ fn a_policy_head_answer_has_a_bound() {
     let twice = [field(1, &[]), field(1, &[])].concat();
     assert_eq!(
         wire::count(&twice, &PolicyHeadAnswer::BOUND),
+        Err(Exceeded::Entries {
+            number: 1,
+            most: 1,
+            read: 2,
+        })
+    );
+}
+
+#[test]
+fn a_policy_answer_has_a_bound() {
+    let answer = QueryPolicyResponse {
+        head: head().into(),
+        policy: vec![7; 64 * 1024],
+        offered_admin: "akash1".repeat(8),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    assert_eq!(POLICY_ANSWER_RECORDS, 14);
+    holds::<QueryPolicyResponseView<'static>, PolicyAnswer>(&answer, 7);
+    let twice = [field(1, &[]), field(1, &[])].concat();
+    assert_eq!(
+        wire::count(&twice, &PolicyAnswer::BOUND),
         Err(Exceeded::Entries {
             number: 1,
             most: 1,
