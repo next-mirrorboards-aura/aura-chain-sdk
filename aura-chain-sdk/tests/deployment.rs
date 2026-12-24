@@ -237,14 +237,6 @@ fn a_message_of_another_shape_is_refused() {
             }),
         ),
         (
-            "a grant of something else",
-            changed(&vectors.any("grant"), |message: &mut MsgGrant| {
-                let grant = message.grant.get_or_insert_default();
-                grant.authorization.get_or_insert_default().type_url =
-                    "/cosmos.authz.v1beta1.GenericAuthorization".into();
-            }),
-        ),
-        (
             "a revocation of something else",
             changed(&vectors.any("revoke"), |message: &mut MsgRevoke| {
                 message.msg_type_url = "/cosmos.bank.v1beta1.MsgSend".into();
@@ -289,6 +281,41 @@ fn a_message_of_another_shape_is_refused() {
         Message::read(&another),
         Err(MessageError::Another(another.type_url.clone()))
     );
+}
+
+/// A grant of an authorization that is not a deposit authorization is refused by its kind,
+/// before its value is read: the generic authorization of any message, with or without a value.
+/// The refusal names only the kind.
+#[test]
+fn a_grant_of_another_authorization_is_refused_by_its_kind() {
+    let vectors = Vectors::read();
+    const GENERIC: &str = "/cosmos.authz.v1beta1.GenericAuthorization";
+    let message = "/aura.catalog.v1.MsgBindServiceRequest";
+    for value in [
+        Vec::new(),
+        // `GenericAuthorization { msg }`: field 1 is the kind of message.
+        [
+            &[0x0a, u8::try_from(message.len()).unwrap()],
+            message.as_bytes(),
+        ]
+        .concat(),
+    ] {
+        let grant = changed(&vectors.any("grant"), |grant: &mut MsgGrant| {
+            let authorization = grant
+                .grant
+                .get_or_insert_default()
+                .authorization
+                .get_or_insert_default();
+            authorization.type_url = GENERIC.into();
+            authorization.value = value.clone().into();
+        });
+        let refused = Message::read(&grant);
+        assert_eq!(
+            refused,
+            Err(MessageError::Authorization(GENERIC.to_owned()))
+        );
+        assert!(!refused.unwrap_err().to_string().contains("MsgBindService"));
+    }
 }
 
 /// The ranges hold when a message is made and when it is read.

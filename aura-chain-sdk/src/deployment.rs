@@ -106,6 +106,10 @@ pub enum MessageError {
     /// Wiadomość mówi co innego, niż umie jej kształt.
     #[error("the {0} says something other than x would send")]
     Shape(&'static str),
+    /// Grant authz daje autoryzację innego rodzaju niż przydział depozytu; w błędzie jest tylko
+    /// jej rodzaj (`type_url`), bez treści.
+    #[error("the grant gives {0}, which is not a deposit authorization")]
+    Authorization(String),
     /// Najemca albo płatnik nie jest adresem konta aury.
     #[error("{0:?} is not an aura account address")]
     Address(String),
@@ -240,8 +244,9 @@ impl Message {
     ///
     /// # Errors
     ///
-    /// [`MessageError::Another`] przy innym typie, [`MessageError::Shape`] przy innych bajtach
-    /// i błąd [`Message::any`] przy polu poza zakresem.
+    /// [`MessageError::Another`] przy innym typie, [`MessageError::Authorization`] przy grancie
+    /// autoryzacji innego rodzaju niż przydział depozytu, [`MessageError::Shape`] przy innych
+    /// bajtach i błąd [`Message::any`] przy polu poza zakresem.
     pub fn read(any: &Any) -> Result<Self, MessageError> {
         type Read = fn(&[u8]) -> Option<Message>;
         let readers: [(String, &'static str, Read); 7] = [
@@ -261,6 +266,12 @@ impl Message {
             .iter()
             .find(|(url, ..)| *url == any.type_url)
             .ok_or_else(|| MessageError::Another(any.type_url.clone()))?;
+        if any.type_url == url::<MsgGrant>()
+            && let Some(kind) = authorization_kind(&any.value)
+            && kind != url::<DepositAuthorization>()
+        {
+            return Err(MessageError::Authorization(kind));
+        }
         let message = read(&any.value).ok_or(MessageError::Shape(name))?;
         if message.any()? != *any {
             return Err(MessageError::Shape(name));
@@ -390,6 +401,14 @@ fn lease(bytes: &[u8]) -> Option<Message> {
         id.owner, id.dseq, id.gseq, id.oseq, id.provider
     );
     Some(Message::Lease(Lease::parse(&text).ok()?))
+}
+
+/// Rodzaj autoryzacji grantu (`type_url`), gdy grant da się odczytać i ma autoryzację; resztę
+/// kształtu sprawdza [`grant`] i porównanie w [`Message::read`].
+fn authorization_kind(bytes: &[u8]) -> Option<String> {
+    let message = MsgGrant::decode_from_slice(bytes).ok()?;
+    let grant = message.grant.as_option()?;
+    Some(grant.authorization.as_option()?.type_url.clone())
 }
 
 fn grant(bytes: &[u8]) -> Option<Message> {
