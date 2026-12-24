@@ -100,6 +100,9 @@ struct Refused {
     kind: String,
     bytes: String,
     code: String,
+    /// Schowek, o który prosi czytelnik, gdy inny niż schowek wektorów.
+    #[serde(default)]
+    bucket: Option<u64>,
 }
 
 fn vectors() -> Vectors {
@@ -297,11 +300,12 @@ fn the_refused_bytes_of_the_vectors_have_their_refusals() {
     let mut codes = std::collections::BTreeSet::new();
     for case in &vectors.refused {
         let bytes = hex(&case.bytes);
+        let bucket = case.bucket.unwrap_or(vectors.bucket);
         let refusal = match case.kind.as_str() {
             "version" => xs3::decode_version(&bytes)
-                .and_then(|version| xs3::verify_version(chain, &key, vectors.bucket, &version)),
+                .and_then(|version| xs3::verify_version(chain, &key, bucket, &version)),
             "name_entry" => xs3::decode_name_entry(&bytes)
-                .and_then(|entry| xs3::verify_name_entry(chain, &key, vectors.bucket, &entry)),
+                .and_then(|entry| xs3::verify_name_entry(chain, &key, bucket, &entry)),
             kind => panic!("{}: a kind {kind}", case.name),
         }
         .expect_err(&case.name);

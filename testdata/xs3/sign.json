@@ -1,5 +1,5 @@
 {
-  "description": "The XS3 write format 1 of suite 1: versions and name entries with their signed bytes (domain || aura chain-id || 0x00 || canonical bytes without the signature), Ed25519 signatures of the write key w_e of their epoch (HKDF of the seed of the epoch with aura/xs3/write-key/v1 || 0x00 || chain-id), canonical bytes and references; digests of the parts; and refused bytes with the first refusal of a reader that asks for the bucket of the field bucket. Written by testdata/gen/xs3.py from the standard library of Python only.",
+  "description": "The XS3 write format 1 of suite 1: versions and name entries with their signed bytes (domain || aura chain-id || 0x00 || canonical bytes without the signature), Ed25519 signatures of the write key w_e of their epoch (HKDF of the seed of the epoch with aura/xs3/write-key/v1 || 0x00 || chain-id), canonical bytes and references; digests of the parts; and refused bytes with the first refusal of a reader that asks for the bucket of the field bucket, or for the bucket of the case where the case has one. Written by testdata/gen/xs3.py from the standard library of Python only.",
   "aura_chain_id": "aura-localnet",
   "bucket": 7,
   "epochs": [
@@ -282,6 +282,13 @@
       "code": "version_place"
     },
     {
+      "name": "a version whose bucket changed under the signature, asked for that bucket",
+      "kind": "version",
+      "bytes": "080110011808222031737729e93bb43db97776242f640fc120371e67b1ec30be40d955d2e674bb992801300138014a20ed8053d8f931154fb46f27cb367f8b883348d5b8d3ef0867d8084222d71d035f580162207e8bfb9689bd7cfcaeed9c617fdbc1f30946c47b94d275a88c278c1a0b56dff96ab00208ae451697c70beacad4ccb60f76422073677bc6e292684f2bb54761e715ebe2ae8534a669266a9f288da1b91504b1900138865106f5267bc12b1d33deb500b7d752c438d7b5a7a0fcacbd231722d7f72b0ef67db94e6cb5c983ddbc3a4027d808a3cc63dda660bb32fe1a979ee1ba142b1891715543824d04cd5cc85a82df7633f778eae9ba1f24aefcb7cc91e8774aa62bcf47798a73b7b28a5e4fcc350177f99b65b9a367259934069861be0f19825b1fc8b43ddc78ca3d2ed1a829e0a3c79feb63445dd5231e01a8f2d574b0c7e58b65e266b42b6476410187fb52421b2b311384ffe03c8b8ee91d27391c3c6c803cf8137710bcc2353e651f4b936ba62191eca14dfe7c3bb51ff1f8d64950222492d089879dd0e88a8eece53711d5bcb6ca28f5b871cdf7d113417a8933e89cb87240e33d5d982545d684d9bd9f10b7d329512d2c4fa03184c3a2b3c94d9ccb2506a1a5a290db5677a01cd30cbc9e3a471b57e3bbd725cc1818cac9ed362f8f73d501",
+      "code": "version_signature",
+      "bucket": 8
+    },
+    {
       "name": "a version whose epoch changed under the signature",
       "kind": "version",
       "bytes": "080110011807222031737729e93bb43db97776242f640fc120371e67b1ec30be40d955d2e674bb99280230013803422016af03c1d242d12c9c8636699359972223e11f58b9012cd4346f0302356a4d0a4a20a8cfadf6d78579b688c8d768425e6a9ca7ab0e6839201614b7881683a1fd3c545085807858036220a0afac120cc5fe50e2347364bfcae393c1b205f0bf32131819aabcb9e9b579cf6ab002163f0ad9b2b57d9c17bea9431f5ab7c79a17d92360aeca32ab25c63116735b6f4d1651b8551a2342f1609ca38c32d69d958cad744b0720f737a0e6eb3cbcd74eae0e956fb64bf6cad0f58e877f772f4385b7936cc0df2cc2a9e786da2611767afc137f34afc73ae6be3d65510b4a191b9b4972e51690af606ffb6bb2852c0761c14d8eed6c0ee826dd3f05668db56f70b4857a62efb8e8083cf3a5aa850461755d23f6dded4d0b52b9fe4b0859323ed00d4efb9f023be6ebbda1f54968621e3123de156e4abfe68df46845c8e73f0c778242c2bde2c256564bd7d31613a9812bbe798f378aaaf05adb7952f1b7adbd4d6d1ae1024e30efe318f4d280684eb4d1096712b138e4bfbd127018f7e5efa28473d1b6d3c28b1234013396e0fb74968fd8b6506e83c50ce62cabf1931030c8f57240f84d6a2761bff6f8560483e7e903e41f5610b2015f461b204a04ab95db4e5a09faedbc23c2c62787e6d6cfb4b65ed06ad62d0f76c8688a3e5a43c2c5d993f405",
@@ -388,6 +395,13 @@
       "kind": "name_entry",
       "bytes": "080110011808222031737729e93bb43db97776242f640fc120371e67b1ec30be40d955d2e674bb992802322080681cfcdd73ff98adf2ca30eba6d53f5b20323a7ac9869c7be2611eebf58bac3a0ce52d630b64c0d95b6e9a53f242d00218a083ac11f41d90e8426719b912522a9c0411f7778f930000eed4309c449ec2b81a1cc435a6b8e6aa7a01879dd8e85454644eca9a4a367858ec52632090e18b53762e797a924c6d883689cfbf937d5f9a7597d85059e74be7e37a119725b2ef21c4b2ca2a5f0c138200cab3b78570b8b29070f11559453f14476d6288f9d3a055333d336686b4dde81ea030a517cbbd30dcab1465eb7432d43095df319a2e4dfa465e933eceb373fd3829754ec33db4516dfd1a7d71c3565a9f8705228dca9b91fff64501f13dfd8e876053297f717e5f9418004f1afb06c741bbd1f82b6c26859498ef8645718dfdcae27ca4038efead2bed73591e8ac59f4cc7b25d3f4091776e68bf3f00ae26818057ad867ffaf04cf538ef0ab7c4659bec1ce599761921cff39828b683cfe6d377d11a9d35554c808944c1bdc62b3e928092fc68f2e41cc8ee79846bab502f1b043a40f86b79294a403e126d15d87471571d4694ccddce25f040033bfb1d197b06f9b5a351af02a0c47c3b84c7313a6a39532ea3992d77458ffc7c2adf4ecdd086ed2ca6b049453604",
       "code": "name_entry"
+    },
+    {
+      "name": "a name entry whose bucket changed under the signature, asked for that bucket",
+      "kind": "name_entry",
+      "bytes": "080110011808222031737729e93bb43db97776242f640fc120371e67b1ec30be40d955d2e674bb992802322080681cfcdd73ff98adf2ca30eba6d53f5b20323a7ac9869c7be2611eebf58bac3a0ce52d630b64c0d95b6e9a53f242d00218a083ac11f41d90e8426719b912522a9c0411f7778f930000eed4309c449ec2b81a1cc435a6b8e6aa7a01879dd8e85454644eca9a4a367858ec52632090e18b53762e797a924c6d883689cfbf937d5f9a7597d85059e74be7e37a119725b2ef21c4b2ca2a5f0c138200cab3b78570b8b29070f11559453f14476d6288f9d3a055333d336686b4dde81ea030a517cbbd30dcab1465eb7432d43095df319a2e4dfa465e933eceb373fd3829754ec33db4516dfd1a7d71c3565a9f8705228dca9b91fff64501f13dfd8e876053297f717e5f9418004f1afb06c741bbd1f82b6c26859498ef8645718dfdcae27ca4038efead2bed73591e8ac59f4cc7b25d3f4091776e68bf3f00ae26818057ad867ffaf04cf538ef0ab7c4659bec1ce599761921cff39828b683cfe6d377d11a9d35554c808944c1bdc62b3e928092fc68f2e41cc8ee79846bab502f1b043a40f86b79294a403e126d15d87471571d4694ccddce25f040033bfb1d197b06f9b5a351af02a0c47c3b84c7313a6a39532ea3992d77458ffc7c2adf4ecdd086ed2ca6b049453604",
+      "code": "name_entry",
+      "bucket": 8
     },
     {
       "name": "a name entry whose epoch changed under the signature",

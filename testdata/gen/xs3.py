@@ -348,6 +348,7 @@ def refused_cases(v1, v2, entry):
     yield "version", "a version without a signature", v(unsigned(v1)), "version_signature"
     yield "version", "a version signed under another aura chain-id", v(sign("version", v1, chain=OTHER_CHAIN)[1]), "version_signature"
     yield "version", "a version of another bucket than the one asked for", v(dict(v1, bucket=BUCKET + 1)), "version_place"
+    yield "version", "a version whose bucket changed under the signature, asked for that bucket", v(dict(v1, bucket=BUCKET + 1)), "version_signature", BUCKET + 1
     yield "version", "a version whose epoch changed under the signature", v(dict(v2, epoch=1)), "version_signature"
     yield "version", "a version signed by the write key of another epoch", v(sign("version", v2, epoch=1)[1]), "version_signature"
     yield "version", "a version with a previous of 31 bytes", v(resign("version", v2, previous=v2["previous"][:31])), "version_shape"
@@ -369,6 +370,7 @@ def refused_cases(v1, v2, entry):
     yield "name_entry", "a name entry sealed in 335 bytes", n(resign("name_entry", entry, sealed=entry["sealed"][:335])), "name_entry"
     yield "name_entry", "a name entry signed under another aura chain-id", n(sign("name_entry", entry, chain=OTHER_CHAIN)[1]), "name_entry"
     yield "name_entry", "a name entry of another bucket than the one asked for", n(dict(entry, bucket=BUCKET + 1)), "name_entry"
+    yield "name_entry", "a name entry whose bucket changed under the signature, asked for that bucket", n(dict(entry, bucket=BUCKET + 1)), "name_entry", BUCKET + 1
     yield "name_entry", "a name entry whose epoch changed under the signature", n(dict(entry, epoch=1)), "name_entry"
 
 
@@ -383,8 +385,11 @@ def vectors():
     edges, _, _ = signed_case("a version with every number at the edge of its varint, epoch 16", "version", version_edges())
     named, entry, _ = signed_case("a name entry of epoch 2", "name_entry", name_entry())
     refused = []
-    for kind, name, data, code in refused_cases(v1, v2, entry):
-        refused.append({"name": name, "kind": kind, "bytes": data.hex(), "code": code})
+    for kind, name, data, code, *asked in refused_cases(v1, v2, entry):
+        case = {"name": name, "kind": kind, "bytes": data.hex(), "code": code}
+        if asked:
+            case["bucket"] = asked[0]
+        refused.append(case)
     parts = []
     for count, label in [(1, b"v1"), (3, b"v2")]:
         digests = part_digests(count, label)
@@ -393,7 +398,8 @@ def vectors():
         "description": "The XS3 write format 1 of suite 1: versions and name entries with their signed bytes "
         "(domain || aura chain-id || 0x00 || canonical bytes without the signature), Ed25519 signatures of the write key "
         "w_e of their epoch (HKDF of the seed of the epoch with aura/xs3/write-key/v1 || 0x00 || chain-id), canonical "
-        "bytes and references; digests of the parts; and refused bytes with the first refusal of a reader that asks for the bucket of the field bucket. "
+        "bytes and references; digests of the parts; and refused bytes with the first refusal of a reader that asks for the bucket of the field bucket, "
+        "or for the bucket of the case where the case has one. "
         "Written by testdata/gen/xs3.py from the standard library of Python only.",
         "aura_chain_id": CHAIN,
         "bucket": BUCKET,
