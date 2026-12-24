@@ -875,9 +875,22 @@ fn the_signed_bytes_are_the_domain_the_chain_id_and_the_message_without_its_sign
 }
 
 #[test]
-fn a_chain_id_empty_or_with_a_zero_byte_is_refused() {
+fn a_chain_id_out_of_its_syntax_is_refused() {
     let key = seed(1).write_key(CHAIN);
-    for chain in ["", "aura\0localnet", "\0"] {
+    let longest = "a".repeat(xs3::MAX_CHAIN_ID_BYTES);
+    let too_long = "a".repeat(xs3::MAX_CHAIN_ID_BYTES + 1);
+    for chain in [
+        "",
+        "\0",
+        "aura\0localnet",
+        "Aura-localnet",
+        "aura_localnet",
+        "aura.localnet",
+        "aura localnet",
+        "aura-łódź",
+        too_long.as_str(),
+    ] {
+        assert!(!xs3::is_chain_id(chain), "{chain:?}");
         let mut signed = version(1, 1);
         assert_eq!(
             xs3::sign_version(&key, chain, &mut signed),
@@ -898,6 +911,12 @@ fn a_chain_id_empty_or_with_a_zero_byte_is_refused() {
             Err(Xs3Error::ChainId)
         );
     }
+    for chain in ["a", "0", "-", "aura-1", "aura-localnet", longest.as_str()] {
+        assert!(xs3::is_chain_id(chain), "{chain:?}");
+        let mut signed = version(1, 1);
+        xs3::sign_version(&seed(1).write_key(chain), chain, &mut signed).unwrap();
+        assert!(xs3::signed_bytes_version(chain, &signed).is_ok());
+    }
     let mut signed = version(1, 1);
     xs3::sign_version(&key, CHAIN, &mut signed).unwrap();
     assert_eq!(
@@ -907,7 +926,7 @@ fn a_chain_id_empty_or_with_a_zero_byte_is_refused() {
     let mut entry = entry(1);
     xs3::sign_name_entry(&key, CHAIN, &mut entry).unwrap();
     assert_eq!(
-        xs3::verify_name_entry("a\0", &key_of(1), BUCKET, &entry),
+        xs3::verify_name_entry("Aura-1", &key_of(1), BUCKET, &entry),
         Err(Xs3Error::ChainId)
     );
 }

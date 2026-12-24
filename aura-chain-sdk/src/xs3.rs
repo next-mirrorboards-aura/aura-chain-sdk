@@ -11,7 +11,8 @@
 //! | odwołanie do wersji | SHA-256([`VERSION_REF_DOMAIN`] ‖ kanoniczne bajty `Version` z podpisem) |
 //! | skrót części | SHA-256([`PARTS_DOMAIN`] ‖ n u32 BE ‖ skróty n części) |
 //!
-//! Domeny podpisów kończą się bajtem 0x00, chain-id go nie ma i nie jest pusty, a po nim idzie 0x00
+//! Domeny podpisów kończą się bajtem 0x00, chain-id ma składnię [`is_chain_id`] (więc nie ma 0x00
+//! i nie jest pusty), a po nim idzie 0x00
 //! i bajty zaczynające się od pola `format`, więc różne wejścia dają różne podpisywane bajty.
 //! Domeny odwołania i części nie mają 0x00 na końcu: po nich idą bajty jednej wiadomości albo pole
 //! stałej długości. Żadna domena nie jest przedrostkiem innej.
@@ -46,6 +47,17 @@ pub const XS3_VERSION_DOMAIN: &[u8] = b"aura/xs3/version/v1\0";
 
 /// Domena podpisu wpisu nazwy, z bajtem 0x00 na końcu.
 pub const XS3_NAME_ENTRY_DOMAIN: &[u8] = b"aura/xs3/name-entry/v1\0";
+
+/// Najdłuższy chain-id aury w bajtach, jak w CometBFT.
+pub const MAX_CHAIN_ID_BYTES: usize = 50;
+
+/// Czy `chain_id` jest chain-id aury: 1–[`MAX_CHAIN_ID_BYTES`] znaków `a-z`, `0-9` i `-`.
+pub fn is_chain_id(chain_id: &str) -> bool {
+    (1..=MAX_CHAIN_ID_BYTES).contains(&chain_id.len())
+        && chain_id
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
 
 /// Domena odwołania do wersji ([`version_ref`]).
 pub const VERSION_REF_DOMAIN: &[u8] = b"aura/xs3/version-ref/v1";
@@ -113,8 +125,8 @@ pub enum Xs3Error {
     /// Inne bajty niż postać kanoniczna tej samej wiadomości.
     #[error("the message is not in its canonical form")]
     NonCanonical,
-    /// Chain-id aury pusty albo z bajtem 0x00.
-    #[error("the aura chain-id is empty or has a 0x00 byte")]
+    /// Chain-id aury poza składnią [`is_chain_id`].
+    #[error("the aura chain-id is not 1 to {MAX_CHAIN_ID_BYTES} characters a-z, 0-9 and -")]
     ChainId,
     /// Pole wersji poza swoim kształtem; nazwa pola.
     #[error("the field {0} of the version is out of its shape")]
@@ -503,7 +515,7 @@ fn signed_bytes(
     aura_chain_id: &str,
     message: &impl Message,
 ) -> Result<Vec<u8>, Xs3Error> {
-    if aura_chain_id.is_empty() || aura_chain_id.as_bytes().contains(&0) {
+    if !is_chain_id(aura_chain_id) {
         return Err(Xs3Error::ChainId);
     }
     let mut bytes = Vec::with_capacity(domain.len() + aura_chain_id.len() + 1 + 1024);
