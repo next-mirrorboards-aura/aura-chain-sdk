@@ -36,7 +36,30 @@ use mirrorboards_chain_sdk::proto::cosmos::base::tendermint::v1beta1::{
     Service as NodeService, ServiceExt as NodeServiceExt,
 };
 use mirrorboards_chain_sdk::proto::tendermint::p2p::DefaultNodeInfo;
+use mirrorboards_chain_sdk::wire;
 use sha2::Digest as _;
+
+/// Najwięcej pustych wpisów strony wiązań w limicie bajtów odpowiedzi z treścią: pusty wpis to
+/// 2 bajty.
+const EMPTY_ENTRIES: usize = chain::CONTENT_MESSAGE_LIMIT / 2;
+
+/// Wiązanie usługi `service` z każdym polem.
+fn full_binding(service: u64) -> aura_chain_sdk::proto::aura::catalog::v1::Binding {
+    aura_chain_sdk::proto::aura::catalog::v1::Binding {
+        lease: format!("akash1lease/{service}/1/1/akash1provider"),
+        manifest_service: "web".to_owned(),
+        place: "1.2.3".to_owned(),
+        address: "https://service.example:8443".to_owned(),
+        sealing_key: vec![1; 32],
+        guard_config_hash: vec![2; 32],
+        sequence: service,
+        mirrorboards_chain_id: "mirrorboards-1".to_owned(),
+        client_id: "07-tendermint-0".to_owned(),
+        key: vec![3; 33],
+        min_identity_height: 7,
+        ..Default::default()
+    }
+}
 
 /// Atrapa katalogu: przypięcia usług.
 struct FakeCatalog;
@@ -92,6 +115,8 @@ impl Query for FakeCatalog {
         use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
         // Pierwsza strona: 1–3 i klucz [9]; po [9] ostatnia: 4 i 5. Klucze [1]–[5], [7] i [8]
         // dają strony, których nie da się przeczytać: [7] i [8] wracają do siebie albo wstecz.
+        // [6] to 100 wpisów z wiązaniami o wszystkich polach, [10] strona tuż pod limitem bajtów
+        // z samych pustych wpisów.
         let page = request.pagination.as_option().cloned().unwrap_or_default();
         if page.limit != 100 || page.offset != 0 || page.count_total {
             return Err(ConnectError::invalid_argument("not the page of the client"));
@@ -107,13 +132,26 @@ impl Query for FakeCatalog {
             [6] => ((1..=100).collect(), vec![7; 64]),
             [7] => (vec![1], vec![7]),
             [8] => (vec![1], vec![7, 255]),
+            [10] => {
+                return Ok(QueryBindingsResponse {
+                    bindings: vec![ServiceBinding::default(); EMPTY_ENTRIES],
+                    ..Default::default()
+                }
+                .into());
+            }
             _ => return Err(ConnectError::invalid_argument("no such page")),
         };
+        let full = page.key == [6];
         Ok(QueryBindingsResponse {
             bindings: services
                 .into_iter()
                 .map(|service| ServiceBinding {
                     service,
+                    binding: if full {
+                        full_binding(service).into()
+                    } else {
+                        Default::default()
+                    },
                     ..Default::default()
                 })
                 .collect(),
@@ -293,10 +331,11 @@ impl PolicyQuery for FakePolicy {
 
 /// Atrapa węzła: podaje o sobie chain-id `network`, a z pustym `None` odpowiada bez węzła. Na
 /// zapytanie ABCI odpowiada wpisem `entry` (bez wpisu: błędem węzła) na pytanej wysokości albo,
-/// bez wysokości, na najnowszej 12, z jedną operacją dowodu, i zapisuje pytanie w `asked`.
+/// bez wysokości, na najnowszej 12, z `ops` operacjami dowodu, i zapisuje pytanie w `asked`.
 struct FakeNode {
     network: Option<&'static str>,
     entry: Option<Vec<u8>>,
+    ops: usize,
     asked: std::sync::Mutex<Vec<Asked>>,
 }
 
@@ -308,6 +347,7 @@ impl FakeNode {
         Self {
             network,
             entry: None,
+            ops: 1,
             asked: std::sync::Mutex::new(Vec::new()),
         }
     }
@@ -397,12 +437,15 @@ impl NodeService for FakeNode {
             Default::default()
         } else {
             ProofOps {
-                ops: vec![ProofOp {
-                    r#type: "ics23:iavl".to_owned(),
-                    key: request.data.clone(),
-                    data: vec![7, 7],
-                    ..Default::default()
-                }],
+                ops: vec![
+                    ProofOp {
+                        r#type: "ics23:iavl".to_owned(),
+                        key: request.data.clone(),
+                        data: vec![7, 7],
+                        ..Default::default()
+                    };
+                    self.ops
+                ],
                 ..Default::default()
             }
             .into()
@@ -561,6 +604,17 @@ async fn the_pin_and_the_policy_head_are_present_absent_or_unreadable() {
     assert_eq!((last.services, last.next), (vec![4, 5], vec![]));
     let full = chain.bindings(&[6]).await.unwrap();
     assert_eq!((full.services.len(), full.next.len()), (100, 64));
+    // Strona ponad 100 wpisów, także tuż pod limitem bajtów z samych pustych wpisów, odpada przy
+    // liczeniu, zanim się ją zdekoduje.
+    for key in [3, 10] {
+        assert!(
+            matches!(
+                chain.bindings(&[key]).await,
+                Err(ChainError::Unreadable(wire::OVER_BOUND))
+            ),
+            "page {key}"
+        );
+    }
     for key in [1, 2, 3, 4, 5, 7, 8] {
         assert!(
             matches!(chain.bindings(&[key]).await, Err(ChainError::Unreadable(_))),
@@ -1139,5 +1193,144 @@ async fn the_outcomes_of_a_block_come_over_grpc_and_every_refusal_is_named() {
         node.asked()
             .iter()
             .all(|asked| !asked.contains("block_results"))
+    );
+}
+
+/// Dowód z najwyżej `proof::MAX_DEPTH` operacjami przechodzi; o jedną więcej odpada przy liczeniu
+/// odpowiedzi, zanim się ją zdekoduje, a błąd węzła zostaje błędem wywołania.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_proof_of_more_operations_than_any_path_is_refused_before_decoding() {
+    use mirrorboards_chain_sdk::proof::MAX_DEPTH;
+
+    for (ops, readable) in [(MAX_DEPTH, true), (MAX_DEPTH + 1, false), (0, false)] {
+        let envelope = ServerEnvelope::read(&Variables::from_pairs([
+            ("KOREA_SERVER_LISTEN", "127.0.0.1:0"),
+            ("KOREA_SERVER_SHUTDOWN_NOTICE", "50ms"),
+        ]))
+        .unwrap();
+        let server = Server::bind(&envelope).await.unwrap();
+        let uri: http::Uri = format!("http://{}", server.local_addr()).parse().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        // Bez operacji atrapa nie ma wpisu i odpowiada błędem węzła.
+        let node = Arc::new(FakeNode {
+            entry: (ops > 0).then(|| vec![1]),
+            ops,
+            ..FakeNode::of(Some("aura-localnet"))
+        });
+        let router = node.register(connectrpc::Router::new());
+        let served = tokio::spawn(server.serve(router, &[], async move {
+            let _ = stopped.await;
+        }));
+        let connection = Http2Connection::connect_plaintext(uri.clone())
+            .await
+            .unwrap()
+            .shared(4);
+        let chain = Chain::new(
+            connection,
+            ClientConfig::new(uri).with_protocol(Protocol::Grpc),
+        );
+
+        let proven = chain.proven("catalog", &[1], 5).await;
+        if readable {
+            assert_eq!(proven.unwrap().ops.len(), MAX_DEPTH);
+        } else if ops == 0 {
+            assert!(
+                matches!(
+                    proven,
+                    Err(ChainError::Node(
+                        mirrorboards_chain_sdk::chain::ChainError::Call(_)
+                    ))
+                ),
+                "{proven:?}"
+            );
+        } else {
+            assert!(
+                matches!(
+                    proven,
+                    Err(ChainError::Node(
+                        mirrorboards_chain_sdk::chain::ChainError::Unreadable(wire::OVER_BOUND)
+                    ))
+                ),
+                "{proven:?}"
+            );
+        }
+
+        stop.send(()).unwrap();
+        served.await.unwrap().unwrap();
+    }
+}
+
+/// Bajty pamięci elementów, które dekodowanie widoku `V` z `buf` naliczyło (buffa liczy na każdy
+/// element pola `repeated` jego rozmiar w pamięci, zanim go utworzy), i wynik dekodowania.
+fn charged<'a, V: buffa::MessageView<'a>>(
+    buf: &'a [u8],
+) -> (usize, Result<(), buffa::DecodeError>) {
+    let unknown = std::cell::Cell::new(buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
+    let elements = std::cell::Cell::new(usize::MAX);
+    let decoded = V::decode_view_with_ctx(
+        buf,
+        buffa::DecodeContext::new(buffa::RECURSION_LIMIT, &unknown).with_element_memory(&elements),
+    );
+    (usize::MAX - elements.get(), decoded.map(|_| ()))
+}
+
+/// Strona tuż pod limitem bajtów z największą liczbą wpisów (same puste) odpada na 101. wpisie,
+/// zanim powstanie którykolwiek; bez liczenia dekodowanie tworzy każdy. Strona 100 wpisów
+/// z wiązaniami o wszystkich polach mieści się w granicy rekordów.
+#[test]
+fn a_page_of_bindings_is_counted_before_it_is_decoded() {
+    use aura_chain_sdk::chain::{PAGE_OF_BINDINGS_RECORDS, PageOfBindings};
+    use aura_chain_sdk::proto::aura::catalog::v1::__buffa::view::{
+        QueryBindingsResponseView, ServiceBindingView,
+    };
+    use aura_chain_sdk::proto::aura::catalog::v1::{QueryBindingsResponse, ServiceBinding};
+    use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
+    use buffa::Message as _;
+    use mirrorboards_chain_sdk::wire::{Bounded as _, Counted, Exceeded};
+
+    type Page<'a> = Counted<QueryBindingsResponseView<'a>, PageOfBindings>;
+
+    let empty = [0x0a, 0x00].repeat(EMPTY_ENTRIES);
+    assert_eq!(empty.len(), chain::CONTENT_MESSAGE_LIMIT);
+    assert_eq!(
+        wire::count(&empty, &PageOfBindings::BOUND),
+        Err(Exceeded::Entries {
+            number: 1,
+            most: 100,
+            read: 101,
+        })
+    );
+    assert_eq!(
+        charged::<QueryBindingsResponseView<'_>>(&empty),
+        (EMPTY_ENTRIES * size_of::<ServiceBindingView<'_>>(), Ok(()))
+    );
+    assert_eq!(
+        charged::<Page<'_>>(&empty),
+        (0, Err(buffa::DecodeError::Custom(wire::OVER_BOUND)))
+    );
+
+    let full = QueryBindingsResponse {
+        bindings: (1..=100)
+            .map(|service| ServiceBinding {
+                service,
+                binding: full_binding(service).into(),
+                ..Default::default()
+            })
+            .collect(),
+        pagination: PageResponse {
+            next_key: vec![7; 64],
+            total: 1,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let records = 100 * 14 + 3;
+    assert!(records <= PAGE_OF_BINDINGS_RECORDS);
+    assert_eq!(wire::count(&full, &PageOfBindings::BOUND), Ok(records));
+    assert_eq!(
+        charged::<Page<'_>>(&full),
+        (100 * size_of::<ServiceBindingView<'_>>(), Ok(()))
     );
 }

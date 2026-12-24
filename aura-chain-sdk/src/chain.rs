@@ -10,8 +10,9 @@ use connectrpc::client::{CallOptions, ClientConfig, ClientTransport};
 use connectrpc::{ConnectError, ErrorCode};
 use mirrorboards_chain_sdk::chain::{Included, Latest, Node, Transactions};
 use mirrorboards_chain_sdk::proof::Proven;
+use mirrorboards_chain_sdk::wire::{self, Bound, Bounded, Counted, FLAT, Field, Shape};
 
-use buffa::Message as _;
+use buffa::{Message as _, MessageView as _};
 use mirrorboards_chain_sdk::identity::{STORE_KEY as IDENTITY_STORE_KEY, identity_key};
 use mirrorboards_chain_sdk::proto::mirrorboards::identity::v1::Identity;
 
@@ -27,7 +28,8 @@ use crate::proto::akash::market::v1beta5::{
     BidFilters, QueryBidsRequest, QueryClient as MarketClient,
 };
 use crate::proto::aura::catalog::v1::{
-    Pin, QueryBindingsRequest, QueryClient as CatalogClient, QueryPinRequest,
+    __buffa::view::QueryBindingsResponseView, Pin, QUERY_BINDINGS_SPEC, QueryBindingsRequest,
+    QueryClient as CatalogClient, QueryPinRequest,
 };
 use crate::proto::aura::mirrorlink::v1::{
     Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
@@ -157,6 +159,48 @@ pub struct Bindings {
     pub next: Vec<u8>,
 }
 
+/// Pola-wiadomości strony wiązań: najwyżej [`MAX_BINDINGS_PER_PAGE`] wpisów (pole 1) i raz
+/// strona (pole 2).
+const PAGE_OF_BINDINGS: Shape = Shape::new(&[
+    Field {
+        number: 1,
+        most: MOST_BINDINGS,
+        shape: &SERVICE_BINDING,
+    },
+    Field {
+        number: 2,
+        most: 1,
+        shape: &FLAT,
+    },
+]);
+
+/// Pola-wiadomości wpisu strony wiązań: raz wiązanie (pole 2).
+const SERVICE_BINDING: Shape = Shape::new(&[Field {
+    number: 2,
+    most: 1,
+    shape: &FLAT,
+}]);
+
+/// [`MAX_BINDINGS_PER_PAGE`] jako `usize`.
+#[allow(clippy::cast_possible_truncation)]
+const MOST_BINDINGS: usize = MAX_BINDINGS_PER_PAGE as usize;
+
+/// Najwięcej rekordów strony wiązań: uczciwa ma po 14 rekordów na każdy z najwyżej
+/// [`MAX_BINDINGS_PER_PAGE`] wpisów (wpis, numer usługi, wiązanie i jego 11 pól) i 3 rekordy
+/// strony; granica to dwa razy tyle.
+pub const PAGE_OF_BINDINGS_RECORDS: usize = 2 * (MOST_BINDINGS * 14 + 3);
+
+/// Granica strony wiązań ([`Chain::bindings`]).
+#[derive(Debug)]
+pub struct PageOfBindings;
+
+impl Bounded for PageOfBindings {
+    const BOUND: Bound = Bound {
+        shape: &PAGE_OF_BINDINGS,
+        records: PAGE_OF_BINDINGS_RECORDS,
+    };
+}
+
 /// Pierwsza strona z najwyżej `limit` wpisami.
 fn first(limit: u64) -> PageRequest {
     PageRequest {
@@ -167,6 +211,8 @@ fn first(limit: u64) -> PageRequest {
 
 /// Klient węzła aura chaina.
 pub struct Chain<T> {
+    transport: T,
+    config: ClientConfig,
     catalog: CatalogClient<T>,
     deployment: DeploymentClient<T>,
     market: MarketClient<T>,
@@ -210,6 +256,19 @@ pub enum ChainError {
     /// łańcuch odrzucił transakcję (klienci wspólni z łańcuchem Mirrorboards).
     #[error(transparent)]
     Node(#[from] mirrorboards_chain_sdk::chain::ChainError),
+}
+
+impl ChainError {
+    /// Błąd wywołania z odpowiedzią poza granicą odczytu ([`Counted`]) to odpowiedź nie do
+    /// przeczytania; każdy inny to błąd wywołania.
+    #[must_use]
+    pub fn of_call(error: ConnectError) -> Self {
+        if wire::over_bound(&error) {
+            Self::Unreadable(wire::OVER_BOUND)
+        } else {
+            Self::Call(error)
+        }
+    }
 }
 
 /// Wpis polityki z jednej odpowiedzi węzła, czyli z jednego stanu aury: głowa, bajty bieżącej
@@ -266,7 +325,9 @@ where
                     .with_default_max_message_size(OUTCOMES_LIMIT)
                     .with_default_element_memory_limit(OUTCOMES_ELEMENT_MEMORY),
             ),
-            transactions: Transactions::new(transport, config),
+            transactions: Transactions::new(transport.clone(), config.clone()),
+            transport,
+            config,
         }
     }
 
@@ -401,6 +462,7 @@ where
 
     /// Strona numerów usług z wiązaniem (także odwołanym) od klucza `after`; pusty `after` to
     /// pierwsza strona. Bez dowodu: węzeł może usługę ukryć, więc brak na liście niczego nie mówi.
+    /// Odpowiedź liczy się przed dekodowaniem w granicy [`PageOfBindings`].
     /// Strona z więcej niż [`MAX_BINDINGS_PER_PAGE`] numerami, z numerem 0, nie rosnąca albo
     /// z kluczem dłuższym niż [`MOST_BINDINGS_KEY_BYTES`] to odpowiedź nie do przeczytania, nigdy
     /// przycięta lista; tak samo pusta strona z następnym kluczem i następny klucz nie dalej niż
@@ -415,16 +477,33 @@ where
             .into(),
             ..Default::default()
         };
-        let response = self.catalog.bindings(request).await?.into_owned();
-        let services: Vec<u64> = response
+        let answer = connectrpc::client::call_unary::<
+            _,
+            _,
+            Counted<QueryBindingsResponseView<'static>, PageOfBindings>,
+        >(
+            &self.transport,
+            &self.config,
+            QUERY_BINDINGS_SPEC.with_origin(connectrpc::SpecOrigin::Client),
+            request,
+            CallOptions::default(),
+        )
+        .await
+        .map_err(ChainError::of_call)?
+        .into_view();
+        // Strona jest już policzona w granicy. Numery i klucz czyta się z widoku nad jej bajtami,
+        // bez kopii wiązań; widok z granicą nie daje się pożyczyć, więc to drugi widok tych bajtów.
+        let page = QueryBindingsResponseView::decode_view(answer.bytes())
+            .map_err(|_| ChainError::Unreadable("a page of bindings that is not protobuf"))?;
+        let services: Vec<u64> = page
             .bindings
             .iter()
             .map(|binding| binding.service)
             .collect();
-        let next = response
+        let next = page
             .pagination
-            .into_option()
-            .map(|page| page.next_key)
+            .as_option()
+            .map(|page| page.next_key.to_vec())
             .unwrap_or_default();
         let most = usize::try_from(MAX_BINDINGS_PER_PAGE).unwrap_or(usize::MAX);
         let ascending =
