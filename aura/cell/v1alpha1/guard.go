@@ -31,6 +31,8 @@ import (
 const (
 	// GuardName to nazwa kontenera strażnika; kontener najemcy jej nie nosi.
 	GuardName = "aura-guard"
+	// ConnectorName to nazwa kontenera łącznika; kontener najemcy jej nie nosi.
+	ConnectorName = "aura-connector"
 
 	// GuardArgument to argument CellBinary, z którym jest ona nadzorcą strażnika (GuardCommand).
 	GuardArgument = "guard"
