@@ -32,21 +32,22 @@
 //! | 5 | chain-id Mirrorboards | napis |
 //! | 6 | organizacja, której klucz tożsamości podpisuje | liczba |
 //! | 7 | rodzaj sekretu (1 ziarno, 2 klucz podpisu usługi) | liczba |
-//! | 8 | usługa przy kluczu podpisu; 0 przy ziarnie | liczba |
+//! | 8 | numer zasobu przy ziarnie (0, gdy skarbiec go jeszcze nie zna); usługa przy kluczu podpisu | liczba |
 //! | 9 | najem usługi; pusty przy ziarnie i przy miejscu | napis |
 //! | 10 | miejsce usługi; puste przy ziarnie i przy najmie | napis |
 //! | 11 | klucz publiczny sekretu: `pk_e` (32 bajty) albo klucz podpisu (33 bajty) | bajty |
-//! | 12 | odbiorca: numer tożsamości usługi kluczy | liczba |
-//! | 13 | klucz X25519 odbiorcy | 32 bajty |
-//! | 14 | czas utworzenia (sekundy uniksowe) | liczba |
-//! | 15 | `enc` HPKE | 32 bajty |
-//! | 16 | szyfrogram sekretu | 48 bajtów |
-//! | 17 | podpis secp256k1 (r ‖ s, niskie s) | 64 bajty |
+//! | 12 | kotwica zasobu przy ziarnie: `pk_e` jego epoki 1 (32 bajty, przy epoce 1 równa polu 11); pusta przy kluczu podpisu | bajty |
+//! | 13 | odbiorca: numer tożsamości usługi kluczy | liczba |
+//! | 14 | klucz X25519 odbiorcy | 32 bajty |
+//! | 15 | czas utworzenia (sekundy uniksowe) | liczba |
+//! | 16 | `enc` HPKE | 32 bajty |
+//! | 17 | szyfrogram sekretu | 48 bajtów |
+//! | 18 | podpis secp256k1 (r ‖ s, niskie s) | 64 bajty |
 //!
 //! Epoka nagłówka to epoka ziarna albo licznik wiązania, z którym powstał klucz podpisu. HPKE
 //! zestawu 1 z `info` [`ENVELOPE_SEAL`] szyfruje 32 bajty sekretu z AAD = kodowanie mapy koperty
-//! z samymi kluczami 1–14 (nagłówek i pola 4–14). Podpis ECDSA jest nad SHA-256([`ENVELOPE_SIGN`] ‖
-//! kodowanie mapy z samymi kluczami 1–16), więc obejmuje nagłówek, każde pole i szyfrogram. Czytelnik sprawdza rozmiar, nagłówek, kształt pól i ich zgodność
+//! z samymi kluczami 1–15 (nagłówek i pola 4–15). Podpis ECDSA jest nad SHA-256([`ENVELOPE_SIGN`] ‖
+//! kodowanie mapy z samymi kluczami 1–17), więc obejmuje nagłówek, każde pole i szyfrogram. Czytelnik sprawdza rozmiar, nagłówek, kształt pól i ich zgodność
 //! z rodzajem, potem podpis kluczem, który poda, a dopiero potem odszyfrowuje; otwarty sekret musi
 //! dawać klucz publiczny z pola 11. Każda odmowa ma nazwę ([`KeysError`]). Nadawca nie zapieczętuje
 //! koperty, której czytelnik by nie przeczytał: za długa to odmowa `size`.
@@ -123,12 +124,13 @@ const SUBJECT: u64 = 8;
 const LEASE: u64 = 9;
 const PLACE: u64 = 10;
 const PUBLIC_KEY: u64 = 11;
-const RECIPIENT: u64 = 12;
-const RECIPIENT_KEY: u64 = 13;
-const CREATED_AT: u64 = 14;
-const ENC: u64 = 15;
-const CIPHERTEXT: u64 = 16;
-const SIGNATURE: u64 = 17;
+const ANCHOR: u64 = 12;
+const RECIPIENT: u64 = 13;
+const RECIPIENT_KEY: u64 = 14;
+const CREATED_AT: u64 = 15;
+const ENC: u64 = 16;
+const CIPHERTEXT: u64 = 17;
+const SIGNATURE: u64 = 18;
 
 /// Odmowa z nazwą.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -592,8 +594,13 @@ pub enum Holder {
 /// Sekret koperty z jego kluczem publicznym.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sealed {
-    /// Ziarno epoki zasobu; `public_key` = `pk_e`.
-    ResourceSeed { public_key: [u8; KEY_BYTES] },
+    /// Ziarno epoki zasobu; `public_key` = `pk_e` tej epoki, `anchor` = `pk_e` epoki 1 (kotwica
+    /// zasobu), `resource` = numer zasobu albo 0, gdy skarbiec go jeszcze nie zna.
+    ResourceSeed {
+        public_key: [u8; KEY_BYTES],
+        anchor: [u8; KEY_BYTES],
+        resource: u64,
+    },
     /// Klucz podpisu usługi `service` trzymany przez `holder`.
     ServiceSigning {
         service: u64,
@@ -602,7 +609,7 @@ pub enum Sealed {
     },
 }
 
-/// Jawna część koperty: pola 4–14 i epoka nagłówka.
+/// Jawna część koperty: pola 4–15 i epoka nagłówka.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvelopeHeader {
     pub aura_chain_id: String,
@@ -617,18 +624,22 @@ pub struct EnvelopeHeader {
 
 impl EnvelopeHeader {
     fn fields(&self) -> Vec<(u64, cbor::Value)> {
-        let (kind, subject, lease, place, public_key): (u64, u64, &str, &str, &[u8]) =
-            match &self.sealed {
-                Sealed::ResourceSeed { public_key } => (1, 0, "", "", public_key),
-                Sealed::ServiceSigning {
-                    service,
-                    holder,
-                    public_key,
-                } => match holder {
-                    Holder::Lease(lease) => (2, *service, lease, "", public_key),
-                    Holder::Place(place) => (2, *service, "", place, public_key),
-                },
-            };
+        type Parts<'a> = (u64, u64, &'a str, &'a str, &'a [u8], &'a [u8]);
+        let (kind, subject, lease, place, public_key, anchor): Parts<'_> = match &self.sealed {
+            Sealed::ResourceSeed {
+                public_key,
+                anchor,
+                resource,
+            } => (1, *resource, "", "", public_key, anchor),
+            Sealed::ServiceSigning {
+                service,
+                holder,
+                public_key,
+            } => match holder {
+                Holder::Lease(lease) => (2, *service, lease, "", public_key, &[]),
+                Holder::Place(place) => (2, *service, "", place, public_key, &[]),
+            },
+        };
         vec![
             (AURA_CHAIN, cbor::text(&self.aura_chain_id)),
             (MIRRORBOARDS_CHAIN, cbor::text(&self.mirrorboards_chain_id)),
@@ -638,6 +649,7 @@ impl EnvelopeHeader {
             (LEASE, cbor::text(lease)),
             (PLACE, cbor::text(place)),
             (PUBLIC_KEY, cbor::bytes(public_key)),
+            (ANCHOR, cbor::bytes(anchor)),
             (RECIPIENT, cbor::uint(self.recipient)),
             (RECIPIENT_KEY, cbor::bytes(&self.recipient_key)),
             (CREATED_AT, cbor::uint(self.created_at)),
@@ -668,8 +680,15 @@ impl EnvelopeHeader {
             return Err(KeysError::Field("epoch"));
         }
         match &self.sealed {
-            Sealed::ResourceSeed { public_key } => {
+            Sealed::ResourceSeed {
+                public_key, anchor, ..
+            } => {
                 x25519_public(public_key).map_err(|_| KeysError::Field("public key"))?;
+                x25519_public(anchor).map_err(|_| KeysError::Field("anchor"))?;
+                // Kotwica to `pk_e` epoki 1: równa kluczowi tylko w epoce 1.
+                if (self.epoch == 1) != (anchor == public_key) {
+                    return Err(KeysError::Field("anchor"));
+                }
             }
             Sealed::ServiceSigning {
                 service,
@@ -786,7 +805,7 @@ fn seal_envelope_in<R: CryptoRng + RngCore>(
 
 fn gives_public_key(header: &EnvelopeHeader, secret: &Zeroizing<[u8; KEY_BYTES]>) -> bool {
     match &header.sealed {
-        Sealed::ResourceSeed { public_key } => {
+        Sealed::ResourceSeed { public_key, .. } => {
             SeedRef::of(secret).public_key(&header.aura_chain_id) == *public_key
         }
         Sealed::ServiceSigning { public_key, .. } => SigningKey::from_slice(secret.as_ref())
@@ -814,6 +833,7 @@ pub fn read_envelope(bytes: &[u8]) -> Result<ReadEnvelope, KeysError> {
         LEASE,
         PLACE,
         PUBLIC_KEY,
+        ANCHOR,
         RECIPIENT,
         RECIPIENT_KEY,
         CREATED_AT,
@@ -829,17 +849,21 @@ pub fn read_envelope(bytes: &[u8]) -> Result<ReadEnvelope, KeysError> {
     let lease = text(LEASE)?;
     let place = text(PLACE)?;
     let public_key = cbor::as_bytes(opened.required(PUBLIC_KEY)?)?;
+    let anchor = cbor::as_bytes(opened.required(ANCHOR)?)?;
     let sealed = match kind {
         1 => {
-            if subject != 0 || !lease.is_empty() || !place.is_empty() {
+            if !lease.is_empty() || !place.is_empty() {
                 return Err(KeysError::Field("resource seed"));
             }
             Sealed::ResourceSeed {
                 public_key: public_key
                     .try_into()
                     .map_err(|_| KeysError::Field("public key"))?,
+                anchor: anchor.try_into().map_err(|_| KeysError::Field("anchor"))?,
+                resource: subject,
             }
         }
+        2 if !anchor.is_empty() => return Err(KeysError::Field("anchor")),
         2 => {
             let holder = match (lease.is_empty(), place.is_empty()) {
                 (false, true) => Holder::Lease(lease),

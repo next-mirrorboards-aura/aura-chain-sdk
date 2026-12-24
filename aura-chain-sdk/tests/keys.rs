@@ -343,6 +343,11 @@ fn public_of(key: &SigningKey) -> Vec<u8> {
         .to_vec()
 }
 
+/// Kotwica zasobu w wektorach: `pk_e` epoki 1 z ziarna 0x11.., na aurze `CHAIN`.
+fn anchor() -> [u8; 32] {
+    Seed::copy_of(&[0x11; 32]).public_key(CHAIN)
+}
+
 fn seed_header(seed: &Seed, recipient: &Recipient) -> EnvelopeHeader {
     EnvelopeHeader {
         aura_chain_id: CHAIN.to_owned(),
@@ -351,6 +356,8 @@ fn seed_header(seed: &Seed, recipient: &Recipient) -> EnvelopeHeader {
         epoch: 2,
         sealed: Sealed::ResourceSeed {
             public_key: seed.public_key(CHAIN),
+            anchor: anchor(),
+            resource: 21,
         },
         recipient: 77,
         recipient_key: recipient.public,
@@ -496,6 +503,8 @@ fn a_header_that_does_not_fit_its_kind_is_not_sealed() {
                 aura_chain_id: "a".repeat(4096),
                 sealed: Sealed::ResourceSeed {
                     public_key: seed.public_key(&"a".repeat(4096)),
+                    anchor: anchor(),
+                    resource: 21,
                 },
                 ..base.clone()
             },
@@ -572,7 +581,7 @@ fn resigned(
     let mut fields: Vec<_> = opened
         .fields()
         .iter()
-        .filter(|(k, _)| *k != 17)
+        .filter(|(k, _)| *k != 18)
         .cloned()
         .collect();
     change(&mut fields);
@@ -582,7 +591,7 @@ fn resigned(
     };
     let unsigned = envelope::encode(format, header, fields.clone());
     let signature = sign(&[ENVELOPE_SIGN, &unsigned].concat(), key);
-    fields.push((17, cbor::bytes(&signature)));
+    fields.push((18, cbor::bytes(&signature)));
     fields.sort_by_key(|(key, _)| *key);
     envelope::encode(format, header, fields)
 }
@@ -620,7 +629,7 @@ fn every_refusal_of_an_envelope_has_its_name() {
         read(&suite_one),
         Err(KeysError::Envelope(EnvelopeError::SuiteNotOfFormat(1)))
     );
-    let unknown = resigned(&bytes, &organization, None, |f| f.push((18, cbor::uint(0))));
+    let unknown = resigned(&bytes, &organization, None, |f| f.push((19, cbor::uint(0))));
     assert_eq!(
         read(&unknown),
         Err(KeysError::Envelope(EnvelopeError::Malformed))
@@ -632,9 +641,26 @@ fn every_refusal_of_an_envelope_has_its_name() {
         Err(KeysError::Field("kind"))
     );
     assert_eq!(
-        field(&|f| set(f, 8, cbor::uint(1))),
-        Err(KeysError::Field("resource seed"))
+        field(&|f| set(f, 12, cbor::bytes(&[0; 32]))),
+        Err(KeysError::Field("anchor"))
     );
+    assert_eq!(
+        field(&|f| set(f, 12, cbor::bytes(&[9; 31]))),
+        Err(KeysError::Field("anchor"))
+    );
+    // W epoce 2 kotwica nie może być kluczem tej epoki.
+    let own = |f: &mut Fields| {
+        let key = f.iter().find(|(k, _)| *k == 11).unwrap().1.clone();
+        set(f, 12, key);
+    };
+    assert_eq!(field(&own), Err(KeysError::Field("anchor")));
+    // Numer zasobu (pole 8) to część koperty pod podpisem.
+    let numbered = resigned(&bytes, &organization, None, |f| set(f, 8, cbor::uint(22)));
+    let read_back = keys::read_envelope(&numbered).unwrap();
+    assert!(matches!(
+        read_back.header().sealed,
+        Sealed::ResourceSeed { resource: 22, .. }
+    ));
     assert_eq!(
         field(&|f| set(f, 9, cbor::text("akash1owner/1/1/1/akash1provider"))),
         Err(KeysError::Field("resource seed"))
@@ -648,11 +674,18 @@ fn every_refusal_of_an_envelope_has_its_name() {
         Err(KeysError::Field("public key"))
     );
     assert_eq!(
-        field(&|f| set(f, 16, cbor::bytes(&[0; 47]))),
+        field(&|f| set(f, 17, cbor::bytes(&[0; 47]))),
         Err(KeysError::Field("ciphertext"))
     );
     assert_eq!(
         field(&|f| set(f, 7, cbor::uint(2))),
+        Err(KeysError::Field("anchor"))
+    );
+    assert_eq!(
+        field(&|f| {
+            set(f, 7, cbor::uint(2));
+            set(f, 12, cbor::bytes(&[]));
+        }),
         Err(KeysError::Field("holder"))
     );
     assert_eq!(
@@ -664,7 +697,7 @@ fn every_refusal_of_an_envelope_has_its_name() {
         Err(KeysError::Field("organization"))
     );
     assert_eq!(
-        field(&|f| set(f, 12, cbor::uint(0))),
+        field(&|f| set(f, 13, cbor::uint(0))),
         Err(KeysError::Field("recipient"))
     );
     assert_eq!(
@@ -672,7 +705,7 @@ fn every_refusal_of_an_envelope_has_its_name() {
         Err(KeysError::Field("chain"))
     );
     assert_eq!(
-        field(&|f| set(f, 13, cbor::bytes(&[0; 32]))),
+        field(&|f| set(f, 14, cbor::bytes(&[0; 32]))),
         Err(KeysError::Field("recipient key"))
     );
     let epoch_0 = resigned(
@@ -700,7 +733,7 @@ fn every_refusal_of_an_envelope_has_its_name() {
         .unwrap()
         .fields()
         .to_vec();
-    set(&mut tampered, 14, cbor::uint(1));
+    set(&mut tampered, 15, cbor::uint(1));
     let tampered = envelope::encode(
         ENVELOPE_FORMAT,
         Header {
@@ -742,14 +775,14 @@ fn every_refusal_of_an_envelope_has_its_name() {
         Err(KeysError::Recipient)
     );
     let flipped = resigned(&bytes, &organization, None, |f| {
-        let mut sealed = cbor::as_bytes(&f.iter().find(|(k, _)| *k == 16).unwrap().1)
+        let mut sealed = cbor::as_bytes(&f.iter().find(|(k, _)| *k == 17).unwrap().1)
             .unwrap()
             .to_vec();
         sealed[0] ^= 1;
-        set(f, 16, cbor::bytes(&sealed));
+        set(f, 17, cbor::bytes(&sealed));
     });
     assert_eq!(opened(&flipped), Err(KeysError::Opens));
-    let moved = resigned(&bytes, &organization, None, |f| set(f, 14, cbor::uint(1)));
+    let moved = resigned(&bytes, &organization, None, |f| set(f, 15, cbor::uint(1)));
     assert_eq!(opened(&moved), Err(KeysError::Opens));
 }
 
@@ -792,7 +825,7 @@ fn a_signed_envelope_whose_secret_does_not_give_its_public_key_does_not_open() {
     // podpis też, tylko sekret nie daje klucza z nagłówka.
     use hpke::{Deserializable as _, Serializable as _};
     let swapped = resigned(&bytes, &organization, None, |f| {
-        f.retain(|(key, _)| *key < 15);
+        f.retain(|(key, _)| *key < 16);
         let aad = envelope::encode(
             ENVELOPE_FORMAT,
             Header {
@@ -818,8 +851,8 @@ fn a_signed_envelope_whose_secret_does_not_give_its_public_key_does_not_open() {
             &mut rng,
         )
         .unwrap();
-        f.push((15, cbor::bytes(&enc.to_bytes())));
-        f.push((16, cbor::bytes(&sealed)));
+        f.push((16, cbor::bytes(&enc.to_bytes())));
+        f.push((17, cbor::bytes(&sealed)));
     });
     let verified = keys::read_envelope(&swapped)
         .unwrap()
@@ -862,6 +895,7 @@ fn the_debug_of_a_key_shows_no_secret() {
 struct EnvelopeVector {
     description: String,
     rng_seed: String,
+    anchor_seed: String,
     recipient_private: String,
     organization_private: String,
     seed: String,
@@ -873,8 +907,8 @@ struct EnvelopeVector {
 const VECTOR_DESCRIPTION: &str = "Golden vectors of the keys of a resource: a seed of one epoch and \
 the HPKE ephemeral keys come from ChaCha20 (rand_chacha 0.9) seeded with rng_seed, in this order: \
 the seed, the wrap of file_key (chain aura-localnet, bucket 12, file 05.., version 3, epoch 2), the \
-envelope of the seed for the key service (recipient 77, organization 41, epoch 2, created at \
-1766400000), signed by organization_private (RFC 6979). The aura-chain-sdk test keys writes this \
+envelope of the seed for the key service (recipient 77, organization 41, epoch 2, resource 21, \
+anchor = pk_e of anchor_seed on aura-localnet, created at 1766400000), signed by organization_private (RFC 6979). The aura-chain-sdk test keys writes this \
 file (AURA_KEYS_UPDATE_VECTOR=1) and checks it byte for byte.";
 
 #[test]
@@ -897,6 +931,7 @@ fn the_wrap_and_the_envelope_are_the_bytes_of_the_vector() {
     let vector = EnvelopeVector {
         description: VECTOR_DESCRIPTION.to_owned(),
         rng_seed: hex::encode(rng_seed),
+        anchor_seed: hex::encode([0x11; 32]),
         recipient_private: hex::encode(*recipient.private),
         organization_private: hex::encode(organization.to_bytes()),
         seed: hex::encode(seed.expose()),

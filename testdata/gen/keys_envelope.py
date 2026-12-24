@@ -12,18 +12,18 @@ GCM (NIST SP 800-38D), HPKE base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA2
 
 Checks, each named on stderr when it fails:
 - seed_gives_pk_e: sk_e = HKDF(seed, "aura/resource/open-key/v1" || 0x00 || aura chain-id) and its
-  X25519 public key is the key of field 11;
+  X25519 public key is the key of field 11; the anchor of field 12 is pk_e of anchor_seed (epoch 1);
 - wrap_size, wrap_opens: the wrap of file_key has 80 bytes (enc and ciphertext) and opens with sk_e to
   file_key, info "aura/xs3/wrap/v1", AAD = chain-id || bucket || file id || version || epoch;
 - envelope_canonical: the bytes are one CBOR map with ascending unsigned keys, no tail, and exactly
   its canonical re-encoding;
 - header: version 1, suite 2, epoch 2;
-- fields: every field 4-17 has the shape and the value the vector description and the format give;
-- signature, signature_low_s: field 17 verifies over SHA-256("aura/keys/envelope/sign/v1" || the
-  encoding of the envelope with the header and fields 4-16) with the key of organization_private, and
+- fields: every field 4-18 has the shape and the value the vector description and the format give;
+- signature, signature_low_s: field 18 verifies over SHA-256("aura/keys/envelope/sign/v1" || the
+  encoding of the envelope with the header and fields 4-17) with the key of organization_private, and
   its s is at most n / 2;
-- seal_opens: fields 15 and 16 open with recipient_private to the seed, info
-  "aura/keys/envelope/seal/v1", AAD = the encoding of the envelope with the header and fields 4-14.
+- seal_opens: fields 16 and 17 open with recipient_private to the seed, info
+  "aura/keys/envelope/seal/v1", AAD = the encoding of the envelope with the header and fields 4-15.
 
 Exit 0 when every check holds, 1 when one fails, 2 for a wrong argument.
 """
@@ -54,6 +54,7 @@ ORGANIZATION = 41
 RECIPIENT = 77
 CREATED_AT = 1766400000
 KIND_SEED = 1
+RESOURCE = 21
 
 WRAPPED_BYTES = 80
 
@@ -422,7 +423,7 @@ def load_vector():
     raw = json.loads(VECTOR_PATH.read_text())
     return {
         name: bytes.fromhex(raw[name])
-        for name in ("recipient_private", "organization_private", "seed", "file_key", "wrapped", "envelope")
+        for name in ("anchor_seed", "recipient_private", "organization_private", "seed", "file_key", "wrapped", "envelope")
     }
 
 
@@ -462,7 +463,7 @@ def check_wrap_opens(vector):
 
 def check_envelope_canonical(vector):
     fields = envelope_fields(vector)
-    return encode_item(fields) == vector["envelope"] and sorted(fields) == list(range(1, 18))
+    return encode_item(fields) == vector["envelope"] and sorted(fields) == list(range(1, 19))
 
 
 def check_header(vector):
@@ -476,13 +477,14 @@ def check_fields(vector):
         4: AURA_CHAIN_ID,
         6: ORGANIZATION,
         7: KIND_SEED,
-        8: 0,
+        8: RESOURCE,
         9: "",
         10: "",
         11: x25519_public(open_key_of(vector["seed"])),
-        12: RECIPIENT,
-        13: x25519_public(vector["recipient_private"]),
-        14: CREATED_AT,
+        12: x25519_public(open_key_of(vector["anchor_seed"])),
+        13: RECIPIENT,
+        14: x25519_public(vector["recipient_private"]),
+        15: CREATED_AT,
     }
     for key, value in expected.items():
         if type(fields.get(key)) is not type(value) or fields[key] != value:
@@ -490,7 +492,7 @@ def check_fields(vector):
     mirrorboards_chain_id = fields.get(5)
     if not isinstance(mirrorboards_chain_id, str) or not mirrorboards_chain_id:
         return False
-    sizes = {15: 32, 16: 48, 17: 64}
+    sizes = {16: 32, 17: 48, 18: 64}
     return all(isinstance(fields.get(key), bytes) and len(fields[key]) == size for key, size in sizes.items())
 
 
@@ -503,19 +505,19 @@ def organization_public_point(vector):
 
 def check_signature(vector):
     fields = envelope_fields(vector)
-    digest = hashlib.sha256(ENVELOPE_SIGN + encoding_with_keys(fields, 16)).digest()
-    return ecdsa_verify(organization_public_point(vector), digest, fields[17])
+    digest = hashlib.sha256(ENVELOPE_SIGN + encoding_with_keys(fields, 17)).digest()
+    return ecdsa_verify(organization_public_point(vector), digest, fields[18])
 
 
 def check_signature_low_s(vector):
-    s = int.from_bytes(envelope_fields(vector)[17][32:], "big")
+    s = int.from_bytes(envelope_fields(vector)[18][32:], "big")
     return 0 < s <= CURVE_N // 2
 
 
 def check_seal_opens(vector):
     fields = envelope_fields(vector)
-    aad = encoding_with_keys(fields, 14)
-    opened = hpke_open(vector["recipient_private"], fields[15], ENVELOPE_SEAL, aad, fields[16])
+    aad = encoding_with_keys(fields, 15)
+    opened = hpke_open(vector["recipient_private"], fields[16], ENVELOPE_SEAL, aad, fields[17])
     return opened is not None and opened == vector["seed"]
 
 
