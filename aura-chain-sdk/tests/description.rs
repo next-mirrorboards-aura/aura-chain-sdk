@@ -709,6 +709,13 @@ fn a_description_reads_back_what_it_was_made_of() {
     assert_eq!(key.write_key(2), Some(&write(2)));
     assert_eq!(key.write_key(0), None);
     assert_eq!(key.write_key(3), None);
+    // Klucz złożony ręcznie z dłuższą listą: epoka powyżej `version` nadal nie ma klucza.
+    let longer = Key {
+        write_keys: writes(3),
+        ..key.clone()
+    };
+    assert_eq!(longer.write_key(2), Some(&write(2)));
+    assert_eq!(longer.write_key(3), None);
     assert_eq!(found.salt(), &SALT);
     assert_eq!(found.spec(), b"\x08\x01");
     assert_eq!(found.catalog_version(), 3);

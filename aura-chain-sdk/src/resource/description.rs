@@ -97,6 +97,9 @@ pub struct Key {
 impl Key {
     /// Klucz zapisu epoki `epoch`; `None` poza epokami od 1 do `version`.
     pub fn write_key(&self, epoch: u64) -> Option<&[u8; WRITE_KEY_BYTES]> {
+        if epoch > self.version {
+            return None;
+        }
         let index = usize::try_from(epoch.checked_sub(1)?).ok()?;
         self.write_keys.get(index)
     }

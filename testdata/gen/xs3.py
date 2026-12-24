@@ -347,7 +347,7 @@ def refused_cases(v1, v2, entry):
     yield "version", "a version of 1025 bytes", (v(v1) + field_bytes(15, b"\x00" * 1024))[:1025], "too_large"
     yield "version", "a version without a signature", v(unsigned(v1)), "version_signature"
     yield "version", "a version signed under another aura chain-id", v(sign("version", v1, chain=OTHER_CHAIN)[1]), "version_signature"
-    yield "version", "a version whose bucket changed under the signature", v(dict(v1, bucket=BUCKET + 1)), "version_signature"
+    yield "version", "a version of another bucket than the one asked for", v(dict(v1, bucket=BUCKET + 1)), "version_place"
     yield "version", "a version whose epoch changed under the signature", v(dict(v2, epoch=1)), "version_signature"
     yield "version", "a version signed by the write key of another epoch", v(sign("version", v2, epoch=1)[1]), "version_signature"
     yield "version", "a version with a previous of 31 bytes", v(resign("version", v2, previous=v2["previous"][:31])), "version_shape"
@@ -358,10 +358,17 @@ def refused_cases(v1, v2, entry):
     yield "version", "an empty version with no parts", v(resign("version", v1, parts=0)), "version_parts"
     yield "version", "a version of 2^40 + 1 bytes", v(resign("version", v1, size=MAX_SIZE + 1, parts=parts_of(MAX_SIZE + 1))), "version_shape"
     yield "name_entry", "a name entry of the format 2 with a new field", n(dict(entry, format=2)) + unknown, "unknown_format"
+    yield "name_entry", "a name entry without the field format", n(dict(entry, format=0)), "unknown_format"
+    yield "name_entry", "a name entry of the suite 2", n(resign("name_entry", entry, suite=2)), "unknown_suite"
     yield "name_entry", "a name entry with an unknown field", n(entry) + unknown, "unknown_field"
+    head = n({"format": 1, "suite": 1})
+    swapped = head + field_bytes(4, entry["id"]) + field_varint(3, entry["bucket"]) + n(entry)[len(head) + 2 + 34:]
+    assert len(swapped) == len(n(entry))
+    yield "name_entry", "a name entry with the fields bucket and id out of order", swapped, "non_canonical"
+    yield "name_entry", "a name entry with a nonce of 11 bytes", n(resign("name_entry", entry, nonce=entry["nonce"][:11])), "name_entry"
     yield "name_entry", "a name entry sealed in 335 bytes", n(resign("name_entry", entry, sealed=entry["sealed"][:335])), "name_entry"
     yield "name_entry", "a name entry signed under another aura chain-id", n(sign("name_entry", entry, chain=OTHER_CHAIN)[1]), "name_entry"
-    yield "name_entry", "a name entry whose bucket changed under the signature", n(dict(entry, bucket=BUCKET + 1)), "name_entry"
+    yield "name_entry", "a name entry of another bucket than the one asked for", n(dict(entry, bucket=BUCKET + 1)), "name_entry"
     yield "name_entry", "a name entry whose epoch changed under the signature", n(dict(entry, epoch=1)), "name_entry"
 
 
@@ -386,9 +393,10 @@ def vectors():
         "description": "The XS3 write format 1 of suite 1: versions and name entries with their signed bytes "
         "(domain || aura chain-id || 0x00 || canonical bytes without the signature), Ed25519 signatures of the write key "
         "w_e of their epoch (HKDF of the seed of the epoch with aura/xs3/write-key/v1 || 0x00 || chain-id), canonical "
-        "bytes and references; digests of the parts; and refused bytes with the first refusal of a reader. "
+        "bytes and references; digests of the parts; and refused bytes with the first refusal of a reader that asks for the bucket of the field bucket. "
         "Written by testdata/gen/xs3.py from the standard library of Python only.",
         "aura_chain_id": CHAIN,
+        "bucket": BUCKET,
         "epochs": epochs,
         "versions": [first, second, edges],
         "name_entries": [named],

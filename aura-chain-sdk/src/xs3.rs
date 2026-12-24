@@ -18,10 +18,13 @@
 //!
 //! Podpis obejmuje schowek (`bucket`), epokę (`epoch`) i chain-id aury, więc podpis jednego schowka,
 //! jednej epoki albo jednej aury nie przechodzi w innych, choć klucz zapisu nie zależy od numeru
-//! schowka. Sprawdzający wybiera `vk_e` sam, z opisu zasobu według pola `epoch` ([`verify_version`]).
+//! schowka. Sprawdzający wybiera `vk_e` sam, z opisu zasobu według pola `epoch`, i podaje schowek,
+//! o który prosił: wiadomość innego schowka to odmowa, zanim liczy się podpis ([`verify_version`]).
+//! Dwa schowki z jednym ziarnem mają ten sam `vk_e`, więc bez tego porównania podpis jednego
+//! przeszedłby pod drugim.
 //!
-//! Czego moduł nie sprawdza, bo nie zna stanu ani żądania: że `bucket`, `id` i `version` są tymi,
-//! o które czytelnik prosił; że `format` jest formatem schowka z opisu; że `size` mieści się
+//! Czego moduł nie sprawdza, bo nie zna stanu ani żądania: że `id` i `version` są tymi, o które
+//! czytelnik prosił; że `format` jest formatem schowka z opisu; że `size` mieści się
 //! w `BucketSpec.max_bytes`; łańcucha `previous`, granic epok, `description_version` wobec opisu,
 //! manifestu ani części. To robi biblioteka schowka.
 
@@ -119,6 +122,9 @@ pub enum Xs3Error {
     /// Liczba części inna niż max(1, ⌈size / [`PART_BYTES`]⌉), albo lista części bez części.
     #[error("the number of parts is not the one of the size")]
     VersionParts,
+    /// Wersja innego schowka niż ten, o który prosi sprawdzający.
+    #[error("the version is of another bucket than the one asked for")]
+    VersionPlace,
     /// Wersja bez podpisu, z epoką bez klucza zapisu w opisie albo z podpisem, który nie przechodzi.
     #[error("the version has no valid signature of the write key of its epoch")]
     VersionSignature,
@@ -140,6 +146,7 @@ impl Xs3Error {
             Self::ChainId => "chain_id",
             Self::VersionShape(_) => "version_shape",
             Self::VersionParts => "version_parts",
+            Self::VersionPlace => "version_place",
             Self::VersionSignature => "version_signature",
             Self::NameEntry(_) => "name_entry",
         }
@@ -374,26 +381,36 @@ pub fn decode_name_entry(bytes: &[u8]) -> Result<pb::NameEntry, Xs3Error> {
     Ok(entry)
 }
 
-/// Sprawdza wersję: kształt ([`check_version`]) i podpis kluczem zapisu epoki `version.epoch`
-/// z klucza zasobu `key` (opisu ze skrótem z wpisu) na aurze `aura_chain_id`, według ZIP-215.
-/// Epoka powyżej `key.version` nie ma klucza i daje odmowę. Wołający nie podaje klucza zapisu.
+/// Sprawdza wersję schowka `bucket`: kształt ([`check_version`]), schowek wersji równy `bucket`
+/// ([`Xs3Error::VersionPlace`]) i podpis kluczem zapisu epoki `version.epoch` z klucza zasobu
+/// `key` (opisu ze skrótem z wpisu) na aurze `aura_chain_id`, według ZIP-215. Epoka powyżej
+/// `key.version` nie ma klucza i daje odmowę. Wołający nie podaje klucza zapisu.
 pub fn verify_version(
     aura_chain_id: &str,
     key: &Key,
+    bucket: u64,
     version: &pb::Version,
 ) -> Result<(), Xs3Error> {
     check_version(version)?;
+    if version.bucket != bucket {
+        return Err(Xs3Error::VersionPlace);
+    }
     let bytes = signed_bytes_version(aura_chain_id, version)?;
     verify(key, version.epoch, &bytes, &version.signature).ok_or(Xs3Error::VersionSignature)
 }
 
-/// Sprawdza wpis nazwy, jak [`verify_version`].
+/// Sprawdza wpis nazwy schowka `bucket`, jak [`verify_version`]; wpis innego schowka to
+/// [`Xs3Error::NameEntry`] z polem `bucket`.
 pub fn verify_name_entry(
     aura_chain_id: &str,
     key: &Key,
+    bucket: u64,
     entry: &pb::NameEntry,
 ) -> Result<(), Xs3Error> {
     check_name_entry(entry)?;
+    if entry.bucket != bucket {
+        return Err(Xs3Error::NameEntry("bucket"));
+    }
     let bytes = signed_bytes_name_entry(aura_chain_id, entry)?;
     verify(key, entry.epoch, &bytes, &entry.signature).ok_or(Xs3Error::NameEntry("signature"))
 }
@@ -464,6 +481,11 @@ fn signature(signature: &[u8]) -> bool {
 
 /// Kanoniczne bajty `message` z 64-bajtowym podpisem mieszczą się w [`MAX_VERSION_BYTES`]; pole
 /// podpisu (puste albo 64 bajty) wlicza się, jakby miało 64 bajty.
+///
+/// Dziś to obrona na zapas: przy pełnym kształcie największa wersja ma ok. 559 B, a wpis nazwy ok.
+/// 504 B (pola stałej długości, varinty `u64::MAX`, `size` 2^40), więc tej odmowy nie da się
+/// osiągnąć, a jej mutanty są równoważne. Test wektora krawędzi pilnuje zapasu: pole, które go
+/// przekroczy, ożywi ten limit.
 fn signed_size(message: &impl Message, signature: &[u8]) -> Result<(), Xs3Error> {
     let mut size = message.encoded_len() as usize;
     if signature.is_empty() {

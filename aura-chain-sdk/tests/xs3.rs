@@ -25,6 +25,7 @@ struct Vectors {
     #[allow(dead_code)]
     description: String,
     aura_chain_id: String,
+    bucket: u64,
     epochs: Vec<Epoch>,
     versions: Vec<Signed<VersionFields>>,
     name_entries: Vec<Signed<NameEntryFields>>,
@@ -216,7 +217,7 @@ fn the_versions_of_the_vectors_sign_decode_and_verify() {
             "{}",
             case.name
         );
-        xs3::verify_version(chain, &key, &decoded).unwrap();
+        xs3::verify_version(chain, &key, case.fields.bucket, &decoded).unwrap();
         assert_eq!(
             Some(hex::encode(xs3::version_ref(&bytes))),
             case.reference,
@@ -264,7 +265,7 @@ fn the_name_entries_of_the_vectors_sign_decode_and_verify() {
             xs3::signed_bytes_name_entry(chain, &decoded).unwrap(),
             signed
         );
-        xs3::verify_name_entry(chain, &key, &decoded).unwrap();
+        xs3::verify_name_entry(chain, &key, case.fields.bucket, &decoded).unwrap();
     }
 }
 
@@ -297,9 +298,9 @@ fn the_refused_bytes_of_the_vectors_have_their_refusals() {
         let bytes = hex(&case.bytes);
         let refusal = match case.kind.as_str() {
             "version" => xs3::decode_version(&bytes)
-                .and_then(|version| xs3::verify_version(chain, &key, &version)),
+                .and_then(|version| xs3::verify_version(chain, &key, vectors.bucket, &version)),
             "name_entry" => xs3::decode_name_entry(&bytes)
-                .and_then(|entry| xs3::verify_name_entry(chain, &key, &entry)),
+                .and_then(|entry| xs3::verify_name_entry(chain, &key, vectors.bucket, &entry)),
             kind => panic!("{}: a kind {kind}", case.name),
         }
         .expect_err(&case.name);
@@ -316,15 +317,36 @@ fn the_refused_bytes_of_the_vectors_have_their_refusals() {
             "unknown_format",
             "unknown_suite",
             "version_parts",
+            "version_place",
             "version_shape",
             "version_signature",
         ]
     );
 }
 
+/// Największe kształty z 64-bajtowym podpisem mieszczą się w `xs3::MAX_VERSION_BYTES`: wersja
+/// z każdą liczbą na krawędzi varintu (wektor) i taki sam wpis nazwy. Dopóki to prawda, limit
+/// w `check_*` jest nieosiągalny; pole, które go przekroczy, ożywi limit i ten test to pokaże.
+#[test]
+fn the_largest_shapes_fit_under_the_limit() {
+    let vectors = vectors();
+    let edges = hex(&vectors.versions[2].bytes);
+    assert_eq!(xs3::decode_version(&edges).unwrap().bucket, u64::MAX);
+    assert!(edges.len() <= xs3::MAX_VERSION_BYTES, "{}", edges.len());
+    let mut largest = entry(16);
+    largest.bucket = u64::MAX;
+    largest.signature = vec![9; 64];
+    xs3::check_name_entry(&largest).unwrap();
+    let size = largest.encode_to_vec().len();
+    assert!(size <= xs3::MAX_VERSION_BYTES, "{size}");
+}
+
 // Przypadki z kodu: wersja i wpis nazwy w kształcie, każda odmowa kształtu z próbą dodatnią.
 
 const CHAIN: &str = "aura-localnet";
+
+/// Schowek wiadomości testów jednostkowych.
+const BUCKET: u64 = 7;
 
 fn seed(epoch: u8) -> Seed {
     Seed::copy_of(&[epoch; 32])
@@ -344,7 +366,7 @@ fn version(number: u64, epoch: u64) -> pb::Version {
     pb::Version {
         format: 1,
         suite: 1,
-        bucket: 7,
+        bucket: BUCKET,
         id: vec![1; 32],
         version: number,
         epoch,
@@ -363,7 +385,7 @@ fn entry(epoch: u64) -> pb::NameEntry {
     pb::NameEntry {
         format: 1,
         suite: 1,
-        bucket: 7,
+        bucket: BUCKET,
         id: vec![1; 32],
         epoch,
         tag: vec![6; 32],
@@ -650,34 +672,43 @@ fn the_signature_covers_the_bucket_the_epoch_and_the_aura_chain_id() {
     let key = key_of(3);
     let mut signed = version(2, 2);
     xs3::sign_version(&seed(2).write_key(CHAIN), CHAIN, &mut signed).unwrap();
-    xs3::verify_version(CHAIN, &key, &signed).unwrap();
+    xs3::verify_version(CHAIN, &key, BUCKET, &signed).unwrap();
 
+    // Inny schowek: odmowa przed podpisem, a pod schowkiem z wiadomości podpis nie przechodzi.
     let mut other = signed.clone();
     other.bucket = 8;
     assert_eq!(
-        xs3::verify_version(CHAIN, &key, &other),
+        xs3::verify_version(CHAIN, &key, BUCKET, &other),
+        Err(Xs3Error::VersionPlace)
+    );
+    assert_eq!(
+        xs3::verify_version(CHAIN, &key, 8, &other),
         Err(Xs3Error::VersionSignature)
+    );
+    assert_eq!(
+        xs3::verify_version(CHAIN, &key, 8, &signed),
+        Err(Xs3Error::VersionPlace)
     );
     let mut other = signed.clone();
     other.epoch = 3;
     assert_eq!(
-        xs3::verify_version(CHAIN, &key, &other),
+        xs3::verify_version(CHAIN, &key, BUCKET, &other),
         Err(Xs3Error::VersionSignature)
     );
     let mut other = signed.clone();
     other.epoch = 1;
     assert_eq!(
-        xs3::verify_version(CHAIN, &key, &other),
+        xs3::verify_version(CHAIN, &key, BUCKET, &other),
         Err(Xs3Error::VersionSignature)
     );
     assert_eq!(
-        xs3::verify_version("aura-1", &key, &signed),
+        xs3::verify_version("aura-1", &key, BUCKET, &signed),
         Err(Xs3Error::VersionSignature)
     );
     let mut other = signed.clone();
     other.signature[0] ^= 1;
     assert_eq!(
-        xs3::verify_version(CHAIN, &key, &other),
+        xs3::verify_version(CHAIN, &key, BUCKET, &other),
         Err(Xs3Error::VersionSignature)
     );
 
@@ -685,24 +716,37 @@ fn the_signature_covers_the_bucket_the_epoch_and_the_aura_chain_id() {
     let mut other = signed.clone();
     other.manifest[0] ^= 1;
     assert_eq!(
-        xs3::verify_version(CHAIN, &key, &other),
+        xs3::verify_version(CHAIN, &key, BUCKET, &other),
         Err(Xs3Error::VersionSignature)
     );
 
     let mut signed = entry(2);
     xs3::sign_name_entry(&seed(2).write_key(CHAIN), CHAIN, &mut signed).unwrap();
-    xs3::verify_name_entry(CHAIN, &key, &signed).unwrap();
+    xs3::verify_name_entry(CHAIN, &key, BUCKET, &signed).unwrap();
     let signature = Err(Xs3Error::NameEntry("signature"));
     let mut other = signed.clone();
     other.bucket = 8;
-    assert_eq!(xs3::verify_name_entry(CHAIN, &key, &other), signature);
+    assert_eq!(
+        xs3::verify_name_entry(CHAIN, &key, BUCKET, &other),
+        Err(Xs3Error::NameEntry("bucket"))
+    );
+    assert_eq!(xs3::verify_name_entry(CHAIN, &key, 8, &other), signature);
     let mut other = signed.clone();
     other.epoch = 3;
-    assert_eq!(xs3::verify_name_entry(CHAIN, &key, &other), signature);
-    assert_eq!(xs3::verify_name_entry("aura-1", &key, &signed), signature);
+    assert_eq!(
+        xs3::verify_name_entry(CHAIN, &key, BUCKET, &other),
+        signature
+    );
+    assert_eq!(
+        xs3::verify_name_entry("aura-1", &key, BUCKET, &signed),
+        signature
+    );
     let mut other = signed.clone();
     other.sealed[0] ^= 1;
-    assert_eq!(xs3::verify_name_entry(CHAIN, &key, &other), signature);
+    assert_eq!(
+        xs3::verify_name_entry(CHAIN, &key, BUCKET, &other),
+        signature
+    );
 }
 
 #[test]
@@ -714,55 +758,66 @@ fn verify_takes_the_write_key_of_the_epoch_from_the_description() {
 
     // Klucz z dwiema epokami i z szesnastoma: vk_2 z tego samego miejsca listy.
     for epochs in [2, 16] {
-        xs3::verify_version(CHAIN, &key_of(epochs), &signed).unwrap();
-        xs3::verify_name_entry(CHAIN, &key_of(epochs), &entry).unwrap();
+        xs3::verify_version(CHAIN, &key_of(epochs), BUCKET, &signed).unwrap();
+        xs3::verify_name_entry(CHAIN, &key_of(epochs), BUCKET, &entry).unwrap();
     }
     // Epoka powyżej wersji klucza: klucza zapisu nie ma.
     let key = key_of(1);
     assert_eq!(
-        xs3::verify_version(CHAIN, &key, &signed),
+        xs3::verify_version(CHAIN, &key, BUCKET, &signed),
         Err(Xs3Error::VersionSignature)
     );
     assert_eq!(
-        xs3::verify_name_entry(CHAIN, &key, &entry),
+        xs3::verify_name_entry(CHAIN, &key, BUCKET, &entry),
+        Err(Xs3Error::NameEntry("signature"))
+    );
+    // Klucz złożony ręcznie z listą dłuższą niż `version`: epoka 2 nadal bez klucza.
+    let mut longer = key_of(3);
+    longer.version = 1;
+    assert_eq!(
+        xs3::verify_version(CHAIN, &longer, BUCKET, &signed),
+        Err(Xs3Error::VersionSignature)
+    );
+    assert_eq!(
+        xs3::verify_name_entry(CHAIN, &longer, BUCKET, &entry),
         Err(Xs3Error::NameEntry("signature"))
     );
     // Inny klucz zapisu na miejscu epoki 2: odmowa, choć vk_2 stoi na innym miejscu listy.
     let mut key = key_of(3);
     key.write_keys.swap(1, 2);
     assert_eq!(
-        xs3::verify_version(CHAIN, &key, &signed),
+        xs3::verify_version(CHAIN, &key, BUCKET, &signed),
         Err(Xs3Error::VersionSignature)
     );
     assert_eq!(
-        xs3::verify_name_entry(CHAIN, &key, &entry),
+        xs3::verify_name_entry(CHAIN, &key, BUCKET, &entry),
         Err(Xs3Error::NameEntry("signature"))
     );
     // Podpis kluczem epoki 2 pod wersją epoki 1 nie przechodzi.
     let mut wrong = version(2, 1);
     xs3::sign_version(&seed(2).write_key(CHAIN), CHAIN, &mut wrong).unwrap();
     assert_eq!(
-        xs3::verify_version(CHAIN, &key_of(3), &wrong),
+        xs3::verify_version(CHAIN, &key_of(3), BUCKET, &wrong),
         Err(Xs3Error::VersionSignature)
     );
     // Wersja z kształtem poza formatem nie przechodzi, nawet z dobrym podpisem.
     let mut shaped = signed.clone();
     shaped.suite = 2;
     assert_eq!(
-        xs3::verify_version(CHAIN, &key_of(3), &shaped),
+        xs3::verify_version(CHAIN, &key_of(3), BUCKET, &shaped),
         Err(Xs3Error::UnknownSuite)
     );
     let mut shaped = entry.clone();
     shaped.nonce.pop();
     assert_eq!(
-        xs3::verify_name_entry(CHAIN, &key_of(3), &shaped),
+        xs3::verify_name_entry(CHAIN, &key_of(3), BUCKET, &shaped),
         Err(Xs3Error::NameEntry("nonce"))
     );
     // Bez podpisu.
     let mut unsigned = signed.clone();
     unsigned.signature.clear();
     assert_eq!(
-        xs3::verify_version(CHAIN, &key_of(3), &unsigned),
+        xs3::verify_version(CHAIN, &key_of(3), BUCKET, &unsigned),
         Err(Xs3Error::VersionSignature)
     );
 }
@@ -846,13 +901,13 @@ fn a_chain_id_empty_or_with_a_zero_byte_is_refused() {
     let mut signed = version(1, 1);
     xs3::sign_version(&key, CHAIN, &mut signed).unwrap();
     assert_eq!(
-        xs3::verify_version("", &key_of(1), &signed),
+        xs3::verify_version("", &key_of(1), BUCKET, &signed),
         Err(Xs3Error::ChainId)
     );
     let mut entry = entry(1);
     xs3::sign_name_entry(&key, CHAIN, &mut entry).unwrap();
     assert_eq!(
-        xs3::verify_name_entry("a\0", &key_of(1), &entry),
+        xs3::verify_name_entry("a\0", &key_of(1), BUCKET, &entry),
         Err(Xs3Error::ChainId)
     );
 }
