@@ -594,8 +594,7 @@ pub struct Delivered {
 
 /// Odbiorca, dla którego komórka otworzyła pakiet: najem, usługa i nadawca. Strażnik porównuje
 /// go razem z epoką i skrótem z [`Terms`] z własną konfiguracją, więc klucz stanu z pakietu dla
-/// innej komórki, usługi albo konfiguracji nie przejdzie, nawet gdy otwierający pomyli odbiorcę
-/// (M1 przeglądu kodu K17 S4).
+/// innej komórki, usługi albo konfiguracji nie przejdzie, nawet gdy otwierający pomyli odbiorcę.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenedFor {
     pub lease: Lease,
@@ -766,7 +765,7 @@ pub fn open_in_cell(
 /// `hpke_public`: HMAC-SHA256(klucz stanu, [`HELD_TAG`] ‖ klucz HPKE). Strażnik podaje go przy
 /// przyjęciu i przy „już mam klucz”, a nadawca sprawdza swoim kluczem stanu
 /// ([`verify_held`]): sama odpowiedź „przyjęty” od komórki, którą ktoś karmi własnym kluczem,
-/// niczego nie dowodzi (przegląd planu K17 S4, M5). Klucz HPKE wiąże dowód z tą dostawą.
+/// niczego nie dowodzi. Klucz HPKE wiąże dowód z tą dostawą.
 pub fn held_proof(
     state_key: &[u8; STATE_KEY_BYTES],
     hpke_public: &[u8; HPKE_KEY_BYTES],

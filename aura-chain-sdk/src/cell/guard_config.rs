@@ -1,4 +1,4 @@
-//! Jawna konfiguracja strażnika komórki (FW-306, M3 przeglądu planu K17 S3): zmienne kopert
+//! Jawna konfiguracja strażnika komórki (FW-306): zmienne kopert
 //! `aura_guard`, `aura_connector`, `korea_server` i `korea_caller`, które komórka podaje strażnikowi
 //! i łącznikowi, i ich skrót.
 //!
@@ -57,7 +57,10 @@ impl GuardOf {
 }
 
 const OUTSIDE_A_CELL: [(&str, &str); 17] = [
-    ("AURA_CELL_CONNECTOR_SOCKET", "read only by a build for tests"),
+    (
+        "AURA_CELL_CONNECTOR_SOCKET",
+        "read only by a build for tests",
+    ),
     ("AURA_CELL_CONNECTOR_USER", "read only by a build for tests"),
     (
         "AURA_CELL_DEV",
