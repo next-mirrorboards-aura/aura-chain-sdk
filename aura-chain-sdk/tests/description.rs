@@ -5,8 +5,8 @@
 //! dekoderem, więc wektory są jego umową.
 
 use aura_chain_sdk::resource::description::{
-    self, Description, DescriptionError, Key, MAX_DESCRIPTION_BYTES, MAX_KEY_VERSION, MAX_MEMBERS,
-    MAX_ROLES, Role,
+    self, Description, DescriptionError, Key, KeyHolder, MAX_DESCRIPTION_BYTES, MAX_KEY_VERSION,
+    MAX_MEMBERS, MAX_ROLES, Role,
 };
 use curve25519_dalek::constants::{ED25519_BASEPOINT_POINT, EIGHT_TORSION};
 use curve25519_dalek::scalar::Scalar;
@@ -757,21 +757,26 @@ fn encode_refuses_what_decode_refuses() {
 #[test]
 fn a_description_fits_only_the_roles_and_the_key_of_its_type() {
     let found = Description::decode(&plain().0).unwrap();
-    assert_eq!(found.fits(&["reader", "writer"], true), Ok(()));
+    // Klucz w opisie mają typy, których klucz trzyma komórka albo usługa.
+    for holder in [KeyHolder::Cell, KeyHolder::Service] {
+        assert_eq!(found.fits(&["reader", "writer"], holder), Ok(()));
+        assert_eq!(
+            found.fits(&["writer"], holder),
+            Err(DescriptionError::RoleUndeclared("reader".to_owned()))
+        );
+    }
     assert_eq!(
-        found.fits(&["writer"], true),
-        Err(DescriptionError::RoleUndeclared("reader".to_owned()))
-    );
-    assert_eq!(
-        found.fits(&["reader"], false),
-        Err(DescriptionError::KeyKind(false))
+        found.fits(&["reader"], KeyHolder::None),
+        Err(DescriptionError::KeyKind(KeyHolder::None))
     );
     let keyless = Description::decode(&described("x", &[], None, &[]).0).unwrap();
-    assert_eq!(keyless.fits(&[], false), Ok(()));
-    assert_eq!(
-        keyless.fits(&[], true),
-        Err(DescriptionError::KeyKind(true))
-    );
+    assert_eq!(keyless.fits(&[], KeyHolder::None), Ok(()));
+    for holder in [KeyHolder::Cell, KeyHolder::Service] {
+        assert_eq!(
+            keyless.fits(&[], holder),
+            Err(DescriptionError::KeyKind(holder))
+        );
+    }
 }
 
 #[test]

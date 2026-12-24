@@ -185,8 +185,31 @@ pub enum DescriptionError {
     #[error("the type does not declare the role {0}")]
     RoleUndeclared(String),
     /// Klucz przy typie bez klucza albo brak klucza przy typie z kluczem.
-    #[error("the type {} a key, and the description {}", if *.0 { "has" } else { "has no" }, if *.0 { "has none" } else { "has one" })]
-    KeyKind(bool),
+    #[error("the type {} a key, and the description {}", if .0.keyed() { "has" } else { "has no" }, if .0.keyed() { "has none" } else { "has one" })]
+    KeyKind(KeyHolder),
+}
+
+/// Kto trzyma klucz zasobu typu, jak go deklaruje wpis katalogu typu. Opis ma klucz (z kluczami
+/// zapisu każdej epoki) dokładnie przy [`KeyHolder::Cell`] i [`KeyHolder::Service`]; komórka
+/// dostaje klucze zasobu tylko przy [`KeyHolder::Cell`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyHolder {
+    /// Zasób bez klucza.
+    None,
+    /// Klucz dostaje komórka usługi z rolą w opisie.
+    Cell,
+    /// Klucz dostaje usługa zasobu, nigdy komórka.
+    Service,
+}
+
+impl KeyHolder {
+    /// Czy opis zasobu tego typu ma klucz.
+    pub fn keyed(self) -> bool {
+        match self {
+            Self::None => false,
+            Self::Cell | Self::Service => true,
+        }
+    }
 }
 
 impl DescriptionError {
@@ -371,8 +394,8 @@ impl Description {
     }
 
     /// Sprawdza opis względem typu z katalogu: role tylko z `declared` i klucz dokładnie wtedy, gdy
-    /// typ go ma (`keyed`).
-    pub fn fits(&self, declared: &[&str], keyed: bool) -> Result<(), DescriptionError> {
+    /// typ go ma (`holder`, [`KeyHolder::keyed`]).
+    pub fn fits(&self, declared: &[&str], holder: KeyHolder) -> Result<(), DescriptionError> {
         if let Some(role) = self
             .roles
             .iter()
@@ -380,8 +403,8 @@ impl Description {
         {
             return Err(DescriptionError::RoleUndeclared(role.name.clone()));
         }
-        if self.key.is_some() != keyed {
-            return Err(DescriptionError::KeyKind(keyed));
+        if self.key.is_some() != holder.keyed() {
+            return Err(DescriptionError::KeyKind(holder));
         }
         Ok(())
     }

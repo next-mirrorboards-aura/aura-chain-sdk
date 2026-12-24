@@ -486,9 +486,11 @@ func (m *Withheld) GetReason() string {
 }
 
 // Zasób z listy połączeń, do którego komórka ma dostęp bez klucza zasobu: typ z wpisu katalogu,
-// który usługa kluczy przeczytała z dowodem, nie ma klucza. To nie jest odmowa, więc łącznik
-// przepuszcza wywołania do takiego zasobu. Typ z kluczem nigdy tu nie trafia, także bez koperty,
-// a nieczytelny wpis katalogu i zasób innej organizacji to `Withheld`.
+// który usługa kluczy przeczytała z dowodem, nie daje klucza komórce, bo zasób nie ma klucza
+// (`KEY_HOLDER_NONE`) albo klucz trzyma usługa zasobu (`KEY_HOLDER_SERVICE`). To nie jest odmowa,
+// więc łącznik przepuszcza wywołania do takiego zasobu. Typ, którego klucz trzyma komórka
+// (`KEY_HOLDER_CELL`), nigdy tu nie trafia, także bez koperty; nieczytelny wpis katalogu i zasób
+// innej organizacji to `Withheld`.
 type Keyless struct {
 	// Numer zasobu.
 	Resource uint64 `protobuf:"varint,1,opt,name=resource,proto3" json:"resource,omitempty"`
