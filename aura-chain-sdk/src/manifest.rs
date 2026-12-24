@@ -75,6 +75,10 @@ const CELL_VARIABLES: &str = "AURA_CELL_";
 /// (`GuardTokenEnv`).
 const GUARD_TOKEN_VARIABLE: &str = "KOREA_CALLER_GUARD_TOKEN_FILE";
 
+/// Zmienne z katalogiem tymczasowym programu, które w każdej komórce ustawia operator
+/// (`ProgramEnvironment`).
+const PROGRAM_TEMP_VARIABLES: [&str; 2] = ["HOME", "TMPDIR"];
+
 /// Najdłuższa nazwa repozytorium obrazu z rejestrem.
 const MAX_REPOSITORY_BYTES: usize = 255;
 
@@ -199,6 +203,7 @@ impl Service<'_> {
             }
             if name.starts_with(CELL_VARIABLES)
                 || name == GUARD_TOKEN_VARIABLE
+                || PROGRAM_TEMP_VARIABLES.contains(&name.as_str())
                 || (crate::cell::guard_envelope::is_envelope_name(name)
                     && !crate::cell::guard_envelope::is_tenant_name(name))
             {

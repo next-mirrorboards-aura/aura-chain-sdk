@@ -38,6 +38,8 @@
       "AURA_CELL_LEASE",
       "AURA_CELL_",
       "KOREA_CALLER_GUARD_TOKEN_FILE",
+      "HOME",
+      "TMPDIR",
       "AURA_CONNECTOR_",
       "AURA_CONNECTOR_OTHER"
     ],

@@ -136,7 +136,7 @@ var limits = manifestLimits{
 	},
 	NotTheTenants: []string{
 		"AURA_GUARD_FOO", "AURA_GUARD_", "AURA_GUARD_STATE", "AURA_GUARD_AURA", "AURA_GUARD_CHAIN", "AURA_CELL_LEASE",
-		"AURA_CELL_", "KOREA_CALLER_GUARD_TOKEN_FILE", "AURA_CONNECTOR_", "AURA_CONNECTOR_OTHER",
+		"AURA_CELL_", "KOREA_CALLER_GUARD_TOKEN_FILE", "HOME", "TMPDIR", "AURA_CONNECTOR_", "AURA_CONNECTOR_OTHER",
 	},
 	Images: []string{
 		pinned("localhost:5000/a", digestA), pinned("ghcr.io/a/b-c/d.e__f", digestA), pinned("localhost/a", digestA),

@@ -18,8 +18,8 @@ var cellEnvPrefixes = append([]string{"AURA_CELL_"}, guardEnvelopePrefixes...)
 // ErrGPUEnv to zmienna runtime'u GPU w kontenerze komórki.
 var ErrGPUEnv = errors.New("a variable of the GPU runtime")
 
-// ErrCellEnv to zmienna aura-cell albo strażnika w kontenerze najemcy, albo ścieżka tokenu
-// strażnika w kontenerze najemcy komórki ze strażnikiem.
+// ErrCellEnv to zmienna aura-cell, strażnika albo łącznika w kontenerze najemcy, zmienna z
+// ProgramEnvironment albo ścieżka tokenu strażnika w kontenerze najemcy komórki ze strażnikiem.
 var ErrCellEnv = errors.New("a variable the operator sets")
 
 // Guarded mówi, czy komórka ma strażnika: aura-cell z kopertą strażnika, wolumen tokenu i ścieżkę
@@ -41,14 +41,15 @@ func Guarded(confidential bool) bool {
 // Ścieżkę tokenu strażnika (GuardTokenEnv) operator ustawia tylko w komórce ze strażnikiem, więc
 // tylko tam najemca jej nie ustawia; w komórce bez strażnika wskazuje plik w kontenerze samego
 // najemcy, który ten wybiera sam, i nie sięga niczego poza nim. Nagłówkom dzwoniącego w takiej
-// usłudze ufa tylko najemca, na własne ryzyko: bez strażnika nikt ich nie usuwa. Sprawdza je
+// usłudze ufa tylko najemca, na własne ryzyko: bez strażnika nikt ich nie usuwa. Katalog domowy
+// i tymczasowy (ProgramEnvironment) operator daje w każdej komórce. Sprawdza je
 // operator w szablonie komórki i provider w manifeście, zanim cokolwiek zapisze.
 func CheckEnv(name string, guarded bool) error {
 	if strings.HasPrefix(name, gpuEnvPrefix) {
 		return fmt.Errorf("%w: %s", ErrGPUEnv, name)
 	}
 
-	if (guarded && name == GuardTokenEnv) || slices.ContainsFunc(cellEnvPrefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) {
+	if (guarded && name == GuardTokenEnv) || slices.Contains(programTempEnv, name) || slices.ContainsFunc(cellEnvPrefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) {
 		return fmt.Errorf("%w: %s", ErrCellEnv, name)
 	}
 

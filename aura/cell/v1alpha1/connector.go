@@ -17,11 +17,6 @@ const (
 	// aura-cell podaje klucze łącznika.
 	ConnectorUser int64 = 64791
 
-	// ProgramUser to użytkownik i grupa kontenera programu w komórce ze strażnikiem (stała PROGRAM_USER
-	// aura-cell): tylko od niego łącznik przyjmuje wywołania. Nadaje go operator, USER obrazu nie
-	// obowiązuje.
-	ProgramUser int64 = 64793
-
 	// ConnectorKeysSocket to gniazdo na wolumenie CellLinkVolume, przez które aura-cell podaje klucze
 	// łącznikowi (stała KEYS_SOCKET aura-cell).
 	ConnectorKeysSocket = CellLinkPath + "/keys.sock"

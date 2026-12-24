@@ -17,7 +17,7 @@ func TestACellSetsNoVariableOfTheGPURuntime(t *testing.T) {
 			}
 		}
 
-		for _, name := range []string{"PORT", "AKASH_OWNER", "nvidia_visible_devices", "MY_NVIDIA_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES", "KOREA_SERVER_LISTEN", "KOREA_CALLER_OTHER", "AURA_GUARDS", "MY_AURA_CELL_PORT"} {
+		for _, name := range []string{"PORT", "AKASH_OWNER", "nvidia_visible_devices", "MY_NVIDIA_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES", "KOREA_SERVER_LISTEN", "KOREA_CALLER_OTHER", "AURA_GUARDS", "MY_AURA_CELL_PORT", "HOMEPAGE", "TMP"} {
 			if err := v1alpha1.CheckEnv(name, guarded); err != nil {
 				t.Errorf("%s with a guard %t: %v", name, guarded, err)
 			}
@@ -29,10 +29,23 @@ func TestACellSetsNoVariableOfTheGPURuntime(t *testing.T) {
 // the operator sets them.
 func TestATenantSetsNoVariableOfTheOperator(t *testing.T) {
 	for _, guarded := range []bool{true, false} {
-		for _, name := range []string{"AURA_CELL_LEASE", "AURA_CELL_PORT", "AURA_CELL_", "AURA_GUARD_UPSTREAM", "AURA_GUARD_STATE_KEY", "AURA_CONNECTOR_LIST"} {
+		for _, name := range []string{"AURA_CELL_LEASE", "AURA_CELL_PORT", "AURA_CELL_", "AURA_GUARD_UPSTREAM", "AURA_GUARD_STATE_KEY", "AURA_CONNECTOR_LIST", "HOME", "TMPDIR"} {
 			if err := v1alpha1.CheckEnv(name, guarded); !errors.Is(err, v1alpha1.ErrCellEnv) {
 				t.Errorf("%s with a guard %t: %v", name, guarded, err)
 			}
+		}
+	}
+}
+
+// Every variable the operator gives the program is one the program does not set, and points at the one volume it writes.
+func TestTheProgramHasItsHomeInItsTemporaryVolume(t *testing.T) {
+	given := v1alpha1.ProgramEnvironment()
+	if len(given) != 2 {
+		t.Errorf("%+v", given)
+	}
+	for _, variable := range given {
+		if variable.Value != "/tmp" || variable.ValueFrom != nil || !errors.Is(v1alpha1.CheckEnv(variable.Name, false), v1alpha1.ErrCellEnv) {
+			t.Errorf("%+v", variable)
 		}
 	}
 }
