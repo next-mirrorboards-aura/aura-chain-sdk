@@ -20,9 +20,12 @@ message ConnectorSecrets {
   repeated aura.keys.v1.ResourceKey resource_keys = 3;
   // Zasoby z listy połączeń, których kluczy usługa kluczy nie wydała, rosnąco po numerze zasobu.
   repeated aura.keys.v1.Withheld withheld = 4;
+  // Zasoby z listy połączeń, których typ nie ma klucza, rosnąco po numerze zasobu. To nie odmowa:
+  // łącznik przepuszcza do nich wywołania. Każdy zasób z listy jest w dokładnie jednym z trzech pól.
+  repeated aura.keys.v1.Keyless keyless = 5;
   // Chwila w sekundach Unix, po której łącznik nie używa niczego z tej dostawy (FW-333): 7 dni po
   // wcześniejszym z czasu nagłówka, z którego usługa kluczy dowiodła roli, i czasu dostawy.
-  uint64 expires_at = 5;
+  uint64 expires_at = 6;
 }
 
 // ConnectorFrame to jedyna wiadomość od kontenera komórki do łącznika.

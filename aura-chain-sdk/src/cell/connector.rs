@@ -13,7 +13,7 @@ use zeroize::{Zeroize as _, Zeroizing};
 
 use super::connections::{Connections, MOST_CONNECTIONS};
 use crate::proto::aura::cell::v1::ConnectorSecrets;
-use crate::proto::aura::keys::v1::{ResourceKey, Withheld};
+use crate::proto::aura::keys::v1::{Keyless, ResourceKey, Withheld};
 
 /// Nazwa sekretu pakietu z kluczami łącznika.
 pub const CONNECTOR_SECRET: &str = "connector";
@@ -130,6 +130,14 @@ impl ConnectorKeys {
             .map(|withheld| withheld.reason.as_str())
     }
 
+    /// Czy typ zasobu `resource` nie ma klucza, więc wywołania do niego idą bez kluczy zasobu.
+    pub fn keyless(&self, resource: u64) -> bool {
+        self.0
+            .keyless
+            .iter()
+            .any(|keyless| keyless.resource == resource)
+    }
+
     /// Chwila w sekundach Unix, od której łącznik nie używa niczego z tej części.
     pub fn expires_at(&self) -> u64 {
         self.0.expires_at
@@ -145,10 +153,12 @@ impl ConnectorKeys {
         Ok(())
     }
 
-    /// Numery zasobów, o których mówi część, z kluczami i bez.
+    /// Numery zasobów, o których mówi część: z kluczami, z odmową i bez klucza.
     fn resources(&self) -> impl Iterator<Item = u64> {
         let keyed = self.0.resource_keys.iter().map(|key| key.resource);
-        keyed.chain(self.0.withheld.iter().map(|withheld| withheld.resource))
+        let withheld = self.0.withheld.iter().map(|withheld| withheld.resource);
+        let keyless = self.0.keyless.iter().map(|keyless| keyless.resource);
+        keyed.chain(withheld).chain(keyless)
     }
 
     fn check(&self, issued_at: u64) -> Result<(), ConnectorError> {
@@ -170,10 +180,12 @@ impl ConnectorKeys {
         let withheld = secrets
             .withheld
             .is_sorted_by(|a, b| a.resource < b.resource);
-        let count = secrets.resource_keys.len() + secrets.withheld.len();
+        let keyless = secrets.keyless.is_sorted_by(|a, b| a.resource < b.resource);
+        let count = secrets.resource_keys.len() + secrets.withheld.len() + secrets.keyless.len();
         let different: BTreeSet<u64> = self.resources().collect();
         if !keyed
             || !withheld
+            || !keyless
             || different.len() != count
             || different.contains(&0)
             || count > MOST_CONNECTIONS
@@ -203,10 +215,14 @@ fn known(secrets: &ConnectorSecrets) -> bool {
             .withheld
             .iter()
             .all(|one| one.__buffa_unknown_fields.is_empty())
+        && secrets
+            .keyless
+            .iter()
+            .all(|one: &Keyless| one.__buffa_unknown_fields.is_empty())
 }
 
 /// Klucze jednego zasobu: klucz zapisu ma tylko rola do zapisu, epoki do odczytu tylko rola do
-/// odczytu, a bez obu zasób należy do [`Withheld`]. Epoki kończą się na bieżącej.
+/// odczytu, a bez obu to odmowa i zasób należy do [`Withheld`], nigdy do [`Keyless`]. Epoki kończą się na bieżącej.
 fn check_resource(key: &ResourceKey) -> Result<(), ConnectorError> {
     let own = [&key.names_key, &key.public_key];
     let write = Some(&key.write_key).filter(|write| !write.is_empty());

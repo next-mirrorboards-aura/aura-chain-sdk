@@ -7,7 +7,7 @@ use aura_chain_sdk::cell::connector::{
     ConnectorError, ConnectorKeys, KEYS_FOR, MOST_EPOCHS, WITHHELD_REASONS, expires_at,
 };
 use aura_chain_sdk::proto::aura::cell::v1::ConnectorSecrets;
-use aura_chain_sdk::proto::aura::keys::v1::{OpenKey, ResourceKey, Withheld};
+use aura_chain_sdk::proto::aura::keys::v1::{Keyless, OpenKey, ResourceKey, Withheld};
 use buffa::Message as _;
 
 const SENT: u64 = 1_798_000_000;
@@ -41,7 +41,14 @@ fn withheld(resource: u64, reason: &str) -> Withheld {
     }
 }
 
-/// Zasób 11 tylko do odczytu, 13 tylko do zapisu, 12 bez roli.
+fn keyless(resource: u64) -> Keyless {
+    Keyless {
+        resource,
+        ..Default::default()
+    }
+}
+
+/// Zasób 11 tylko do odczytu, 13 tylko do zapisu, 12 bez roli, a typ zasobu 15 nie ma klucza.
 fn secrets() -> ConnectorSecrets {
     let reader = ResourceKey {
         write_key: Vec::new(),
@@ -56,6 +63,7 @@ fn secrets() -> ConnectorSecrets {
         signing_key: vec![2; 32],
         resource_keys: vec![reader, writer],
         withheld: vec![withheld(12, "role")],
+        keyless: vec![keyless(15)],
         expires_at: SENT + KEYS_FOR,
         ..Default::default()
     }
@@ -84,15 +92,20 @@ fn the_keys_come_back_from_their_one_form() {
     assert!(keys.resource(12).is_none() && keys.resource(14).is_none());
     assert_eq!(keys.withheld(12), Some("role"));
     assert_eq!(keys.withheld(11), None);
+    // Bez klucza to nie odmowa, a odmowa to nie zasób bez klucza.
+    assert_eq!((keys.withheld(15), keys.keyless(15)), (None, true));
+    assert!(keys.resource(15).is_none());
+    assert!(![11, 12, 13, 14].iter().any(|one| keys.keyless(*one)));
     assert_eq!(keys.expires_at(), SENT + KEYS_FOR);
 
     // Pole, którego wiadomość nie zna, na każdym poziomie, i zapis bez ostatniego bajtu.
     type Place = fn(&mut ConnectorSecrets) -> &mut buffa::UnknownFields;
-    let places: [Place; 4] = [
+    let places: [Place; 5] = [
         |s| &mut s.__buffa_unknown_fields,
         |s| &mut s.resource_keys[1].__buffa_unknown_fields,
         |s| &mut s.resource_keys[0].open[2].__buffa_unknown_fields,
         |s| &mut s.withheld[0].__buffa_unknown_fields,
+        |s| &mut s.keyless[0].__buffa_unknown_fields,
     ];
     for (level, place) in places.iter().enumerate() {
         let mut more = secrets();
@@ -112,6 +125,7 @@ fn the_keys_come_back_from_their_one_form() {
 fn a_part_with_every_key_withheld_is_a_part() {
     let mut none = secrets();
     none.resource_keys.clear();
+    none.keyless.clear();
     none.withheld = vec![withheld(11, "role"), withheld(12, "closed")];
     let keys = ConnectorKeys::new(none, SENT).unwrap();
     keys.fits(&list(&[Some(11), Some(12)])).unwrap();
@@ -146,13 +160,23 @@ fn the_keys_live_seven_days_from_the_earlier_of_the_proof_and_the_delivery() {
 #[test]
 fn the_part_speaks_of_the_resources_of_the_list_and_of_no_other() {
     let keys = ConnectorKeys::new(secrets(), SENT).unwrap();
-    keys.fits(&list(&[Some(13), Some(11), Some(12), None, Some(11)]))
-        .unwrap();
+    keys.fits(&list(&[
+        Some(13),
+        Some(11),
+        Some(15),
+        Some(12),
+        None,
+        Some(11),
+    ]))
+    .unwrap();
     for resources in [
         &[][..],
         &[None],
-        &[Some(11), Some(12)],
+        &[Some(11), Some(13), Some(15)],
+        &[Some(12), Some(13), Some(15)],
+        &[Some(11), Some(12), Some(13)],
         &[Some(11), Some(12), Some(13), Some(14)],
+        &[Some(11), Some(12), Some(13), Some(14), Some(15)],
     ] {
         let refused = keys.fits(&list(resources));
         assert_eq!(refused, Err(ConnectorError::List), "{resources:?}");
@@ -162,6 +186,7 @@ fn the_part_speaks_of_the_resources_of_the_list_and_of_no_other() {
     let mut whole = secrets();
     whole.resource_keys.clear();
     whole.withheld.clear();
+    whole.keyless.clear();
     let whole = ConnectorKeys::new(whole, SENT).unwrap();
     whole.fits(&list(&[None])).unwrap();
     assert_eq!(whole.fits(&list(&[])), Err(ConnectorError::List));
@@ -247,8 +272,33 @@ fn a_part_out_of_its_bounds_is_refused() {
             ConnectorError::Resources,
         ),
         (
+            "a resource with a key and one of a type without",
+            |s| s.keyless[0].resource = 13,
+            ConnectorError::Resources,
+        ),
+        (
+            "a refusal and a type without a key",
+            |s| s.keyless[0].resource = 12,
+            ConnectorError::Resources,
+        ),
+        (
+            "keyless out of order",
+            |s| s.keyless.push(keyless(14)),
+            ConnectorError::Resources,
+        ),
+        (
+            "a keyless resource with no number",
+            |s| s.keyless[0].resource = 0,
+            ConnectorError::Resources,
+        ),
+        (
+            "too many of three kinds",
+            |s| s.keyless = (100..130).map(keyless).collect(),
+            ConnectorError::Resources,
+        ),
+        (
             "too many",
-            |s| s.withheld = (100..131).map(|n| withheld(n, "role")).collect(),
+            |s| s.withheld = (100..130).map(|n| withheld(n, "role")).collect(),
             ConnectorError::Resources,
         ),
         (
@@ -303,7 +353,7 @@ fn a_part_out_of_its_bounds_is_refused() {
 
     let mut most = secrets();
     most.resource_keys[0] = resource(11, 1..=MOST_EPOCHS as u64);
-    most.withheld = (100..130)
+    most.withheld = (100..129)
         .map(|n| withheld(n, WITHHELD_REASONS[n as usize % WITHHELD_REASONS.len()]))
         .collect();
     ConnectorKeys::new(most, SENT).unwrap();
@@ -316,7 +366,7 @@ fn what_is_printed_has_no_key() {
     assert_eq!(
         printed,
         format!(
-            "ConnectorKeys {{ resources: [11, 13, 12], expires_at: {}, .. }}",
+            "ConnectorKeys {{ resources: [11, 13, 12, 15], expires_at: {}, .. }}",
             SENT + KEYS_FOR
         )
     );
