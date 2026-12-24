@@ -90,8 +90,8 @@ impl Query for FakeCatalog {
     ) -> ServiceResult<aura_chain_sdk::proto::aura::catalog::v1::QueryBindingsResponse> {
         use aura_chain_sdk::proto::aura::catalog::v1::{QueryBindingsResponse, ServiceBinding};
         use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
-        // Pierwsza strona: 1–3 i klucz [9]; po [9] ostatnia: 4 i 5. Klucze [1]–[5] dają strony,
-        // których nie da się przeczytać.
+        // Pierwsza strona: 1–3 i klucz [9]; po [9] ostatnia: 4 i 5. Klucze [1]–[5], [7] i [8]
+        // dają strony, których nie da się przeczytać: [7] i [8] wracają do siebie albo wstecz.
         let page = request.pagination.as_option().cloned().unwrap_or_default();
         if page.limit != 100 || page.offset != 0 || page.count_total {
             return Err(ConnectError::invalid_argument("not the page of the client"));
@@ -105,6 +105,8 @@ impl Query for FakeCatalog {
             [4] => (vec![1], vec![7; 65]),
             [5] => (vec![], vec![9]),
             [6] => ((1..=100).collect(), vec![7; 64]),
+            [7] => (vec![1], vec![7]),
+            [8] => (vec![1], vec![7, 255]),
             _ => return Err(ConnectError::invalid_argument("no such page")),
         };
         Ok(QueryBindingsResponse {
@@ -548,8 +550,8 @@ async fn the_pin_and_the_policy_head_are_present_absent_or_unreadable() {
         );
     }
 
-    // Strony wiązań: rosnąco, od 1, najwyżej 100, z kluczem najwyżej 64 bajtów; inna strona to
-    // błąd, nigdy przycięta lista.
+    // Strony wiązań: rosnąco, od 1, najwyżej 100, z kluczem najwyżej 64 bajtów i dalej niż
+    // poprzedni; inna strona to błąd, nigdy przycięta lista ani pętla.
     let first = chain.bindings(&[]).await.unwrap();
     assert_eq!(
         (first.services, first.next.clone()),
@@ -559,7 +561,7 @@ async fn the_pin_and_the_policy_head_are_present_absent_or_unreadable() {
     assert_eq!((last.services, last.next), (vec![4, 5], vec![]));
     let full = chain.bindings(&[6]).await.unwrap();
     assert_eq!((full.services.len(), full.next.len()), (100, 64));
-    for key in [1, 2, 3, 4, 5] {
+    for key in [1, 2, 3, 4, 5, 7, 8] {
         assert!(
             matches!(chain.bindings(&[key]).await, Err(ChainError::Unreadable(_))),
             "page {key}"

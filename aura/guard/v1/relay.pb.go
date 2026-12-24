@@ -71,7 +71,8 @@ var xxx_messageInfo_HeaderRequest proto.InternalMessageInfo
 type HeaderResponse struct {
 	// Chain-id aury instalacji, równy chain-id nagłówka.
 	AuraChainId string `protobuf:"bytes,1,opt,name=aura_chain_id,json=auraChainId,proto3" json:"aura_chain_id,omitempty"`
-	// Chain-id łańcucha Mirrorboards, który czyta strażnik.
+	// Chain-id łańcucha Mirrorboards, który czyta strażnik, z koperty strażnika, bez dowodu; z dowodem
+	// daje go `mirrorlink`.
 	MirrorboardsChainId string `protobuf:"bytes,2,opt,name=mirrorboards_chain_id,json=mirrorboardsChainId,proto3" json:"mirrorboards_chain_id,omitempty"`
 	// Wysokość nagłówka H; dowody są ze stanu H − 1.
 	Height uint64 `protobuf:"varint,3,opt,name=height,proto3" json:"height,omitempty"`

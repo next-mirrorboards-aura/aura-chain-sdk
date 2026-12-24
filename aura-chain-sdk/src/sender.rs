@@ -241,7 +241,8 @@ pub struct Request<'a> {
 
 impl<'a> Request<'a> {
     /// Żądanie do usługi `service` najmu `lease` (`owner/dseq/gseq/oseq/provider`) na łańcuchu aury
-    /// `chain_id`.
+    /// `chain_id`. Wołający podaje tylko chain-id aury, które sam przechowuje jako znacznik sieci
+    /// w swoim magazynie, nigdy wartość z koperty ani od bramy: podpis wiąże żądanie z tym łańcuchem.
     pub fn new(
         chain_id: &'a str,
         lease: &'a str,

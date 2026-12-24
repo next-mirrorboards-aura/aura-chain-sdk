@@ -126,6 +126,7 @@ REFUSED = [
     ("a pod with a label of one dash", "pod", request("quote", "p.-", RUN, "b")),
     ("a quote of no run", "run", request("quote", "cell-0", "", "b")),
     ("a run of 31", "run", request("quote", "cell-0", RUN[:31], "b")),
+    ("a run of 33", "run", request("quote", "cell-0", RUN + "0", "b")),
     ("a run with capitals", "run", request("quote", "cell-0", RUN.upper(), "b")),
     ("no package", "body", request("secrets", "cell-0", RUN)),
 ]

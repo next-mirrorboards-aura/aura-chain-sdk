@@ -761,6 +761,20 @@
       }
     },
     {
+      "name": "a run of 33",
+      "field": "run",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "quote",
+        "pod": "cell-0",
+        "run": "00112233445566778899aabbccddeeff0",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
       "name": "a run with capitals",
       "field": "run",
       "request": {

@@ -403,7 +403,8 @@ where
     /// pierwsza strona. Bez dowodu: węzeł może usługę ukryć, więc brak na liście niczego nie mówi.
     /// Strona z więcej niż [`MAX_BINDINGS_PER_PAGE`] numerami, z numerem 0, nie rosnąca albo
     /// z kluczem dłuższym niż [`MOST_BINDINGS_KEY_BYTES`] to odpowiedź nie do przeczytania, nigdy
-    /// przycięta lista; tak samo pusta strona z następnym kluczem, bo nie kończyłaby czytania.
+    /// przycięta lista; tak samo pusta strona z następnym kluczem i następny klucz nie dalej niż
+    /// `after`, bo żadna z nich nie kończyłaby czytania.
     pub async fn bindings(&self, after: &[u8]) -> Result<Bindings, ChainError> {
         let request = QueryBindingsRequest {
             pagination: PageRequest {
@@ -436,6 +437,12 @@ where
         if next.len() > MOST_BINDINGS_KEY_BYTES || (services.is_empty() && !next.is_empty()) {
             return Err(ChainError::Unreadable(
                 "a page of bindings with a next key too long or after no binding",
+            ));
+        }
+        // Klucze magazynu rosną, więc każda strona idzie dalej niż poprzednia.
+        if !next.is_empty() && next.as_slice() <= after {
+            return Err(ChainError::Unreadable(
+                "a page of bindings whose next key does not go past its own",
             ));
         }
         Ok(Bindings { services, next })

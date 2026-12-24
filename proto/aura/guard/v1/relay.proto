@@ -39,7 +39,8 @@ message HeaderRequest {}
 message HeaderResponse {
   // Chain-id aury instalacji, równy chain-id nagłówka.
   string aura_chain_id = 1;
-  // Chain-id łańcucha Mirrorboards, który czyta strażnik.
+  // Chain-id łańcucha Mirrorboards, który czyta strażnik, z koperty strażnika, bez dowodu; z dowodem
+  // daje go `mirrorlink`.
   string mirrorboards_chain_id = 2;
   // Wysokość nagłówka H; dowody są ze stanu H − 1.
   uint64 height = 3;
