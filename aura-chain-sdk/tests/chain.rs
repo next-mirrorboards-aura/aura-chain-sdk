@@ -276,6 +276,11 @@ impl PolicyQuery for FakePolicy {
         use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
 
         let request = request.to_owned_message();
+        // Klient sam ustawia długość strony, bo z niej wynika granica odpowiedzi.
+        assert_eq!(
+            request.pagination.as_option().map(|page| page.limit),
+            Some(chain::POLICIES_PER_PAGE)
+        );
         let first = request
             .pagination
             .as_option()

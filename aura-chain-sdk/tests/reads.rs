@@ -2,10 +2,12 @@
 //! dekoduje, a rekord więcej albo wpis pola ponad granicę to odmowa przed dekodowaniem.
 
 use aura_chain_sdk::chain::{
-    LATEST_ROOT_ANSWER_RECORDS, LatestRootAnswer, OUTCOMES_ANSWER_RECORDS, OutcomesAnswer,
-    PAGE_OF_POLICIES_RECORDS, PIN_ANSWER_RECORDS, POLICIES_PER_PAGE, POLICY_ANSWER_RECORDS,
-    POLICY_HEAD_ANSWER_RECORDS, PageOfPolicies, PinAnswer, PolicyAnswer, PolicyHeadAnswer,
+    Chain, ChainError, LATEST_ROOT_ANSWER_RECORDS, LatestRootAnswer, OUTCOMES_ANSWER_RECORDS,
+    OutcomesAnswer, PAGE_OF_BINDINGS_RECORDS, PAGE_OF_POLICIES_RECORDS, PIN_ANSWER_RECORDS,
+    POLICIES_PER_PAGE, POLICY_ANSWER_RECORDS, POLICY_HEAD_ANSWER_RECORDS, PageOfPolicies,
+    PinAnswer, PolicyAnswer, PolicyHeadAnswer,
 };
+use aura_chain_sdk::comet::{Outcomes as _, OutcomesError};
 use aura_chain_sdk::light::BLOCK_MAX_TXS;
 use aura_chain_sdk::proto::aura::catalog::v1::__buffa::view::QueryPinResponseView;
 use aura_chain_sdk::proto::aura::catalog::v1::{Pin, QueryPinResponse};
@@ -23,6 +25,7 @@ use aura_chain_sdk::proto::aura::results::v1::__buffa::view::QueryOutcomesRespon
 use aura_chain_sdk::proto::aura::results::v1::{Outcome, QueryOutcomesResponse};
 use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
 use buffa::Message as _;
+use connectrpc::client::{BoxFuture, ClientBody, ClientConfig, ClientTransport, full_body};
 use mirrorboards_chain_sdk::wire::{self, Bounded, Exceeded, Refusal};
 
 /// Rekord pola spoza każdego kształtu (pole 1000, varint 0): 3 bajty.
@@ -277,5 +280,77 @@ fn an_outcomes_answer_has_a_bound() {
                 read: BLOCK_MAX_TXS + 1,
             })
         );
+    }
+}
+
+/// Transport, który na każde żądanie odpowiada bajtami `0` w protokole Connect.
+#[derive(Clone)]
+struct Answering(Vec<u8>);
+
+impl ClientTransport for Answering {
+    type ResponseBody = ClientBody;
+    type Error = std::io::Error;
+
+    fn send(
+        &self,
+        _: connectrpc::http::Request<ClientBody>,
+    ) -> BoxFuture<'static, Result<connectrpc::http::Response<ClientBody>, Self::Error>> {
+        let body = self.0.clone();
+        Box::pin(async move {
+            Ok(connectrpc::http::Response::builder()
+                .status(200)
+                .header("content-type", "application/proto")
+                .header("x-cosmos-block-height", "42")
+                .body(full_body(body.into()))
+                .unwrap())
+        })
+    }
+}
+
+fn answering(answer: Vec<u8>) -> (Answering, ClientConfig) {
+    let config = ClientConfig::new("http://node:9090".parse().unwrap());
+    (Answering(answer), config)
+}
+
+/// Każdy odczyt klienta ma swoją granicę: odpowiedź z rekordem ponad nią to nazwana odmowa.
+#[tokio::test]
+async fn every_read_refuses_an_answer_over_its_bound() {
+    fn refused<T: std::fmt::Debug>(read: &str, answer: Result<T, ChainError>, most: usize) {
+        let expected = Exceeded::Records {
+            most,
+            read: most + 1,
+        };
+        match answer {
+            Err(ChainError::Bound(exceeded)) if exceeded == expected => {}
+            other => panic!("{read}: {other:?}"),
+        }
+    }
+    let chain = |most: usize| {
+        let (transport, config) = answering(UNKNOWN.repeat(most + 1));
+        Chain::new(transport, config)
+    };
+
+    let most = PIN_ANSWER_RECORDS;
+    refused("pin", chain(most).pin(12).await, most);
+    let most = PAGE_OF_BINDINGS_RECORDS;
+    refused("bindings", chain(most).bindings(&[]).await, most);
+    let most = POLICY_HEAD_ANSWER_RECORDS;
+    refused("policy head", chain(most).policy_head(1).await, most);
+    let most = POLICY_ANSWER_RECORDS;
+    refused("policy", chain(most).policy(1).await, most);
+    let most = PAGE_OF_POLICIES_RECORDS;
+    refused("policies", chain(most).policy_count("a", 1).await, most);
+    let most = LATEST_ROOT_ANSWER_RECORDS;
+    refused("root", chain(most).mirrorboards_root().await, most);
+    refused("root at", chain(most).mirrorboards_root_at(7).await, most);
+
+    let most = OUTCOMES_ANSWER_RECORDS;
+    let exceeded = Exceeded::Records {
+        most,
+        read: most + 1,
+    };
+    match chain(most).outcomes(2, &[1]).await {
+        Err(OutcomesError::Bound(refused)) if refused == exceeded => {}
+        other => panic!("outcomes: {other:?}"),
     }
 }
