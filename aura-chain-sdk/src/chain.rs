@@ -264,8 +264,8 @@ impl Bounded for PolicyAnswer {
     };
 }
 
-/// Najwięcej wpisów na stronie polityk, o którą pyta [`Chain::policy_count`]: wszystkie wpisy
-/// jednego admina ([`MAX_POLICIES_PER_ADMIN`]).
+/// Najwięcej wpisów na stronie polityk, o którą pyta [`Chain::policy_count`]: tyle, ile może mieć
+/// jeden admin ([`MAX_POLICIES_PER_ADMIN`]). Łańcuch daje krótsze strony, a klient czyta następne.
 #[allow(clippy::cast_possible_truncation)]
 pub const POLICIES_PER_PAGE: u64 = MAX_POLICIES_PER_ADMIN as u64;
 

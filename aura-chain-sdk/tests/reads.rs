@@ -312,7 +312,8 @@ fn answering(answer: Vec<u8>) -> (Answering, ClientConfig) {
     (Answering(answer), config)
 }
 
-/// Każdy odczyt klienta ma swoją granicę: odpowiedź z rekordem ponad nią to nazwana odmowa.
+/// Każdy odczyt klienta z granicą (bez `offers` i `deployments`, które mają tylko limit bajtów):
+/// odpowiedź z rekordem ponad nią to nazwana odmowa.
 #[tokio::test]
 async fn every_read_refuses_an_answer_over_its_bound() {
     fn refused<T: std::fmt::Debug>(read: &str, answer: Result<T, ChainError>, most: usize) {
