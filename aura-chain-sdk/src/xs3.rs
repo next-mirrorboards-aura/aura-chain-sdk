@@ -32,6 +32,7 @@
 use buffa::{DecodeError, DecodeOptions, Message};
 use sha2::{Digest, Sha256};
 
+use crate::chain_id::{MAX_CHAIN_ID_BYTES, is_chain_id};
 use crate::keys::WriteKey;
 use crate::proto::aura::xs3::format::v1 as pb;
 use crate::resource::description::{Key, MAX_KEY_VERSION};
@@ -47,17 +48,6 @@ pub const XS3_VERSION_DOMAIN: &[u8] = b"aura/xs3/version/v1\0";
 
 /// Domena podpisu wpisu nazwy, z bajtem 0x00 na końcu.
 pub const XS3_NAME_ENTRY_DOMAIN: &[u8] = b"aura/xs3/name-entry/v1\0";
-
-/// Najdłuższy chain-id aury w bajtach, jak w CometBFT.
-pub const MAX_CHAIN_ID_BYTES: usize = 50;
-
-/// Czy `chain_id` jest chain-id aury: 1–[`MAX_CHAIN_ID_BYTES`] znaków `a-z`, `0-9` i `-`.
-pub fn is_chain_id(chain_id: &str) -> bool {
-    (1..=MAX_CHAIN_ID_BYTES).contains(&chain_id.len())
-        && chain_id
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
 
 /// Domena odwołania do wersji ([`version_ref`]).
 pub const VERSION_REF_DOMAIN: &[u8] = b"aura/xs3/version-ref/v1";
