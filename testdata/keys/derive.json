@@ -1,5 +1,5 @@
 {
-  "description": "Keys of a resource from the seed of one epoch, HKDF-SHA256 with no salt: sk_e from aura/resource/open-key/v1 || 0x00 || chain-id, pk_e = X25519(sk_e, 9), K_n from aura/xs3/names-key/v1 || 0x00 || chain-id || bucket u64 BE, K_a from aura/xs3/version-key/v1 || 0x00 || chain-id || bucket u64 BE; and which X25519 public keys from outside are taken (32 bytes, u < p, a point of the curve, not p - 1, not of small order). Written by testdata/gen/keys.py from the standard library of Python only.",
+  "description": "Keys of a resource from the seed of one epoch, HKDF-SHA256 with no salt: sk_e from aura/resource/open-key/v1 || 0x00 || chain-id, pk_e = X25519(sk_e, 9), K_n from aura/xs3/names-key/v1 || 0x00 || chain-id || bucket u64 BE, the Ed25519 seed w_e from aura/xs3/write-key/v1 || 0x00 || chain-id || bucket u64 BE with its public key vk_e and its signature of 'aura xs3 write key vector'; and which X25519 public keys from outside are taken (32 bytes, u < p, a point of the curve, not p - 1, not of small order). Written by testdata/gen/keys.py from the standard library of Python only.",
   "derive": [
     {
       "seed": "0101010101010101010101010101010101010101010101010101010101010101",
@@ -10,12 +10,16 @@
         {
           "bucket": 1,
           "names_key": "6f69b9a538c30999877fa7c54ba1ca41ca961df0deda0c483e4b15238c8bcc59",
-          "version_key": "e1013d21105df803186db38a292d7f54bbd9df26bfc07e33b81386df952aa5de"
+          "write_key": "c466d6e06cc5e0ea8acdf26f6bbd352961d0c659bc63dcf676895b616d32d8be",
+          "write_public": "a748f49b20e42e75cb90372590e82c37435ce61159fc4ae4eebf067e662769fb",
+          "write_signature": "89c13c47dac49ab8d75f3399ee55e74df3a54d1b24193af86f345261d78e1c3bd678313172b5f152fb20da1b47d0838511a457f77c94c8b7be65a7836108ef0b"
         },
         {
           "bucket": 1099511627783,
           "names_key": "cd4e90991a60e2b574f4ee0ee248f9220cb8b5fb9e6eba6ea68d1e7b38d54edd",
-          "version_key": "a2b6f2fce23baf0ca4340f0d035b7a01360165e42ea2656beddce6d935ae90f8"
+          "write_key": "94ad558021579613b77ffd6e3c809bf0801cd7c3147d3ec162c2abb52ef45999",
+          "write_public": "02687f9ca7254c6648eab85eb324f3e89b5d81fdb5ee479b38a8b6e8b617e854",
+          "write_signature": "abdc04467e4282abf673bf7987a191abd898bbd0156d82dc4a2d29e32ab79faf8fe869ad195876f99da61eaea5f7482ed7efef6cf5afba8953caccc7db3d410e"
         }
       ]
     },
@@ -28,12 +32,16 @@
         {
           "bucket": 1,
           "names_key": "70dd196c7035caaf6feeb70dcb9e3a104adf658b5122d5834c8e5296c067b9ab",
-          "version_key": "8add4f82fc46c024dd96d84a6bd107ac001325e121850388a828d181821068b8"
+          "write_key": "73162d6826f61ef0db6c6963686a13445f962dca37b6081523144f7a79e2f8b9",
+          "write_public": "c5b05cf754948fa4d4127ed13d84f84c86cb2cefd0f12c3e7265f6c2403b5ef7",
+          "write_signature": "c73dd22abe18b04f1198726a7fb6305dbf29ddb593f5ce30063f3e2432811d535cd505f489e750f2b4b69e389a0e868e1f47cd29b601be2e1139d0d81fe5710a"
         },
         {
           "bucket": 1099511627783,
           "names_key": "f5a43f46ded4c84e27ff436e9bbe9dea694332cc8249867c973db4cdc11e4e87",
-          "version_key": "70ffa522f91947695d5221a6d0b3b6c0e89a957b79a27ca8e5a1ded5bd0b5313"
+          "write_key": "c345f970b7470466921de79c47008a477d3e3abbe549929c14a06f68d0e9c45c",
+          "write_public": "0d3ee93e087aa0d8b70e65e2dd0ac861c9fa5bdd992576831ce49b1274d95fb9",
+          "write_signature": "37ed5158a68779a9e2908b5bad17844968167b3a67790250a0f0073a3dfd7ef126581c44468033c0ac6ddcf900537bd52db6b14ce9c566d7254d5d336ce6fb06"
         }
       ]
     },
@@ -46,12 +54,16 @@
         {
           "bucket": 1,
           "names_key": "841c900bad770bdac3ecf42e5b0813daa37ff456f542f8532890e9afcbd5b356",
-          "version_key": "43fb5cdede7406d197b0a3596d7c79e59da118827c0b203956fbec71ffcb1f60"
+          "write_key": "48d6bb8155c5025f4b96db16bc07bf1596e6fd247354a00155625d79794ad716",
+          "write_public": "ef636f04358fd35854cdddfc2f1268f93bd3c4eabaeea19db9b7d34b85d6dcc7",
+          "write_signature": "9d6356057ddba3f970e0cc2be51ebd3800d91bec88f9bcb5dac91875569be0fc9bf0badde43241846f82fe5d533b313b1109cb7eaceeee5840dbc638be1d1a03"
         },
         {
           "bucket": 1099511627783,
           "names_key": "f704b24e5b689281ecf4a8ea703732c8c15ac068fde808c333359db0eb522036",
-          "version_key": "84d2ce168f699536e72e3eb3055c67ed6155a6e7d8407dce362f626253cdb68b"
+          "write_key": "d4cbe67b5255182f0874d579f0c23d9827ba986f5975dd841da367681c6bb097",
+          "write_public": "d4ddd9c8fb74d29b08b098d9ba7f5cb436e59d7e14b44ae1d4a7ae4a9fe5b0d4",
+          "write_signature": "cc265329a5ab85a9697425ed5fef708a8bd324770afb5b2ca32a34bce02b68da7d373483f93db75171af57f3012cdb0f404bac9059e01cff58dddaa712da9904"
         }
       ]
     },
@@ -64,12 +76,16 @@
         {
           "bucket": 1,
           "names_key": "a9bae6ff0f4ddb8eace3be0b51b9345e1a1e8871ac13e9e3738170af651dc01e",
-          "version_key": "dd4bc13fce40d1eb7ba2a6d68c32a5ee66b81d7fede960d83a86eac2c2bfb860"
+          "write_key": "9ae136d849d3cab456ad536ff8f9e383d9f1e8f293f7e6748b09b8af089c6df0",
+          "write_public": "1d84fdcedc522d38f0a2ce9c2fe2dda2e60490ef51653baef9e4a91129f0e100",
+          "write_signature": "4a855a4718431f9ba393a24813b96332d5d6394a3b99cb29b1da7ad5ff6903707683013b342ef7f8c9d416be499a7e225d042f0f1f1d454e9e6c1db808dd2704"
         },
         {
           "bucket": 1099511627783,
           "names_key": "18719d6b03f22a655eaff5992c9d08224e2eabf8df81f6a9a10c40e35546f761",
-          "version_key": "f42771589e749e49a7a443b38612ce74e953353228eaf9910a48629313b25806"
+          "write_key": "4c094bcf87532f1562a0d7f0bc55ee8b959b88596019ef842968b9cb4e6bc0f7",
+          "write_public": "b2e72c65d1fa809754010bdb1d6be7b5970a3c6dac0f3c108165a2ff73689b69",
+          "write_signature": "8d76d8d43853a4c2f5229d809b749655995daf48dd12cfc77f4d528f562ef35bf3f5b9482ccd3058757ac75e8280fef0c1038ef4a6533aaf1f56f9b44b668107"
         }
       ]
     },
@@ -82,12 +98,16 @@
         {
           "bucket": 1,
           "names_key": "83c7d8792ada79c12f7ef58e3952232a9e95167728dddc323c091160a56d9433",
-          "version_key": "6b83dbf0c3a09a6ab80af744b05d2d8916091877dcb68e60f192434b065504cc"
+          "write_key": "bf54cde415f85c4c75d8a2d38dc3379d153a8e6d398e23bc1baa5fe82b9284cd",
+          "write_public": "3a291b3ac48119c4dc39d16c383222efbee9b7ebf88cb3fc095a863c6d43b65b",
+          "write_signature": "8df5bbeb52b9cb5229238be17293c84697f18f32f2b624c68c1ae5034546a6f5812547c933bd49e023e6831989a13d36b40e1e189b88294e793cb93f24c8ac0f"
         },
         {
           "bucket": 1099511627783,
           "names_key": "8582d63c69993e94ae48fa68c6676abaa21665a3257b78102162dd44e4ec7a64",
-          "version_key": "3d6aa15c9a27286343afec2057e987dfdb3f94744eed0b80df24cd383759102d"
+          "write_key": "871ca7475050ad034be7cdcb9dd39ccd56fa32c4ee10e7c7e63fbea61057741e",
+          "write_public": "34b78cc76a3c3aa99370253c3834f80061c01ee0ca8d2f0c13ab3e1bb3752b45",
+          "write_signature": "26cdc522b8164241f32409a27f17d487789304866126a563984f6e840bf287f61af595d6290b5901e14053d14c5546bd85c41d7ee0172953956328562fe80107"
         }
       ]
     },
@@ -100,12 +120,16 @@
         {
           "bucket": 1,
           "names_key": "c81c6687632b41a444c74aebd98998ae4555b73de949927f768909b444bb77cc",
-          "version_key": "dece9369efcbeed36c7bd5ac4bb02b820b45edc316fd0e611b2553aa1f7336f2"
+          "write_key": "adc34dcf458442c71d0e2a4b25859021dd96f994b725a872bf4fa2d6f6285f83",
+          "write_public": "de1473e722d975475d7e67349fb82b7369ec32ada445767f36ff6d06e19b3f0b",
+          "write_signature": "c8c8876c3ff573606fa1414875293ef86333f8fd8a87053886468f3774eee0f0c93ac48143b10ba617643f3ac3f34807d21a10e5d84718bc91318a57e3d0fd0d"
         },
         {
           "bucket": 1099511627783,
           "names_key": "190e704fd7707c9572e81cda152cfeec392c51de0e340cdef1fffe0dd333c563",
-          "version_key": "097a933a543c28b6c742266c05d97d35aec138a642865d456e78e36506341bc6"
+          "write_key": "ed7f5dc32d098443a61e68a788f7d41cfb3210e1a87918c94a74b3f9271e0187",
+          "write_public": "a1febc5ac997198ce061a6867ef98484dad5de7c8f686e4b9fa21b7403c829cf",
+          "write_signature": "31441fc23e95fc44c6407a04815d086e359d77f84b4c5f9473f4a4806f08dd4a7d0b2d9d123e44dd2ee74cc2485cae7084ac0b0668d7d8c65a7e29d8d409c60a"
         }
       ]
     }

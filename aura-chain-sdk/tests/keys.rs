@@ -8,7 +8,7 @@
 
 use aura_chain_sdk::keys::{
     self, ENVELOPE_FORMAT, ENVELOPE_SEAL, ENVELOPE_SIGN, EnvelopeHeader, Holder, Key32, KeysError,
-    OpenSecret, Sealed, Seed, SeedRef, WrapPlace,
+    OpenSecret, Sealed, Seed, SeedRef, WrapPlace, WriteKey,
 };
 use hpke::rand_core::{RngCore, SeedableRng};
 use k256::ecdsa::signature::Signer as _;
@@ -19,6 +19,9 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 const CHAIN: &str = "aura-localnet";
+
+/// Wiadomość, którą generator wektorów podpisuje kluczem zapisu.
+const WRITE_MESSAGE: &[u8] = b"aura xs3 write key vector";
 
 /// Pola formatu koperty.
 type Fields = Vec<(u64, cbor::Value)>;
@@ -57,7 +60,9 @@ struct DeriveCase {
 struct BucketCase {
     bucket: u64,
     names_key: String,
-    version_key: String,
+    write_key: String,
+    write_public: String,
+    write_signature: String,
 }
 
 #[derive(Deserialize)]
@@ -88,9 +93,16 @@ fn the_keys_of_a_seed_are_the_ones_of_the_generator() {
         );
         for bucket in &case.buckets {
             let names = seed.names_key(&case.aura_chain_id, bucket.bucket);
-            let version = seed.version_key(&case.aura_chain_id, bucket.bucket);
+            let write = seed.write_key(&case.aura_chain_id, bucket.bucket);
             assert_eq!(hex::encode(names.expose()), bucket.names_key);
-            assert_eq!(hex::encode(version.expose()), bucket.version_key);
+            assert_eq!(hex::encode(write.expose()), bucket.write_key);
+            assert_eq!(hex::encode(write.public()), bucket.write_public);
+            assert_eq!(
+                hex::encode(write.sign(WRITE_MESSAGE)),
+                bucket.write_signature
+            );
+            let again = WriteKey::of(write.expose());
+            assert_eq!(again.public(), write.public());
         }
     }
 }
@@ -153,9 +165,13 @@ fn a_lent_seed_gives_the_same_keys() {
         owned.names_key(CHAIN, 3).expose()
     );
     assert_eq!(
-        lent.version_key(CHAIN, 3).expose(),
-        owned.version_key(CHAIN, 3).expose()
+        lent.write_key(CHAIN, 3).expose(),
+        owned.write_key(CHAIN, 3).expose()
     );
+    let write = owned.write_key(CHAIN, 3);
+    let shown = format!("{write:?}");
+    assert!(!shown.contains(&hex::encode(write.expose())), "{shown}");
+    assert!(shown.contains(&hex::encode(write.public())), "{shown}");
     assert_eq!(format!("{lent:?}"), "SeedRef(..)");
 }
 
@@ -166,7 +182,9 @@ fn every_key_of_a_seed_differs_by_its_domain_its_chain_and_its_bucket() {
     let all = [
         *seed.open_secret(CHAIN).expose().expose(),
         *seed.names_key(CHAIN, 1).expose(),
-        *seed.version_key(CHAIN, 1).expose(),
+        *seed.write_key(CHAIN, 1).expose(),
+        *seed.write_key(CHAIN, 2).expose(),
+        *seed.write_key("aura-1", 1).expose(),
         *seed.names_key(CHAIN, 2).expose(),
         *seed.names_key("aura-1", 1).expose(),
         *seed.open_secret("aura-1").expose().expose(),
@@ -252,7 +270,7 @@ fn a_wrapped_key_opens_only_with_its_epoch_and_its_place() {
 }
 
 #[test]
-fn a_wrap_place_without_a_chain_or_with_epoch_0_is_refused() {
+fn a_wrap_place_without_a_chain_or_with_bucket_version_or_epoch_0_is_refused() {
     let mut rng = ChaCha20Rng::from_seed([8; 32]);
     let secret = Seed::generate(&mut rng).open_secret(CHAIN);
     let key = Key32::copy_of(&[9; 32]);
@@ -264,6 +282,20 @@ fn a_wrap_place_without_a_chain_or_with_epoch_0_is_refused() {
                 ..place(1)
             },
             "chain",
+        ),
+        (
+            WrapPlace {
+                bucket: 0,
+                ..place(1)
+            },
+            "bucket",
+        ),
+        (
+            WrapPlace {
+                version: 0,
+                ..place(1)
+            },
+            "version",
         ),
         (place(0), "epoch"),
     ] {

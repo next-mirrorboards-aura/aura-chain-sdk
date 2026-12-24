@@ -57,9 +57,9 @@ rpc = [
 # Pakiet sekretów komórki (`secrets`): HPKE i podpis nadawcy. hpke ciągnie AEAD z `getrandom`
 # 0.2, który nie buduje się do przeglądarki, więc to osobna cecha nadawcy i komórki.
 secrets = ["dep:ed25519-consensus", "dep:getrandom", "dep:hmac", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
-# Klucze zasobów (`keys`): ziarno epoki, zawinięty klucz wersji pliku i koperta sekretu dla usługi
-# kluczy. Też HPKE, więc też poza przeglądarką.
-keys = ["dep:getrandom", "dep:hkdf", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
+# Klucze zasobów (`keys`): ziarno epoki, klucz zapisu, zawinięty klucz wersji pliku i koperta
+# sekretu dla usługi kluczy. Też HPKE, więc też poza przeglądarką.
+keys = ["dep:ed25519-consensus", "dep:getrandom", "dep:hkdf", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
 
 [dev-dependencies]
 korea-build = { workspace = true }

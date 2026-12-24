@@ -8,7 +8,11 @@
 //! |---|---|
 //! | `sk_e` (X25519, [`OpenSecret`]), `pk_e` = jego klucz publiczny | [`OPEN_DOMAIN`] ‖ 0x00 ‖ chain-id aury |
 //! | `K_n^e`, klucz nazw schowka | [`NAMES_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (numer jego zasobu, u64 BE) |
-//! | `K_a^e`, klucz znacznika wersji schowka | [`VERSION_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (numer jego zasobu, u64 BE) |
+//! | ziarno Ed25519 klucza zapisu `w_e` schowka ([`WriteKey`]), `vk_e` = jego klucz publiczny | [`WRITE_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (numer jego zasobu, u64 BE) |
+//!
+//! `w_e` podpisuje wersje plików schowka (zestaw 1 FW-209: Ed25519, sprawdzany według ZIP-215).
+//! Ma go tylko rola do zapisu i tylko w bieżącej epoce; `vk_e` każdej epoki jest jawne, w opisie
+//! zasobu (`Key.write_keys`), więc podpis sprawdzi każdy, kto ma opis ze skrótem z wpisu.
 //!
 //! Domena kończy się bajtem 0x00 (jak `info` w formacie skarbca), chain-id go nie ma, a po chain-id idzie
 //! najwyżej pole stałej długości, więc różne wejścia dają różne `info`. Napisy domen kluczy różnią się od
@@ -17,7 +21,7 @@
 //! **Zawinięty klucz wersji pliku** ([`wrap_file_key`], [`open_file_key`]): HPKE w trybie Base
 //! zestawu 1 do `pk_e`, `info` [`WRAP_INFO`], AAD = chain-id aury ‖ schowek ‖ `id` pliku (32 bajty) ‖
 //! wersja ‖ epoka (liczby u64 BE). Zawinięcie ma [`WRAPPED_BYTES`] bajtów: `enc` i szyfrogram.
-//! Miejsce zawinięcia ma niepusty chain-id i epokę od 1.
+//! Miejsce zawinięcia ma niepusty chain-id, schowek, wersję i epokę od 1.
 //!
 //! **Koperta sekretu** ([`seal_envelope`], [`read_envelope`]) to koperta FW-208
 //! ([`mirrorboards_chain_sdk::envelope`], format [`ENVELOPE_FORMAT`], tylko zestaw 2) z polami:
@@ -86,14 +90,14 @@ pub const WRAPPED_BYTES: usize = 80;
 pub const OPEN_DOMAIN: &[u8] = b"aura/resource/open-key/v1\0";
 
 /// Typ zasobu, którego klucze nazw i znacznika wersji ([`Seed::names_key`],
-/// [`Seed::version_key`]) i zawinięte klucze wersji plików są kluczami: schowek XS3.
+/// [`Seed::write_key`]) i zawinięte klucze wersji plików są kluczami: schowek XS3.
 pub const BUCKET_TYPE: &str = "aura.xs3.v1.Bucket";
 
 /// Domena klucza nazw schowka XS3 (`K_n^e`), z bajtem 0x00 na końcu.
 pub const NAMES_DOMAIN: &[u8] = b"aura/xs3/names-key/v1\0";
 
 /// Domena klucza znacznika wersji schowka XS3 (`K_a^e`), z bajtem 0x00 na końcu.
-pub const VERSION_DOMAIN: &[u8] = b"aura/xs3/version-key/v1\0";
+pub const WRITE_DOMAIN: &[u8] = b"aura/xs3/write-key/v1\0";
 
 /// `info` HPKE zawiniętego klucza wersji pliku.
 pub const WRAP_INFO: &[u8] = b"aura/xs3/wrap/v1";
@@ -224,9 +228,9 @@ impl Seed {
         self.lent().names_key(aura_chain_id, bucket)
     }
 
-    /// `K_a^e`: klucz znacznika wersji schowka `bucket` na aurze `aura_chain_id`.
-    pub fn version_key(&self, aura_chain_id: &str, bucket: u64) -> Key32 {
-        self.lent().version_key(aura_chain_id, bucket)
+    /// `w_e`: klucz zapisu schowka `bucket` na aurze `aura_chain_id`.
+    pub fn write_key(&self, aura_chain_id: &str, bucket: u64) -> WriteKey {
+        self.lent().write_key(aura_chain_id, bucket)
     }
 }
 
@@ -276,14 +280,15 @@ impl<'a> SeedRef<'a> {
         })
     }
 
-    /// `K_a^e`: klucz znacznika wersji schowka `bucket` na aurze `aura_chain_id`.
-    pub fn version_key(self, aura_chain_id: &str, bucket: u64) -> Key32 {
+    /// `w_e`: klucz zapisu schowka `bucket` na aurze `aura_chain_id`.
+    pub fn write_key(self, aura_chain_id: &str, bucket: u64) -> WriteKey {
         burned(|| {
-            self.expand(&[
-                VERSION_DOMAIN,
+            let seed = self.expand(&[
+                WRITE_DOMAIN,
                 aura_chain_id.as_bytes(),
                 &bucket.to_be_bytes(),
-            ])
+            ]);
+            WriteKey::build(seed)
         })
     }
 
@@ -303,6 +308,62 @@ impl fmt::Debug for SeedRef<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("SeedRef(..)")
     }
+}
+
+/// `w_e`: klucz zapisu schowka (Ed25519) z jego kluczem publicznym `vk_e`. Ziarno Ed25519 leży na
+/// stercie i czyści się przy zwolnieniu; `Debug` go nie pokazuje.
+pub struct WriteKey {
+    seed: Key32,
+    public: [u8; KEY_BYTES],
+}
+
+impl WriteKey {
+    /// Klucz zapisu z 32 bajtów ziarna Ed25519, np. z pakietu łącznika.
+    pub fn of(seed: &[u8; KEY_BYTES]) -> Self {
+        burned(|| Self::build(Key32::copy_of(seed)))
+    }
+
+    /// [`WriteKey::of`] w ramce, którą wołający czyści: klucz Ed25519 rozwija się na stosie.
+    fn build(seed: Key32) -> Self {
+        let mut signing = ed25519_consensus::SigningKey::from(*seed.expose());
+        let public = signing.verification_key().to_bytes();
+        zeroize::Zeroize::zeroize(&mut signing);
+        Self { seed, public }
+    }
+
+    /// Bajty ziarna Ed25519; wychodzą tylko do roli do zapisu.
+    pub fn expose(&self) -> &[u8; KEY_BYTES] {
+        self.seed.expose()
+    }
+
+    /// `vk_e`: klucz publiczny, ten z opisu zasobu.
+    pub fn public(&self) -> &[u8; KEY_BYTES] {
+        &self.public
+    }
+
+    /// Podpis Ed25519 bajtów `message`.
+    pub fn sign(&self, message: &[u8]) -> [u8; 64] {
+        burned(|| {
+            let mut signing = ed25519_consensus::SigningKey::from(*self.seed.expose());
+            let signature = signing.sign(message).to_bytes();
+            zeroize::Zeroize::zeroize(&mut signing);
+            signature
+        })
+    }
+}
+
+impl fmt::Debug for WriteKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("WriteKey")
+            .field("public", &hex_of(&self.public))
+            .finish_non_exhaustive()
+    }
+}
+
+/// Bajty szesnastkowo, do `Debug` kluczy publicznych.
+fn hex_of(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Ile bajtów stosu pod wołającym czyści [`burned`]: z zapasem ponad ramki `hkdf`, `sha2`
@@ -419,6 +480,12 @@ impl WrapPlace<'_> {
     fn check(&self) -> Result<(), KeysError> {
         if self.aura_chain_id.is_empty() {
             return Err(KeysError::Field("chain"));
+        }
+        if self.bucket == 0 {
+            return Err(KeysError::Field("bucket"));
+        }
+        if self.version == 0 {
+            return Err(KeysError::Field("version"));
         }
         if self.epoch == 0 {
             return Err(KeysError::Field("epoch"));

@@ -6,8 +6,10 @@
 //! który dowodzi wpisu. Własny zegar nikomu do tego nie służy.
 //!
 //! Opis zasobu, którego skrót stoi we wpisie, czyta [`description`].
+//! Ścieżki cyklu życia zasobu u jego usługi i numer zasobu z ciała ich żądania ma [`lifecycle`].
 
 pub mod description;
+pub mod lifecycle;
 
 use buffa::Message as _;
 use buffa_types::google::protobuf::Any;

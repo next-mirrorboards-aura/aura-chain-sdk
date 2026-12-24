@@ -11,7 +11,7 @@ option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/keys/
 // usługa jest w demonie skarbca (dla osoby, która ma ziarno) i w łączniku komórki (dla usługi z rolą
 // w opisie zasobu).
 service Keys {
-  // BucketKeys zwraca klucz nazw i klucz znacznika wersji jednej epoki schowka.
+  // BucketKeys zwraca klucz nazw i klucz zapisu bieżącej epoki schowka.
   rpc BucketKeys(BucketKeysRequest) returns (BucketKeysResponse);
   // OpenFileKey otwiera zawinięty klucz jednej wersji pliku; tylko dla roli do odczytu.
   rpc OpenFileKey(OpenFileKeyRequest) returns (OpenFileKeyResponse);
@@ -31,8 +31,9 @@ message BucketKeysResponse {
   uint64 epoch = 1;
   // Klucz nazw tej epoki, 32 bajty; pusty dla epoki starszej niż bieżąca.
   bytes names_key = 2;
-  // Klucz znacznika wersji tej epoki, 32 bajty.
-  bytes version_key = 3;
+  // Ziarno Ed25519 klucza zapisu `w_e` tej epoki, 32 bajty; tylko dla roli do zapisu i tylko
+  // bieżącej epoki, inaczej puste. `vk_e` każdej epoki jest w opisie zasobu.
+  bytes write_key = 3;
 }
 
 // Prośba o otwarcie klucza jednej wersji pliku.
@@ -61,8 +62,6 @@ message OpenKey {
   uint64 epoch = 1;
   // Klucz prywatny X25519 tej epoki, 32 bajty.
   bytes key = 2;
-  // Klucz znacznika wersji tej epoki, 32 bajty.
-  bytes version_key = 3;
 }
 
 // Klucze jednego zasobu w pakiecie łącznika.
@@ -73,8 +72,9 @@ message ResourceKey {
   uint64 epoch = 2;
   // Klucz nazw bieżącej epoki, 32 bajty.
   bytes names_key = 3;
-  // Klucz znacznika wersji bieżącej epoki, 32 bajty.
-  bytes version_key = 4;
+  // Ziarno Ed25519 klucza zapisu bieżącej epoki, 32 bajty; tylko dla roli do zapisu, inaczej
+  // puste.
+  bytes write_key = 4;
   // Klucze do otwierania każdej epoki rosnąco; tylko dla roli do odczytu.
   repeated OpenKey open = 5;
   // `pk_e` bieżącej epoki, 32 bajty: klucz z opisu zasobu, którego skrót usługa kluczy sprawdziła
