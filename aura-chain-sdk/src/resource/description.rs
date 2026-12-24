@@ -11,6 +11,7 @@
 //! przy typie z kluczem) sprawdza [`Description::fits`], a pola typu (`spec`) dekoder typu.
 
 use buffa::{DecodeError, DecodeOptions, Message};
+use curve25519_dalek::edwards::CompressedEdwardsY;
 use sha2::{Digest, Sha256};
 
 use crate::proto::aura::resource::v1 as pb;
@@ -39,6 +40,12 @@ pub const SALT_BYTES: usize = 32;
 /// Długość klucza publicznego X25519 w bajtach.
 pub const PUBLIC_KEY_BYTES: usize = 32;
 
+/// Długość klucza sprawdzania podpisów zapisu (Ed25519) w bajtach.
+pub const WRITE_KEY_BYTES: usize = 32;
+
+/// Najwyższa epoka klucza: granica wymian do czasu przewijania zawinięć.
+pub const MAX_KEY_VERSION: u64 = 16;
+
 /// Role wbudowane, których opis nie nadaje: każdy wpuszczony dzwoniący i właściciel z wpisu.
 pub const BUILT_IN_ROLES: [&str; 2] = ["anyone", "owner"];
 
@@ -47,11 +54,12 @@ pub const BUILT_IN_ROLES: [&str; 2] = ["anyone", "owner"];
 const RECURSION_LIMIT: u32 = 1;
 
 /// Pamięć elementów list, jaką może zająć dekodowanie. Element zajmuje na wejściu co najmniej
-/// 1 bajt (członek roli) albo 2 (rola: tag i długość), a w pamięci 8 (członek) albo
-/// `size_of::<Role>()` (rola, poniżej 128 B), więc 4096 bajtów to najwyżej 2048 ról × 128 B
-/// = 256 KiB. Granica 512 KiB leży nad tym: żadne wejście w granicy rozmiaru jej nie przekracza,
-/// `memory` nie zachodzi, a dekoder w innym języku daje na każdym wejściu ten sam kod, jak
-/// w `aura-policy` (FW-71). Zostaje jako zabezpieczenie, gdyby zmieniły się typy.
+/// 1 bajt (członek roli) albo 2 (rola albo klucz zapisu: tag i długość), a w pamięci 8 (członek),
+/// `size_of::<Vec<u8>>()` (klucz zapisu, 24 B) albo `size_of::<Role>()` (rola, poniżej 128 B),
+/// więc 4096 bajtów to najwyżej 2048 ról × 128 B = 256 KiB. Granica 512 KiB leży nad tym: żadne
+/// wejście w granicy rozmiaru jej nie przekracza, `memory` nie zachodzi, a dekoder w innym
+/// języku daje na każdym wejściu ten sam kod, jak w `aura-policy` (FW-71). Zostaje jako
+/// zabezpieczenie, gdyby zmieniły się typy.
 const ELEMENT_MEMORY_LIMIT: usize = 512 << 10;
 
 /// Opis zasobu po sprawdzeniu kształtu.
@@ -75,13 +83,36 @@ pub struct Role {
     pub members: Vec<u64>,
 }
 
-/// Klucz zasobu jednej epoki.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Klucz zasobu: bieżąca epoka z kluczem publicznym i klucze zapisu wszystkich epok.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Key {
-    /// Epoka, od 1.
+    /// Epoka, od 1 do [`MAX_KEY_VERSION`].
     pub version: u64,
-    /// Klucz publiczny X25519.
+    /// Klucz publiczny X25519 bieżącej epoki.
     pub public_key: [u8; PUBLIC_KEY_BYTES],
+    /// Klucze sprawdzania podpisów zapisu (Ed25519) epok od 1 do `version`: indeks = epoka − 1.
+    pub write_keys: Vec<[u8; WRITE_KEY_BYTES]>,
+}
+
+impl Key {
+    /// Klucz zapisu epoki `epoch`; `None` poza epokami od 1 do `version`.
+    pub fn write_key(&self, epoch: u64) -> Option<&[u8; WRITE_KEY_BYTES]> {
+        let index = usize::try_from(epoch.checked_sub(1)?).ok()?;
+        self.write_keys.get(index)
+    }
+
+    /// Czy ten klucz może następować po kluczu `previous` w kolejnej wersji opisu: w tej samej
+    /// epoce cały klucz jest ten sam, a w wyższej klucze zapisu `previous` są przedrostkiem tych
+    /// kluczy. Inaczej ten, kto składa opis, podmieniłby stary klucz zapisu i podpisał nim
+    /// podrobioną starą wersję albo w tej samej epoce podmieniłby klucz publiczny i odczytał to,
+    /// co ktoś do niego zaszyfruje. Sprawdzają to strony bez ziarna; skarbiec liczy klucze z ziarna.
+    pub fn continues(&self, previous: &Key) -> bool {
+        match self.version.cmp(&previous.version) {
+            std::cmp::Ordering::Less => false,
+            std::cmp::Ordering::Equal => self == previous,
+            std::cmp::Ordering::Greater => self.write_keys.starts_with(&previous.write_keys),
+        }
+    }
 }
 
 /// Odmowa opisu. [`DescriptionError::code`] to nazwa odmowy, wspólna dla wszystkich czytelników.
@@ -128,12 +159,19 @@ pub enum DescriptionError {
     /// Więcej niż [`MAX_MEMBERS`] członków razem.
     #[error("the roles have more than {MAX_MEMBERS} members together")]
     MembersCount,
-    /// Klucz z epoką zero.
-    #[error("the key has the version 0")]
+    /// Klucz z epoką zero albo wyższą niż [`MAX_KEY_VERSION`].
+    #[error("the key has the version 0 or a version above {MAX_KEY_VERSION}")]
     KeyVersion,
     /// Klucz publiczny innej długości niż 32 bajty.
     #[error("the public key of the resource does not have {PUBLIC_KEY_BYTES} bytes")]
     KeyPublic,
+    /// Liczba kluczy zapisu inna niż epoka klucza.
+    #[error("the key of version {0} has not one write key for each of its epochs")]
+    KeyWriteKeys(u64),
+    /// Klucz zapisu epoki, który nie jest kanonicznym punktem Ed25519 rzędu pierwszego
+    /// o 32 bajtach.
+    #[error("the write key of epoch {0} is not a canonical Ed25519 point of prime order")]
+    KeyWriteKey(u64),
     /// Zasób przenaszalny; dziś żaden nie jest.
     #[error("the resource is transferable, and no resource is yet")]
     Transferable,
@@ -170,6 +208,8 @@ impl DescriptionError {
             Self::MembersCount => "members_count",
             Self::KeyVersion => "key_version",
             Self::KeyPublic => "key_public",
+            Self::KeyWriteKeys(_) => "key_write_keys",
+            Self::KeyWriteKey(_) => "key_write_key",
             Self::Transferable => "transferable",
             Self::Salt => "salt",
             Self::CatalogVersion => "catalog_version",
@@ -245,7 +285,7 @@ impl Description {
         let key = match message.key.as_option() {
             None => None,
             Some(key) => {
-                if key.version == 0 {
+                if key.version == 0 || key.version > MAX_KEY_VERSION {
                     return Err(DescriptionError::KeyVersion);
                 }
                 let public_key = key
@@ -253,9 +293,21 @@ impl Description {
                     .as_slice()
                     .try_into()
                     .map_err(|_| DescriptionError::KeyPublic)?;
+                if key.write_keys.len() as u64 != key.version {
+                    return Err(DescriptionError::KeyWriteKeys(key.version));
+                }
+                let write_keys = key
+                    .write_keys
+                    .iter()
+                    .zip(1..)
+                    .map(|(bytes, epoch)| {
+                        write_key(bytes).ok_or(DescriptionError::KeyWriteKey(epoch))
+                    })
+                    .collect::<Result<_, _>>()?;
                 Some(Key {
                     version: key.version,
                     public_key,
+                    write_keys,
                 })
             }
         };
@@ -285,7 +337,7 @@ impl Description {
     pub fn encode(
         name: &str,
         roles: &[Role],
-        key: Option<Key>,
+        key: Option<&Key>,
         salt: [u8; SALT_BYTES],
         spec: &[u8],
         catalog_version: u64,
@@ -304,6 +356,7 @@ impl Description {
                 .map(|key| pb::Key {
                     version: key.version,
                     public_key: key.public_key.to_vec(),
+                    write_keys: key.write_keys.iter().map(|bytes| bytes.to_vec()).collect(),
                     ..Default::default()
                 })
                 .into(),
@@ -360,8 +413,8 @@ impl Description {
     }
 
     /// Klucz zasobu, jeśli typ go ma.
-    pub fn key(&self) -> Option<Key> {
-        self.key
+    pub fn key(&self) -> Option<&Key> {
+        self.key.as_ref()
     }
 
     /// Sól opisu.
@@ -391,6 +444,18 @@ pub fn digest(bytes: &[u8]) -> [u8; 32] {
     hasher.update(DOMAIN.as_bytes());
     hasher.update(bytes);
     hasher.finalize().into()
+}
+
+/// Klucz zapisu z bajtów: 32 bajty, kanoniczny zapis punktu Ed25519, punkt rzędu pierwszego
+/// (bez składowej skrętu, więc i bez punktów małego rzędu). Klucz z ziarna epoki zawsze taki
+/// jest, a przy innym podpis według ZIP-215 nie wiązałby piszącego. Zapis niekanoniczny mają
+/// tylko punkty z `y` poniżej 19 albo z `x` = 0, a żaden z nich nie jest rzędu pierwszego, więc
+/// porównanie z ponownym zapisem to druga zapora obok rzędu, nie jedyna.
+fn write_key(bytes: &[u8]) -> Option<[u8; WRITE_KEY_BYTES]> {
+    let bytes: [u8; WRITE_KEY_BYTES] = bytes.try_into().ok()?;
+    let point = CompressedEdwardsY(bytes).decompress()?;
+    (point.compress().to_bytes() == bytes && !point.is_small_order() && point.is_torsion_free())
+        .then_some(bytes)
 }
 
 /// Nazwa zasobu: `[a-z0-9-]{1,63}` bez myślnika na brzegu.

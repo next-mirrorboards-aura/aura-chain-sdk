@@ -5,8 +5,11 @@
 //! dekoderem, więc wektory są jego umową.
 
 use aura_chain_sdk::resource::description::{
-    self, Description, DescriptionError, Key, MAX_DESCRIPTION_BYTES, MAX_MEMBERS, MAX_ROLES, Role,
+    self, Description, DescriptionError, Key, MAX_DESCRIPTION_BYTES, MAX_KEY_VERSION, MAX_MEMBERS,
+    MAX_ROLES, Role,
 };
+use curve25519_dalek::constants::{ED25519_BASEPOINT_POINT, EIGHT_TORSION};
+use curve25519_dalek::scalar::Scalar;
 
 const PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -79,17 +82,79 @@ fn role(name: &str, members: &[u64]) -> Wire {
     }
 }
 
+/// Klucz zapisu epoki `epoch`: punkt rzędu pierwszego, jak z ziarna.
+fn write(epoch: u64) -> [u8; 32] {
+    (ED25519_BASEPOINT_POINT * Scalar::from(1000 + epoch))
+        .compress()
+        .to_bytes()
+}
+
+/// Klucze zapisu epok od 1 do `version`.
+fn writes(version: u64) -> Vec<[u8; 32]> {
+    (1..=version).map(write).collect()
+}
+
+/// Klucz z kluczami zapisu każdej epoki do `version` (żadnych przy epoce spoza granicy).
 fn key(version: u64, public: &[u8]) -> Wire {
-    let wire = if version == 0 {
+    let all = if (1..=MAX_KEY_VERSION).contains(&version) {
+        writes(version)
+    } else {
+        Vec::new()
+    };
+    let refs: Vec<&[u8]> = all.iter().map(|bytes| bytes.as_slice()).collect();
+    key_with(version, public, &refs)
+}
+
+fn key_with(version: u64, public: &[u8], write_keys: &[&[u8]]) -> Wire {
+    let mut wire = if version == 0 {
         Wire::default()
     } else {
         Wire::default().uint(1, version)
     };
-    if public.is_empty() {
-        wire
-    } else {
-        wire.bytes(2, public)
+    if !public.is_empty() {
+        wire = wire.bytes(2, public);
     }
+    for write_key in write_keys {
+        wire = wire.bytes(3, write_key);
+    }
+    wire
+}
+
+/// Opis bez ról z kluczem epoki `version` i kluczami zapisu `write_keys`.
+fn with_writes(version: u64, write_keys: &[&[u8]]) -> Wire {
+    described("x", &[], Some(key_with(version, &PUBLIC, write_keys)), &[])
+}
+
+/// Zapis punktu `y = p + 1` (2^255 − 18): ten sam punkt co `y = 1`, ale nie w postaci kanonicznej.
+fn non_canonical_identity() -> [u8; 32] {
+    let mut bytes = [0xff; 32];
+    bytes[0] = 0xee;
+    bytes[31] = 0x7f;
+    bytes
+}
+
+/// Punkt podgrupy rzędu pierwszego z dodaną składową skrętu (rzędu 8ℓ): klucz z ziarna nigdy taki
+/// nie jest.
+fn with_torsion() -> [u8; 32] {
+    (ED25519_BASEPOINT_POINT * Scalar::from(1001u64) + EIGHT_TORSION[1])
+        .compress()
+        .to_bytes()
+}
+
+/// Bajty, które nie są punktem krzywej (brak pierwiastka dla `x`).
+fn off_the_curve() -> [u8; 32] {
+    (2u8..)
+        .map(|y| {
+            let mut bytes = [0; 32];
+            bytes[0] = y;
+            bytes
+        })
+        .find(|bytes| {
+            curve25519_dalek::edwards::CompressedEdwardsY(*bytes)
+                .decompress()
+                .is_none()
+        })
+        .expect("some small y is off the curve")
 }
 
 /// Opis z nazwą, rolami, kluczem, solą, polami typu i wersją katalogu 1, w postaci kanonicznej.
@@ -304,7 +369,58 @@ fn cases() -> Vec<(&'static str, Wire)> {
         ),
         (
             "the largest key version",
-            described("x", &[], Some(key(u64::MAX, &PUBLIC)), &[]),
+            described("x", &[], Some(key(MAX_KEY_VERSION, &PUBLIC)), &[]),
+        ),
+        (
+            "a key version above the largest",
+            described("x", &[], Some(key(MAX_KEY_VERSION + 1, &PUBLIC)), &[]),
+        ),
+        ("a key without write keys", with_writes(1, &[])),
+        ("one write key too few", with_writes(2, &[&write(1)])),
+        (
+            "one write key too many",
+            with_writes(1, &[&write(1), &write(2)]),
+        ),
+        ("an empty write key", with_writes(1, &[&[]])),
+        (
+            "a write key of 31 bytes",
+            with_writes(1, &[&write(1)[..31]]),
+        ),
+        (
+            "a write key off the curve",
+            with_writes(1, &[&off_the_curve()]),
+        ),
+        (
+            "a write key of the identity",
+            with_writes(
+                1,
+                &[&{
+                    let mut bytes = [0; 32];
+                    bytes[0] = 1;
+                    bytes
+                }],
+            ),
+        ),
+        // Odpada już na małym rzędzie: żaden zapis niekanoniczny nie jest rzędu pierwszego.
+        (
+            "a write key of the identity not in canonical form",
+            with_writes(1, &[&non_canonical_identity()]),
+        ),
+        (
+            "a short public key before missing write keys",
+            described("x", &[], Some(key_with(2, &PUBLIC[..31], &[])), &[]),
+        ),
+        (
+            "too few write keys, one of them bad",
+            with_writes(2, &[&with_torsion()]),
+        ),
+        (
+            "a write key with a torsion part",
+            with_writes(1, &[&with_torsion()]),
+        ),
+        (
+            "a bad write key of the second epoch",
+            with_writes(2, &[&write(1), &with_torsion()]),
         ),
         (
             "transferable",
@@ -372,7 +488,11 @@ fn cases() -> Vec<(&'static str, Wire)> {
         ),
         (
             "an unknown field in the key",
-            described("x", &[], Some(key(1, &PUBLIC).uint(3, 1)), &[]),
+            described("x", &[], Some(key(1, &PUBLIC).uint(4, 1)), &[]),
+        ),
+        (
+            "a write key as a number",
+            described("x", &[], Some(key_with(1, &PUBLIC, &[]).uint(3, 1)), &[]),
         ),
         (
             "the name as a number",
@@ -451,6 +571,8 @@ fn every_refusal_has_a_vector() {
         "members_count",
         "key_version",
         "key_public",
+        "key_write_keys",
+        "key_write_key",
         "transferable",
         "salt",
         "catalog_version",
@@ -484,6 +606,29 @@ fn the_vectors_say_what_each_case_is_meant_to_show() {
         ("the most empty roles the size allows", Some("roles_count")),
         ("the most members", None),
         ("the largest key version", None),
+        ("a key version above the largest", Some("key_version")),
+        ("a key without write keys", Some("key_write_keys")),
+        ("one write key too few", Some("key_write_keys")),
+        ("one write key too many", Some("key_write_keys")),
+        ("an empty write key", Some("key_write_key")),
+        ("a write key of 31 bytes", Some("key_write_key")),
+        ("a write key off the curve", Some("key_write_key")),
+        ("a write key of the identity", Some("key_write_key")),
+        (
+            "a write key of the identity not in canonical form",
+            Some("key_write_key"),
+        ),
+        (
+            "a short public key before missing write keys",
+            Some("key_public"),
+        ),
+        (
+            "too few write keys, one of them bad",
+            Some("key_write_keys"),
+        ),
+        ("a write key with a torsion part", Some("key_write_key")),
+        ("a bad write key of the second epoch", Some("key_write_key")),
+        ("a write key as a number", Some("unknown_field")),
         ("exactly the most bytes", None),
         ("a name of 64 characters", Some("name")),
         ("an empty name", Some("name")),
@@ -534,7 +679,7 @@ fn the_vectors_say_what_each_case_is_meant_to_show() {
     }
     assert_eq!(
         vectors.cases.len(),
-        57,
+        71,
         "every case has its expectation above"
     );
 }
@@ -554,12 +699,16 @@ fn a_description_reads_back_what_it_was_made_of() {
     let key = Key {
         version: 2,
         public_key: PUBLIC,
+        write_keys: writes(2),
     };
-    let bytes = Description::encode("photos", &roles, Some(key), SALT, b"\x08\x01", 3).unwrap();
+    let bytes = Description::encode("photos", &roles, Some(&key), SALT, b"\x08\x01", 3).unwrap();
     let found = Description::decode(&bytes).unwrap();
     assert_eq!(found.name(), "photos");
     assert_eq!(found.roles(), roles.as_slice());
-    assert_eq!(found.key(), Some(key));
+    assert_eq!(found.key(), Some(&key));
+    assert_eq!(key.write_key(2), Some(&write(2)));
+    assert_eq!(key.write_key(0), None);
+    assert_eq!(key.write_key(3), None);
     assert_eq!(found.salt(), &SALT);
     assert_eq!(found.spec(), b"\x08\x01");
     assert_eq!(found.catalog_version(), 3);
@@ -623,4 +772,43 @@ fn a_description_fits_only_the_roles_and_the_key_of_its_type() {
         keyless.fits(&[], true),
         Err(DescriptionError::KeyKind(true))
     );
+}
+
+#[test]
+fn a_bad_write_key_names_its_epoch() {
+    assert_eq!(
+        Description::decode(&with_writes(2, &[&write(1), &with_torsion()]).0),
+        Err(DescriptionError::KeyWriteKey(2))
+    );
+    assert_eq!(
+        Description::decode(&with_writes(2, &[&write(1)]).0),
+        Err(DescriptionError::KeyWriteKeys(2))
+    );
+}
+
+#[test]
+fn a_key_continues_another_only_with_its_write_keys_as_a_prefix() {
+    let key = |version: u64, write_keys: Vec<[u8; 32]>| Key {
+        version,
+        public_key: PUBLIC,
+        write_keys,
+    };
+    let first = key(1, writes(1));
+    let second = key(2, writes(2));
+    assert!(second.continues(&first));
+    assert!(first.continues(&first));
+    assert!(!first.continues(&second));
+    let swapped = key(2, vec![write(7), write(2)]);
+    assert!(!swapped.continues(&first));
+    // W tej samej epoce cały klucz zostaje ten sam, także klucz publiczny.
+    let other_public = Key {
+        public_key: [7; 32],
+        ..first.clone()
+    };
+    assert!(!other_public.continues(&first));
+    let other_public = Key {
+        public_key: [7; 32],
+        ..second.clone()
+    };
+    assert!(other_public.continues(&first));
 }

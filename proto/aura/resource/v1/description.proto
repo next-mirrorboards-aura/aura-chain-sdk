@@ -44,11 +44,16 @@ message Role {
   repeated uint64 members = 2;
 }
 
-// Klucz zasobu jednej epoki. Ziarno epoki zna skarbiec, a w kopercie usługa kluczy; klucz
-// publiczny każdy sprawdzi bez sekretu.
+// Klucz zasobu: klucz publiczny bieżącej epoki i klucze zapisu wszystkich epok. Ziarno epoki zna
+// skarbiec, a w kopercie usługa kluczy; klucze publiczne każdy sprawdzi bez sekretu.
 message Key {
-  // Epoka klucza, od 1; rośnie przy każdej wymianie.
+  // Epoka klucza, od 1 do 16; rośnie przy każdej wymianie.
   uint64 version = 1;
   // Klucz publiczny X25519 epoki, 32 bajty.
   bytes public_key = 2;
+  // Klucze sprawdzania podpisów zapisu (Ed25519) wszystkich epok: indeks = epoka − 1, więc
+  // dokładnie `version` kluczy, każdy 32 bajty, kanoniczny punkt rzędu pierwszego. Nowa wersja
+  // opisu zachowuje listę poprzedniej jako przedrostek; demon i usługa kluczy liczą klucze
+  // z każdego ziarna, które mają, i porównują je z tą listą.
+  repeated bytes write_keys = 3;
 }
