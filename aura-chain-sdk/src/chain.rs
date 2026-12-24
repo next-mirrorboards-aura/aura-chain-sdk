@@ -30,8 +30,8 @@ use crate::proto::akash::market::v1beta5::{
     BidFilters, QueryBidsRequest, QueryClient as MarketClient,
 };
 use crate::proto::aura::catalog::v1::{
-    __buffa::view::QueryBindingsResponseView, Pin, QUERY_BINDINGS_SPEC, QueryBindingsRequest,
-    QueryClient as CatalogClient, QueryPinRequest,
+    __buffa::view::{QueryBindingsResponseView, QueryPinResponseView},
+    Pin, QUERY_BINDINGS_SPEC, QUERY_PIN_SPEC, QueryBindingsRequest, QueryPinRequest,
 };
 use crate::proto::aura::mirrorlink::v1::{
     Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
@@ -161,6 +161,28 @@ pub struct Bindings {
     pub next: Vec<u8>,
 }
 
+/// Pola z granicą odpowiedzi o przypięcie: przypięcie (pole 1) raz.
+const PIN_ANSWER: Shape = Shape::new(&[Field {
+    number: 1,
+    most: 1,
+    kind: Kind::Message(&FLAT),
+}]);
+
+/// Najwięcej rekordów odpowiedzi o przypięcie: odpowiedź ma 1 pole, a przypięcie 6; granica to
+/// dwa razy tyle.
+pub const PIN_ANSWER_RECORDS: usize = 2 * (1 + 6);
+
+/// Granica odpowiedzi o przypięcie ([`Chain::pin`]).
+#[derive(Debug)]
+pub struct PinAnswer;
+
+impl Bounded for PinAnswer {
+    const BOUND: Bound = Bound {
+        shape: &PIN_ANSWER,
+        records: PIN_ANSWER_RECORDS,
+    };
+}
+
 /// Pola z granicą strony wiązań: najwyżej [`MAX_BINDINGS_PER_PAGE`] wpisów (pole 1) i raz
 /// strona (pole 2).
 const PAGE_OF_BINDINGS: Shape = Shape::new(&[
@@ -215,7 +237,6 @@ fn first(limit: u64) -> PageRequest {
 pub struct Chain<T> {
     transport: T,
     config: ClientConfig,
-    catalog: CatalogClient<T>,
     deployment: DeploymentClient<T>,
     market: MarketClient<T>,
     mirrorlink: MirrorlinkClient<T>,
@@ -313,7 +334,6 @@ where
     /// Klient nad transportem `transport` z konfiguracją `config` (adres i protokół).
     pub fn new(transport: T, config: ClientConfig) -> Self {
         Self {
-            catalog: CatalogClient::new(transport.clone(), config.clone()),
             deployment: DeploymentClient::new(transport.clone(), config.clone()),
             market: MarketClient::new(transport.clone(), config.clone()),
             mirrorlink: MirrorlinkClient::new(transport.clone(), config.clone()),
@@ -454,7 +474,16 @@ where
             service,
             ..Default::default()
         };
-        let response = self.catalog.pin(request).await?.into_owned();
+        let response = wire::call::<_, _, QueryPinResponseView<'static>, PinAnswer>(
+            &self.transport,
+            &self.config,
+            QUERY_PIN_SPEC.with_origin(connectrpc::SpecOrigin::Client),
+            request,
+            CallOptions::default(),
+        )
+        .await?
+        .view
+        .to_owned_message();
         let pin = response
             .pin
             .into_option()

@@ -1,0 +1,81 @@
+//! Granice odczytów węzła aury: największa uczciwa odpowiedź każdego odczytu jest w granicy i się
+//! dekoduje, a rekord więcej albo wpis pola ponad granicę to odmowa przed dekodowaniem.
+
+use aura_chain_sdk::chain::{PIN_ANSWER_RECORDS, PinAnswer};
+use aura_chain_sdk::proto::aura::catalog::v1::__buffa::view::QueryPinResponseView;
+use aura_chain_sdk::proto::aura::catalog::v1::{Pin, QueryPinResponse};
+use buffa::Message as _;
+use mirrorboards_chain_sdk::wire::{self, Bounded, Exceeded, Refusal};
+
+/// Rekord pola spoza każdego kształtu (pole 1000, varint 0): 3 bajty.
+const UNKNOWN: [u8; 3] = [0xc0, 0x3e, 0x00];
+
+/// Odpowiedź `honest` ma `records` rekordów i dekoduje się w granicy `B`; z rekordami dołożonymi
+/// do granicy i jednym więcej jest odmową przed dekodowaniem.
+fn holds<V, B>(honest: &[u8], records: usize)
+where
+    V: buffa::MessageView<'static>,
+    B: Bounded,
+{
+    let most = B::BOUND.records;
+    assert!(records <= most, "{records} > {most}");
+    assert_eq!(wire::count(honest, &B::BOUND), Ok(records));
+    wire::decode::<V, B>(honest.to_vec().into()).unwrap();
+    let full = [honest, &UNKNOWN.repeat(most - records)].concat();
+    assert_eq!(wire::count(&full, &B::BOUND), Ok(most));
+    let over = [full.as_slice(), &UNKNOWN].concat();
+    let exceeded = Exceeded::Records {
+        most,
+        read: most + 1,
+    };
+    assert_eq!(wire::count(&over, &B::BOUND), Err(exceeded));
+    assert!(matches!(
+        wire::decode::<V, B>(over.into()),
+        Err(Refusal::Bound(refused)) if refused == exceeded
+    ));
+}
+
+/// Pole `number` z treścią `payload` (rodzaj 2).
+fn field(number: u32, payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut tag = u64::from(number) << 3 | 2;
+    let mut length = payload.len() as u64;
+    for value in [&mut tag, &mut length] {
+        while *value >= 0x80 {
+            out.push((*value as u8) | 0x80);
+            *value >>= 7;
+        }
+        out.push(*value as u8);
+    }
+    out.extend_from_slice(payload);
+    out
+}
+
+#[test]
+fn a_pin_answer_has_a_bound() {
+    let answer = QueryPinResponse {
+        pin: Pin {
+            policy: u64::MAX,
+            sequence: u64::MAX,
+            mirrorboards_chain_id: "mirrorboards-1".to_owned(),
+            client_id: "07-tendermint-0".to_owned(),
+            key: vec![7; 33],
+            min_identity_height: u64::MAX,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    assert_eq!(PIN_ANSWER_RECORDS, 14);
+    holds::<QueryPinResponseView<'static>, PinAnswer>(&answer, 7);
+    let twice = [field(1, &[]), field(1, &[])].concat();
+    assert_eq!(
+        wire::count(&twice, &PinAnswer::BOUND),
+        Err(Exceeded::Entries {
+            number: 1,
+            most: 1,
+            read: 2,
+        })
+    );
+}
