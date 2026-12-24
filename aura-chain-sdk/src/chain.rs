@@ -10,9 +10,11 @@ use connectrpc::client::{CallOptions, ClientConfig, ClientTransport};
 use connectrpc::{ConnectError, ErrorCode};
 use mirrorboards_chain_sdk::chain::{Included, Latest, Node, Transactions};
 use mirrorboards_chain_sdk::proof::Proven;
-use mirrorboards_chain_sdk::wire::{self, Bound, Bounded, Counted, FLAT, Field, Shape};
+use mirrorboards_chain_sdk::wire::{
+    self, Bound, Bounded, Exceeded, FLAT, Field, Kind, Refusal, Shape,
+};
 
-use buffa::{Message as _, MessageView as _};
+use buffa::Message as _;
 use mirrorboards_chain_sdk::identity::{STORE_KEY as IDENTITY_STORE_KEY, identity_key};
 use mirrorboards_chain_sdk::proto::mirrorboards::identity::v1::Identity;
 
@@ -159,33 +161,33 @@ pub struct Bindings {
     pub next: Vec<u8>,
 }
 
-/// Pola-wiadomości strony wiązań: najwyżej [`MAX_BINDINGS_PER_PAGE`] wpisów (pole 1) i raz
+/// Pola z granicą strony wiązań: najwyżej [`MAX_BINDINGS_PER_PAGE`] wpisów (pole 1) i raz
 /// strona (pole 2).
 const PAGE_OF_BINDINGS: Shape = Shape::new(&[
     Field {
         number: 1,
         most: MOST_BINDINGS,
-        shape: &SERVICE_BINDING,
+        kind: Kind::Message(&SERVICE_BINDING),
     },
     Field {
         number: 2,
         most: 1,
-        shape: &FLAT,
+        kind: Kind::Message(&FLAT),
     },
 ]);
 
-/// Pola-wiadomości wpisu strony wiązań: raz wiązanie (pole 2).
+/// Pola z granicą wpisu strony wiązań: raz wiązanie (pole 2).
 const SERVICE_BINDING: Shape = Shape::new(&[Field {
     number: 2,
     most: 1,
-    shape: &FLAT,
+    kind: Kind::Message(&FLAT),
 }]);
 
 /// [`MAX_BINDINGS_PER_PAGE`] jako `usize`.
 #[allow(clippy::cast_possible_truncation)]
 const MOST_BINDINGS: usize = MAX_BINDINGS_PER_PAGE as usize;
 
-/// Najwięcej rekordów strony wiązań: uczciwa ma po 14 rekordów na każdy z najwyżej
+/// Najwięcej rekordów strony wiązań: strona ma po 14 rekordów na każdy z najwyżej
 /// [`MAX_BINDINGS_PER_PAGE`] wpisów (wpis, numer usługi, wiązanie i jego 11 pól) i 3 rekordy
 /// strony; granica to dwa razy tyle.
 pub const PAGE_OF_BINDINGS_RECORDS: usize = 2 * (MOST_BINDINGS * 14 + 3);
@@ -256,17 +258,17 @@ pub enum ChainError {
     /// łańcuch odrzucił transakcję (klienci wspólni z łańcuchem Mirrorboards).
     #[error(transparent)]
     Node(#[from] mirrorboards_chain_sdk::chain::ChainError),
+    /// Odpowiedź węzła poza granicą swojego odczytu (`mirrorboards_chain_sdk::wire`).
+    #[error("the node gave an answer over the bound of its read: {0}")]
+    Bound(Exceeded),
 }
 
-impl ChainError {
-    /// Błąd wywołania z odpowiedzią poza granicą odczytu ([`Counted`]) to odpowiedź nie do
-    /// przeczytania; każdy inny to błąd wywołania.
-    #[must_use]
-    pub fn of_call(error: ConnectError) -> Self {
-        if wire::over_bound(&error) {
-            Self::Unreadable(wire::OVER_BOUND)
-        } else {
-            Self::Call(error)
+impl From<Refusal> for ChainError {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Call(error) => Self::Call(error),
+            Refusal::Bound(exceeded) => Self::Bound(exceeded),
+            Refusal::Decode(_) => Self::Unreadable("an answer that cannot be decoded"),
         }
     }
 }
@@ -462,7 +464,7 @@ where
 
     /// Strona numerów usług z wiązaniem (także odwołanym) od klucza `after`; pusty `after` to
     /// pierwsza strona. Bez dowodu: węzeł może usługę ukryć, więc brak na liście niczego nie mówi.
-    /// Odpowiedź liczy się przed dekodowaniem w granicy [`PageOfBindings`].
+    /// Odpowiedź ma granicę [`PageOfBindings`], sprawdzaną przed dekodowaniem.
     /// Strona z więcej niż [`MAX_BINDINGS_PER_PAGE`] numerami, z numerem 0, nie rosnąca albo
     /// z kluczem dłuższym niż [`MOST_BINDINGS_KEY_BYTES`] to odpowiedź nie do przeczytania, nigdy
     /// przycięta lista; tak samo pusta strona z następnym kluczem i następny klucz nie dalej niż
@@ -477,24 +479,16 @@ where
             .into(),
             ..Default::default()
         };
-        let answer = connectrpc::client::call_unary::<
-            _,
-            _,
-            Counted<QueryBindingsResponseView<'static>, PageOfBindings>,
-        >(
+        let answer = wire::call::<_, _, QueryBindingsResponseView<'static>, PageOfBindings>(
             &self.transport,
             &self.config,
             QUERY_BINDINGS_SPEC.with_origin(connectrpc::SpecOrigin::Client),
             request,
             CallOptions::default(),
         )
-        .await
-        .map_err(ChainError::of_call)?
-        .into_view();
-        // Strona jest już policzona w granicy. Numery i klucz czyta się z widoku nad jej bajtami,
-        // bez kopii wiązań; widok z granicą nie daje się pożyczyć, więc to drugi widok tych bajtów.
-        let page = QueryBindingsResponseView::decode_view(answer.bytes())
-            .map_err(|_| ChainError::Unreadable("a page of bindings that is not protobuf"))?;
+        .await?;
+        // Numery i klucz z widoku nad bajtami odpowiedzi, bez kopii wiązań.
+        let page = answer.view.reborrow();
         let services: Vec<u64> = page
             .bindings
             .iter()

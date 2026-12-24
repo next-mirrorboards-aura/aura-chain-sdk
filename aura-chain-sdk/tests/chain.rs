@@ -39,9 +39,8 @@ use mirrorboards_chain_sdk::proto::tendermint::p2p::DefaultNodeInfo;
 use mirrorboards_chain_sdk::wire;
 use sha2::Digest as _;
 
-/// Najwięcej pustych wpisów strony wiązań w limicie bajtów odpowiedzi z treścią: pusty wpis to
-/// 2 bajty.
-const EMPTY_ENTRIES: usize = chain::CONTENT_MESSAGE_LIMIT / 2;
+/// Najwięcej wpisów strony wiązań w limicie bajtów odpowiedzi z treścią.
+const MOST_ENTRIES: usize = chain::CONTENT_MESSAGE_LIMIT / 2;
 
 /// Wiązanie usługi `service` z każdym polem.
 fn full_binding(service: u64) -> aura_chain_sdk::proto::aura::catalog::v1::Binding {
@@ -115,8 +114,8 @@ impl Query for FakeCatalog {
         use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
         // Pierwsza strona: 1–3 i klucz [9]; po [9] ostatnia: 4 i 5. Klucze [1]–[5], [7] i [8]
         // dają strony, których nie da się przeczytać: [7] i [8] wracają do siebie albo wstecz.
-        // [6] to 100 wpisów z wiązaniami o wszystkich polach, [10] strona tuż pod limitem bajtów
-        // z samych pustych wpisów.
+        // [6] to 100 wpisów z wiązaniami o wszystkich polach, [10] strona w limicie bajtów
+        // z największą liczbą wpisów.
         let page = request.pagination.as_option().cloned().unwrap_or_default();
         if page.limit != 100 || page.offset != 0 || page.count_total {
             return Err(ConnectError::invalid_argument("not the page of the client"));
@@ -134,7 +133,7 @@ impl Query for FakeCatalog {
             [8] => (vec![1], vec![7, 255]),
             [10] => {
                 return Ok(QueryBindingsResponse {
-                    bindings: vec![ServiceBinding::default(); EMPTY_ENTRIES],
+                    bindings: vec![ServiceBinding::default(); MOST_ENTRIES],
                     ..Default::default()
                 }
                 .into());
@@ -604,18 +603,20 @@ async fn the_pin_and_the_policy_head_are_present_absent_or_unreadable() {
     assert_eq!((last.services, last.next), (vec![4, 5], vec![]));
     let full = chain.bindings(&[6]).await.unwrap();
     assert_eq!((full.services.len(), full.next.len()), (100, 64));
-    // Strona ponad 100 wpisów, także tuż pod limitem bajtów z samych pustych wpisów, odpada przy
-    // liczeniu, zanim się ją zdekoduje.
-    for key in [3, 10] {
+    // Strona ponad 100 wpisów, także w limicie bajtów z największą liczbą wpisów, jest poza
+    // granicą odczytu: [3] ma w każdym wpisie numer usługi, [10] same wpisy.
+    for (key, read) in [(3, 201), (10, 101)] {
+        let exceeded = wire::Exceeded::Entries {
+            number: 1,
+            most: 100,
+            read,
+        };
         assert!(
-            matches!(
-                chain.bindings(&[key]).await,
-                Err(ChainError::Unreadable(wire::OVER_BOUND))
-            ),
+            matches!(chain.bindings(&[key]).await, Err(ChainError::Bound(refused)) if refused == exceeded),
             "page {key}"
         );
     }
-    for key in [1, 2, 3, 4, 5, 7, 8] {
+    for key in [1, 2, 4, 5, 7, 8] {
         assert!(
             matches!(chain.bindings(&[key]).await, Err(ChainError::Unreadable(_))),
             "page {key}"
@@ -1196,8 +1197,8 @@ async fn the_outcomes_of_a_block_come_over_grpc_and_every_refusal_is_named() {
     );
 }
 
-/// Dowód z najwyżej `proof::MAX_DEPTH` operacjami przechodzi; o jedną więcej odpada przy liczeniu
-/// odpowiedzi, zanim się ją zdekoduje, a błąd węzła zostaje błędem wywołania.
+/// Dowód z najwyżej `proof::MAX_DEPTH` operacjami przechodzi, o jedną więcej jest poza granicą
+/// odczytu, a błąd węzła zostaje błędem wywołania.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_proof_of_more_operations_than_any_path_is_refused_before_decoding() {
     use mirrorboards_chain_sdk::proof::MAX_DEPTH;
@@ -1248,7 +1249,10 @@ async fn a_proof_of_more_operations_than_any_path_is_refused_before_decoding() {
                 matches!(
                     proven,
                     Err(ChainError::Node(
-                        mirrorboards_chain_sdk::chain::ChainError::Unreadable(wire::OVER_BOUND)
+                        mirrorboards_chain_sdk::chain::ChainError::Bound(wire::Exceeded::Entries {
+                            number: 1,
+                            ..
+                        })
                     ))
                 ),
                 "{proven:?}"
@@ -1260,54 +1264,29 @@ async fn a_proof_of_more_operations_than_any_path_is_refused_before_decoding() {
     }
 }
 
-/// Bajty pamięci elementów, które dekodowanie widoku `V` z `buf` naliczyło (buffa liczy na każdy
-/// element pola `repeated` jego rozmiar w pamięci, zanim go utworzy), i wynik dekodowania.
-fn charged<'a, V: buffa::MessageView<'a>>(
-    buf: &'a [u8],
-) -> (usize, Result<(), buffa::DecodeError>) {
-    let unknown = std::cell::Cell::new(buffa::DEFAULT_UNKNOWN_FIELD_LIMIT);
-    let elements = std::cell::Cell::new(usize::MAX);
-    let decoded = V::decode_view_with_ctx(
-        buf,
-        buffa::DecodeContext::new(buffa::RECURSION_LIMIT, &unknown).with_element_memory(&elements),
-    );
-    (usize::MAX - elements.get(), decoded.map(|_| ()))
-}
-
-/// Strona tuż pod limitem bajtów z największą liczbą wpisów (same puste) odpada na 101. wpisie,
-/// zanim powstanie którykolwiek; bez liczenia dekodowanie tworzy każdy. Strona 100 wpisów
+/// Strona w limicie bajtów z największą liczbą wpisów odpada na 101. wpisie, a strona 100 wpisów
 /// z wiązaniami o wszystkich polach mieści się w granicy rekordów.
 #[test]
-fn a_page_of_bindings_is_counted_before_it_is_decoded() {
+fn a_page_of_bindings_has_a_bound_checked_before_decoding() {
     use aura_chain_sdk::chain::{PAGE_OF_BINDINGS_RECORDS, PageOfBindings};
-    use aura_chain_sdk::proto::aura::catalog::v1::__buffa::view::{
-        QueryBindingsResponseView, ServiceBindingView,
-    };
+    use aura_chain_sdk::proto::aura::catalog::v1::__buffa::view::QueryBindingsResponseView;
     use aura_chain_sdk::proto::aura::catalog::v1::{QueryBindingsResponse, ServiceBinding};
     use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
     use buffa::Message as _;
-    use mirrorboards_chain_sdk::wire::{Bounded as _, Counted, Exceeded};
+    use mirrorboards_chain_sdk::wire::{Bounded as _, Exceeded, Refusal};
 
-    type Page<'a> = Counted<QueryBindingsResponseView<'a>, PageOfBindings>;
-
-    let empty = [0x0a, 0x00].repeat(EMPTY_ENTRIES);
-    assert_eq!(empty.len(), chain::CONTENT_MESSAGE_LIMIT);
-    assert_eq!(
-        wire::count(&empty, &PageOfBindings::BOUND),
-        Err(Exceeded::Entries {
-            number: 1,
-            most: 100,
-            read: 101,
-        })
-    );
-    assert_eq!(
-        charged::<QueryBindingsResponseView<'_>>(&empty),
-        (EMPTY_ENTRIES * size_of::<ServiceBindingView<'_>>(), Ok(()))
-    );
-    assert_eq!(
-        charged::<Page<'_>>(&empty),
-        (0, Err(buffa::DecodeError::Custom(wire::OVER_BOUND)))
-    );
+    let most = [0x0a, 0x00].repeat(MOST_ENTRIES);
+    assert_eq!(most.len(), chain::CONTENT_MESSAGE_LIMIT);
+    let exceeded = Exceeded::Entries {
+        number: 1,
+        most: 100,
+        read: 101,
+    };
+    assert_eq!(wire::count(&most, &PageOfBindings::BOUND), Err(exceeded));
+    assert!(matches!(
+        wire::decode::<QueryBindingsResponseView<'static>, PageOfBindings>(most.into()),
+        Err(Refusal::Bound(refused)) if refused == exceeded
+    ));
 
     let full = QueryBindingsResponse {
         bindings: (1..=100)
@@ -1329,8 +1308,7 @@ fn a_page_of_bindings_is_counted_before_it_is_decoded() {
     let records = 100 * 14 + 3;
     assert!(records <= PAGE_OF_BINDINGS_RECORDS);
     assert_eq!(wire::count(&full, &PageOfBindings::BOUND), Ok(records));
-    assert_eq!(
-        charged::<Page<'_>>(&full),
-        (100 * size_of::<ServiceBindingView<'_>>(), Ok(()))
-    );
+    let page =
+        wire::decode::<QueryBindingsResponseView<'static>, PageOfBindings>(full.into()).unwrap();
+    assert_eq!(page.reborrow().bindings.len(), 100);
 }
