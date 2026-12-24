@@ -1131,3 +1131,27 @@ fn the_codes_of_the_refusals() {
         assert_eq!(error.code(), code);
     }
 }
+
+#[test]
+fn decode_checks_the_shape_before_the_signature() {
+    // Podpisany, ale poza kształtem: dekoder odmawia sam, bez sprawdzania podpisu.
+    let mut wrong = version(2, 1);
+    wrong.previous = vec![2; 31];
+    wrong.signature = vec![9; 64];
+    assert_eq!(
+        xs3::decode_version(&wrong.encode_to_vec()),
+        Err(Xs3Error::VersionShape("previous"))
+    );
+    let mut wrong = entry(1);
+    wrong.tag = vec![6; 31];
+    wrong.signature = vec![9; 64];
+    assert_eq!(
+        xs3::decode_name_entry(&wrong.encode_to_vec()),
+        Err(Xs3Error::NameEntry("tag"))
+    );
+    // W kształcie, ale bez podpisu: dekoder odmawia sam.
+    assert_eq!(
+        xs3::decode_version(&version(1, 1).encode_to_vec()),
+        Err(Xs3Error::VersionSignature)
+    );
+}
