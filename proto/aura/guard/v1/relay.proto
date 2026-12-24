@@ -1,0 +1,184 @@
+syntax = "proto3";
+
+// Odczyt łańcuchów przez strażnika dla programu wspólnej usługi, który sam sprawdza dowody.
+package aura.guard.v1;
+
+import "aura/catalog/v1/proof.proto";
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/guard/v1;guardv1";
+
+// Relay daje programowi wspólnej usługi obok strażnika to, czego ten potrzebuje do własnych dowodów:
+// nagłówek aury, któremu ufa lekki klient strażnika, i wpisy magazynów z dowodem od węzłów, którego
+// strażnik NIE sprawdza. Dowód każdego wpisu sprawdza wołający względem `app_hash` z Header (aura)
+// albo korzenia z rekordu mirrorlink (Mirrorboards). Strażnik podaje tę usługę tylko na lokalnym
+// gnieździe uniksowym strażnika wspólnej usługi, nigdy pod swoim adresem ani na porcie.
+//
+// Pytanie spoza listy albo spoza kształtu to InvalidArgument. Każda inna odmowa (brak żywej migawki,
+// lekki klient odmawia, węzeł milczy, termin, odpowiedź poza granicami) to Unavailable. NotFound
+// nie ma: brak wpisu to pusty `value` z dowodem nieobecności.
+service Relay {
+  // Header zwraca najnowszy nagłówek żywej migawki strażnika. Unavailable, gdy migawki nie ma albo
+  // nie żyje, gdy lekki klient odmawia i gdy nagłówek nie jest z tej instalacji. Nigdy ostatniego
+  // znanego nagłówka.
+  rpc Header(HeaderRequest) returns (HeaderResponse);
+  // Proven zwraca wpis aury z zamkniętej listy na wysokości stanu `height`, z dowodem od węzła aury,
+  // bez sprawdzenia.
+  rpc Proven(ProvenRequest) returns (UncheckedEntry);
+  // MirrorboardsProven zwraca wpis magazynu tożsamości Mirrorboards z zamkniętej listy, z dowodem od
+  // węzła Mirrorboards, bez sprawdzenia.
+  rpc MirrorboardsProven(MirrorboardsProvenRequest) returns (UncheckedEntry);
+  // Bindings zwraca stronę numerów usług z wiązaniem, od węzła aury BEZ dowodu. To tylko wyzwalacz:
+  // brak usługi na liście niczego nie dowodzi.
+  rpc Bindings(BindingsRequest) returns (BindingsResponse);
+}
+
+// Prośba o nagłówek.
+message HeaderRequest {}
+
+// Nagłówek aury, któremu ufa lekki klient strażnika, i to, od czego strażnik zaczął ufać.
+message HeaderResponse {
+  // Chain-id aury instalacji, równy chain-id nagłówka.
+  string aura_chain_id = 1;
+  // Chain-id łańcucha Mirrorboards, który czyta strażnik.
+  string mirrorboards_chain_id = 2;
+  // Wysokość nagłówka H; dowody są ze stanu H − 1.
+  uint64 height = 3;
+  // Czas nagłówka H w sekundach od epoki Unix, w dół.
+  uint64 time = 4;
+  // Skrót nagłówka H, 32 bajty, który sprawdził lekki klient.
+  bytes hash = 5;
+  // AppHash nagłówka H, 32 bajty.
+  bytes app_hash = 6;
+  // Punkt kontrolny instalacji, od którego ufa lekki klient.
+  InstallationCheckpoint installation_checkpoint = 7;
+}
+
+// Punkt kontrolny instalacji z koperty strażnika.
+message InstallationCheckpoint {
+  // Wysokość punktu.
+  uint64 height = 1;
+  // Skrót nagłówka punktu, 32 bajty.
+  bytes hash = 2;
+}
+
+// Pytanie o wpis aury. Strażnik buduje klucz sam, z wariantu `entry`, więc innego klucza nie da się
+// zapytać.
+message ProvenRequest {
+  // Wysokość stanu: od 1 do (najnowszy nagłówek lekkiego klienta − 1).
+  uint64 height = 1;
+  // Wpis z zamkniętej listy.
+  oneof entry {
+    // Wiązanie usługi o tym numerze (od 1), magazyn `catalog`.
+    uint64 binding = 2;
+    // Najem w jedynej formie `owner/dseq/gseq/oseq/provider`, magazyn `market`.
+    string lease = 3;
+    // Otwarte konto z depozytem wdrożenia, magazyn `escrow`.
+    DeploymentOf escrow = 4;
+    // Zasób o tym numerze (od 1), magazyn `resource`.
+    uint64 resource = 5;
+    // Najnowsza wersja typu usługi o tej pełnej nazwie, magazyn `catalog`.
+    string catalog_latest = 6;
+    // Wpis katalogu jednej wersji typu, magazyn `catalog`.
+    CatalogEntry catalog_entry = 7;
+    // Provider o tym adresie, magazyn `provider`.
+    string provider = 8;
+    // Atrybuty providera, które poświadczył audytor, magazyn `audit`.
+    ProviderAttributes attributes = 9;
+    // Ważny certyfikat konta, magazyn `cert`.
+    ProviderCertificate certificate = 10;
+    // Wdrożenie, magazyn `deployment`.
+    DeploymentOf deployment = 11;
+    // Bieżący korzeń Mirrorboards, magazyn `mirrorlink`.
+    MirrorlinkRoot mirrorlink_root = 12;
+    // Grupa wdrożenia, magazyn `deployment`.
+    GroupOf group = 13;
+  }
+}
+
+// Wdrożenie `dseq` najemcy `owner`.
+message DeploymentOf {
+  // Adres najemcy.
+  string owner = 1;
+  // Numer wdrożenia, od 1.
+  uint64 dseq = 2;
+}
+
+// Grupa `gseq` wdrożenia `dseq` najemcy `owner`.
+message GroupOf {
+  // Adres najemcy.
+  string owner = 1;
+  // Numer wdrożenia, od 1.
+  uint64 dseq = 2;
+  // Numer grupy, od 1.
+  uint32 gseq = 3;
+}
+
+// Wersja typu usługi.
+message CatalogEntry {
+  // Pełna nazwa typu.
+  string type = 1;
+  // Wersja, od 1.
+  uint64 version = 2;
+}
+
+// Poświadczenie audytora o providerze.
+message ProviderAttributes {
+  // Adres providera.
+  string provider = 1;
+  // Adres audytora.
+  string auditor = 2;
+}
+
+// Certyfikat konta.
+message ProviderCertificate {
+  // Adres konta.
+  string owner = 1;
+  // Numer certyfikatu: od 1 do 40 bajtów liczby od najstarszego, bez zera na początku.
+  bytes serial = 2;
+}
+
+// Bieżący korzeń Mirrorboards.
+message MirrorlinkRoot {}
+
+// Pytanie o wpis magazynu tożsamości Mirrorboards.
+message MirrorboardsProvenRequest {
+  // Wysokość stanu Mirrorboards, od 1; wysokość korzenia − 1 liczy wołający.
+  uint64 height = 1;
+  // Wpis z zamkniętej listy.
+  oneof entry {
+    // Tożsamość o tym numerze, od 1.
+    uint64 identity = 2;
+    // Odwołanie klucza tożsamości.
+    Revocation revocation = 3;
+  }
+}
+
+// Odwołanie klucza `key` tożsamości `identity`.
+message Revocation {
+  // Numer tożsamości, od 1.
+  uint64 identity = 1;
+  // Klucz, od 1 do 64 bajtów.
+  bytes key = 2;
+}
+
+// Wpis z dowodem, którego strażnik nie sprawdził.
+message UncheckedEntry {
+  // Wartość wpisu; pusta, gdy dowód ma dowodzić jego braku.
+  bytes value = 1;
+  // Operacje dowodu od węzła, od liścia do korzenia.
+  repeated aura.catalog.v1.ProofOp proof = 2;
+}
+
+// Pytanie o stronę wiązań.
+message BindingsRequest {
+  // Klucz następnej strony z poprzedniej odpowiedzi, najwyżej 64 bajty; pusty: pierwsza strona.
+  bytes after = 1;
+}
+
+// Strona numerów usług z wiązaniem, bez dowodu.
+message BindingsResponse {
+  // Najwyżej 100 numerów, ściśle rosnąco, od 1.
+  repeated uint64 services = 1;
+  // Klucz następnej strony, najwyżej 64 bajty; pusty: koniec.
+  bytes next = 2;
+}

@@ -143,6 +143,35 @@ func TestASignatureOfTheSenderIsForOneRequestOnly(t *testing.T) {
 	}
 }
 
+// Żądań z listy refused wektorów nadawca nie podpisuje, a brama ich nie przyjmuje.
+func TestTheSenderRefusesTheRequestsOfTheVectors(t *testing.T) {
+	data, err := os.ReadFile("../../../testdata/cell/sender-request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Refused []senderVector `json:"refused"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil || len(file.Refused) == 0 {
+		t.Fatalf("%v %d", err, len(file.Refused))
+	}
+	private, key := senderPair(t, 1)
+	for _, c := range file.Refused {
+		request := c.request()
+		if _, err := request.Authorize(private, time.Unix(1766416000, 0)); !errors.Is(err, ErrSenderRequest) {
+			t.Errorf("%s: %v", c.Name, err)
+		}
+		if target, err := request.Target(); err == nil {
+			t.Errorf("%s: goes to %s", c.Name, target)
+		}
+		authorization := SenderAuthorization{expires: 1}
+		copy(authorization.signature[:], ed25519.Sign(private, request.signed(1)))
+		if authorization.Signs(key, request) {
+			t.Errorf("%s: the gateway takes it", c.Name)
+		}
+	}
+}
+
 // Termin żyje od podpisu do 60 s, z 30 s różnicy zegarów w obie strony.
 func TestARequestOfTheSenderExpires(t *testing.T) {
 	signed := time.Unix(1766416000, 0)

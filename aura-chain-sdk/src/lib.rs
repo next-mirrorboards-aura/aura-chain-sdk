@@ -6,7 +6,7 @@
 //! rozstrzygnięcie ([`settlement`]), klasy najmów
 //! ([`class`]), opłatę transakcji z ceny gazu ([`fee`]) i jedyny kształt grantu opłat, który
 //! podpisuje skarbiec ([`grant`]), odmowy strażnika komórki ([`guard`]), rejestr zasobów wspólnych usług ([`resource`]), postać kanoniczną pól zasobu programu ([`deploy`]), token do providera ([`provider_token`]) oraz najem, `report_data` i sprawdzenie raportu komórki ([`cell`]) z pakietem jej sekretów (`secrets`,
-//! cecha `secrets`) oraz klucze zasobów z kopertą dla usługi kluczy (`keys`, cecha `keys`). Te same reguły ma pakiet Go w tym repozytorium (opłatę sprawdza
+//! cecha `secrets`) i podpisanym żądaniem nadawcy do bramy providera (`sender`, cecha `secrets`) oraz klucze zasobów z kopertą dla usługi kluczy (`keys`, cecha `keys`). Te same reguły ma pakiet Go w tym repozytorium (opłatę sprawdza
 //! tylko na wektorach, grantu nie ma), a obie implementacje czytają wektory z `testdata/`.
 
 pub mod account;
@@ -38,6 +38,8 @@ pub mod provider_token;
 pub mod resource;
 #[cfg(feature = "secrets")]
 pub mod secrets;
+#[cfg(feature = "secrets")]
+pub mod sender;
 pub mod serving;
 pub mod settlement;
 

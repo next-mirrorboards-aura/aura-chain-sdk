@@ -63,6 +63,7 @@ type MarketCase struct {
 	Kind     string `json:"kind"`
 	Owner    string `json:"owner,omitempty"`
 	DSeq     uint64 `json:"dseq,omitempty"`
+	GSeq     uint32 `json:"gseq,omitempty"`
 	Lease    string `json:"lease,omitempty"`
 	Provider string `json:"provider,omitempty"`
 	Auditor  string `json:"auditor,omitempty"`
@@ -105,6 +106,18 @@ func deploymentKey(t *testing.T, id deploymentv1.DeploymentID) []byte {
 	t.Helper()
 	codec := collections.PairKeyCodec(collections.StringKey, collections.Uint64Key)
 	key, err := collections.EncodeKeyWithPrefix([]byte{0x11, 0x01}, codec, collections.Join(id.Owner, id.DSeq))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return key
+}
+
+// groupKey to klucz grupy w x/deployment: przedrostek 0x12 0x01 i trójka (owner, dseq, gseq).
+func groupKey(t *testing.T, id deploymentv1.GroupID) []byte {
+	t.Helper()
+	codec := collections.TripleKeyCodec(collections.StringKey, collections.Uint64Key, collections.Uint32Key)
+	key, err := collections.EncodeKeyWithPrefix([]byte{0x12, 0x01}, codec, collections.Join3(id.Owner, id.DSeq, id.GSeq))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,6 +257,51 @@ func marketVectors(t *testing.T) MarketVectors {
 	deployment("another deployment", 12, nil, "another_entry", &deploymentv1.Deployment{
 		ID: deploymentv1.DeploymentID{Owner: owner.String(), DSeq: 13}, State: deploymentv1.DeploymentActive, Hash: hash,
 	})
+
+	// Grupa mówi, co najemca zamówił: jej atrybuty x czyta po nazwie, bez oceny.
+	group := func(name string, gseq uint32, want any, refused string, entry *deploymentv1beta4.Group) {
+		id := deploymentv1.GroupID{Owner: owner.String(), DSeq: 7, GSeq: gseq}
+		c := MarketCase{Name: name, Kind: "group", Owner: id.Owner, DSeq: id.DSeq, GSeq: gseq, Want: want, Error: refused}
+		if entry == nil {
+			put(c, deploymentv1.StoreKey, groupKey(t, id), nil)
+
+			return
+		}
+		if entry.ID.Owner == "" {
+			entry.ID = id
+		}
+		put(c, deploymentv1.StoreKey, groupKey(t, id), entry)
+	}
+	ordered := func(state deploymentv1beta4.Group_State, attributes ...string) *deploymentv1beta4.Group {
+		spec := deploymentv1beta4.GroupSpec{Name: "aura"}
+		for i := 0; i < len(attributes); i += 2 {
+			spec.Requirements.Attributes = append(spec.Requirements.Attributes, attributesv1.Attribute{Key: attributes[i], Value: attributes[i+1]})
+		}
+
+		return &deploymentv1beta4.Group{State: state, GroupSpec: spec, CreatedAt: 5}
+	}
+	placed := func(state string, attributes map[string]string) any {
+		return map[string]any{"state": state, "attributes": attributes}
+	}
+	confidential := map[string]string{"tee/type": "cpu"}
+	group("a confidential group", 1, placed("open", confidential), "", ordered(deploymentv1beta4.GroupOpen, "tee/type", "cpu"))
+	group("a confidential group with a connector", 2, placed("open", map[string]string{"tee/type": "cpu", "aura/connector": "true"}), "",
+		ordered(deploymentv1beta4.GroupOpen, "aura/connector", "true", "tee/type", "cpu"))
+	group("a group without tee/type", 3, placed("open", map[string]string{"aura/connector": "true"}), "",
+		ordered(deploymentv1beta4.GroupOpen, "aura/connector", "true"))
+	group("a group with an unknown tee/type", 4, placed("open", map[string]string{"tee/type": "enclave"}), "",
+		ordered(deploymentv1beta4.GroupOpen, "tee/type", "enclave"))
+	group("a group without attributes", 5, placed("open", map[string]string{}), "", ordered(deploymentv1beta4.GroupOpen))
+	group("a paused group", 6, placed("paused", confidential), "", ordered(deploymentv1beta4.GroupPaused, "tee/type", "cpu"))
+	group("a group without funds", 7, placed("insufficient_funds", confidential), "",
+		ordered(deploymentv1beta4.GroupInsufficientFunds, "tee/type", "cpu"))
+	group("a closed group", 8, placed("closed", confidential), "", ordered(deploymentv1beta4.GroupClosed, "tee/type", "cpu"))
+	group("no group", 9, nil, "", nil)
+	group("a group without a state", 10, nil, "undecodable", ordered(deploymentv1beta4.GroupStateInvalid, "tee/type", "cpu"))
+	group("a group with tee/type twice", 11, nil, "undecodable", ordered(deploymentv1beta4.GroupOpen, "tee/type", "cpu", "tee/type", "enclave"))
+	another := ordered(deploymentv1beta4.GroupOpen, "tee/type", "cpu")
+	another.ID = deploymentv1.GroupID{Owner: owner.String(), DSeq: 7, GSeq: 13}
+	group("another group", 12, nil, "another_entry", another)
 
 	price := sdk.NewDecCoinFromDec("uact", sdkmath.LegacyMustNewDecFromStr("5096.25"))
 	lease := func(name string, dseq uint64, state marketv1.Lease_State, want any, refused string, change func(*marketv1.Lease)) {
@@ -435,7 +493,7 @@ func marketVectors(t *testing.T) MarketVectors {
 	commit := store.Commit()
 	vectors := MarketVectors{
 		Description: "Entries of the market of aura under one root, each with its proof as an ABCI query with prove=true " +
-			"gives it: deployments, leases, open escrow accounts, hosts and certificates of providers, the attributes an auditor signed, " +
+			"gives it: deployments, the groups of a deployment, leases, open escrow accounts, hosts and certificates of providers, the attributes an auditor signed, " +
 			"the least deposits, the grants an account pays its deposits and fees from, bids and balances. " +
 			"want is the entry read, null when it is proven absent; amounts are times 10^18; a debt is 0; " +
 			"error is why x refuses an entry. Generated by go test ./aura/market -update from the " +

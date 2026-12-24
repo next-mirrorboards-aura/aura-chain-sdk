@@ -15,6 +15,7 @@ use buffa::Message as _;
 use mirrorboards_chain_sdk::identity::{STORE_KEY as IDENTITY_STORE_KEY, identity_key};
 use mirrorboards_chain_sdk::proto::mirrorboards::identity::v1::Identity;
 
+use crate::catalog::MAX_BINDINGS_PER_PAGE;
 use crate::catalog::ServiceProof;
 use crate::comet::{Outcomes, OutcomesError};
 use crate::light::{BLOCK_MAX_TXS, OUTCOMES_LIMIT};
@@ -25,7 +26,9 @@ use crate::proto::akash::deployment::v1beta4::{
 use crate::proto::akash::market::v1beta5::{
     BidFilters, QueryBidsRequest, QueryClient as MarketClient,
 };
-use crate::proto::aura::catalog::v1::{Pin, QueryClient as CatalogClient, QueryPinRequest};
+use crate::proto::aura::catalog::v1::{
+    Pin, QueryBindingsRequest, QueryClient as CatalogClient, QueryPinRequest,
+};
 use crate::proto::aura::mirrorlink::v1::{
     Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
 };
@@ -140,6 +143,19 @@ pub const MAX_OFFERS: u64 = 100;
 
 /// Najwięcej wdrożeń w odpowiedzi [`Chain::deployments`].
 pub const MAX_DEPLOYMENTS: u64 = 50;
+
+/// Najdłuższy klucz strony wiązań: bajt przedrostka i numer usługi mają 9 bajtów, a reszta to zapas
+/// na zmianę kodowania.
+pub const MOST_BINDINGS_KEY_BYTES: usize = 64;
+
+/// Strona numerów usług z wiązaniem, bez dowodu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bindings {
+    /// Najwyżej [`MAX_BINDINGS_PER_PAGE`] numerów, ściśle rosnąco, od 1.
+    pub services: Vec<u64>,
+    /// Klucz następnej strony, najwyżej [`MOST_BINDINGS_KEY_BYTES`]; pusty: koniec.
+    pub next: Vec<u8>,
+}
 
 /// Pierwsza strona z najwyżej `limit` wpisami.
 fn first(limit: u64) -> PageRequest {
@@ -381,6 +397,48 @@ where
             .into_option()
             .ok_or(ChainError::Unreadable("a pin answer without a pin"))?;
         Ok((pin.sequence != 0).then_some(pin))
+    }
+
+    /// Strona numerów usług z wiązaniem (także odwołanym) od klucza `after`; pusty `after` to
+    /// pierwsza strona. Bez dowodu: węzeł może usługę ukryć, więc brak na liście niczego nie mówi.
+    /// Strona z więcej niż [`MAX_BINDINGS_PER_PAGE`] numerami, z numerem 0, nie rosnąca albo
+    /// z kluczem dłuższym niż [`MOST_BINDINGS_KEY_BYTES`] to odpowiedź nie do przeczytania, nigdy
+    /// przycięta lista; tak samo pusta strona z następnym kluczem, bo nie kończyłaby czytania.
+    pub async fn bindings(&self, after: &[u8]) -> Result<Bindings, ChainError> {
+        let request = QueryBindingsRequest {
+            pagination: PageRequest {
+                key: after.to_vec(),
+                limit: MAX_BINDINGS_PER_PAGE,
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        };
+        let response = self.catalog.bindings(request).await?.into_owned();
+        let services: Vec<u64> = response
+            .bindings
+            .iter()
+            .map(|binding| binding.service)
+            .collect();
+        let next = response
+            .pagination
+            .into_option()
+            .map(|page| page.next_key)
+            .unwrap_or_default();
+        let most = usize::try_from(MAX_BINDINGS_PER_PAGE).unwrap_or(usize::MAX);
+        let ascending =
+            services.first() != Some(&0) && services.windows(2).all(|pair| pair[0] < pair[1]);
+        if services.len() > most || !ascending {
+            return Err(ChainError::Unreadable(
+                "a page of bindings too long, out of order or with service 0",
+            ));
+        }
+        if next.len() > MOST_BINDINGS_KEY_BYTES || (services.is_empty() && !next.is_empty()) {
+            return Err(ChainError::Unreadable(
+                "a page of bindings with a next key too long or after no binding",
+            ));
+        }
+        Ok(Bindings { services, next })
     }
 
     /// Głowa wpisu polityki `id` albo `None`, gdy wpisu nie ma.

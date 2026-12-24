@@ -61,6 +61,7 @@ aura/cell/v1/connector.proto
 aura/deploy/v1/deploy.proto
 aura/guard/v1/guard.proto
 aura/guard/v1/ledger.proto
+aura/guard/v1/relay.proto
 aura/keys/v1/keys.proto
 aura/mirrorlink/v1/genesis.proto
 aura/mirrorlink/v1/mirrorlink.proto

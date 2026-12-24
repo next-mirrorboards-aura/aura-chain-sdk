@@ -86,9 +86,43 @@ impl Query for FakeCatalog {
     async fn bindings(
         &self,
         _: RequestContext,
-        _: ServiceRequest<'_, aura_chain_sdk::proto::aura::catalog::v1::QueryBindingsRequest>,
+        request: ServiceRequest<'_, aura_chain_sdk::proto::aura::catalog::v1::QueryBindingsRequest>,
     ) -> ServiceResult<aura_chain_sdk::proto::aura::catalog::v1::QueryBindingsResponse> {
-        Err(ConnectError::unimplemented("not in the fake"))
+        use aura_chain_sdk::proto::aura::catalog::v1::{QueryBindingsResponse, ServiceBinding};
+        use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
+        // Pierwsza strona: 1–3 i klucz [9]; po [9] ostatnia: 4 i 5. Klucze [1]–[5] dają strony,
+        // których nie da się przeczytać.
+        let page = request.pagination.as_option().cloned().unwrap_or_default();
+        if page.limit != 100 || page.offset != 0 || page.count_total {
+            return Err(ConnectError::invalid_argument("not the page of the client"));
+        }
+        let (services, next): (Vec<u64>, Vec<u8>) = match page.key {
+            [] => (vec![1, 2, 3], vec![9]),
+            [9] => (vec![4, 5], vec![]),
+            [1] => (vec![0, 1], vec![]),
+            [2] => (vec![3, 3], vec![]),
+            [3] => ((1..=101).collect(), vec![]),
+            [4] => (vec![1], vec![7; 65]),
+            [5] => (vec![], vec![9]),
+            [6] => ((1..=100).collect(), vec![7; 64]),
+            _ => return Err(ConnectError::invalid_argument("no such page")),
+        };
+        Ok(QueryBindingsResponse {
+            bindings: services
+                .into_iter()
+                .map(|service| ServiceBinding {
+                    service,
+                    ..Default::default()
+                })
+                .collect(),
+            pagination: PageResponse {
+                next_key: next,
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        }
+        .into())
     }
 
     async fn pin(
@@ -511,6 +545,24 @@ async fn the_pin_and_the_policy_head_are_present_absent_or_unreadable() {
                 Err(ChainError::Unreadable(_))
             ),
             "{admin}"
+        );
+    }
+
+    // Strony wiązań: rosnąco, od 1, najwyżej 100, z kluczem najwyżej 64 bajtów; inna strona to
+    // błąd, nigdy przycięta lista.
+    let first = chain.bindings(&[]).await.unwrap();
+    assert_eq!(
+        (first.services, first.next.clone()),
+        (vec![1, 2, 3], vec![9])
+    );
+    let last = chain.bindings(&first.next).await.unwrap();
+    assert_eq!((last.services, last.next), (vec![4, 5], vec![]));
+    let full = chain.bindings(&[6]).await.unwrap();
+    assert_eq!((full.services.len(), full.next.len()), (100, 64));
+    for key in [1, 2, 3, 4, 5] {
+        assert!(
+            matches!(chain.bindings(&[key]).await, Err(ChainError::Unreadable(_))),
+            "page {key}"
         );
     }
 

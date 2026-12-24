@@ -318,7 +318,9 @@ Akasha (`go test ./aura/provider/client -update`) i sprawdza na nich uprawnienia
 
 `market` (tylko Rust) czyta z dowodem względem zaufanego nagłówka (FW-296) to, na czym stoi
 wdrożenie: wdrożenie ze skrótem manifestu, najem z ceną, otwarte konto z depozytem, adres i
-certyfikat providera oraz atrybuty, które poświadczył audytor instalacji (FW-319). Obok każdej
+certyfikat providera, atrybuty, które poświadczył audytor instalacji (FW-319), oraz grupę wdrożenia
+z jej stanem i atrybutami, których wymaga od providera (`proven_group`, np. `tee/type`). Grupa mówi,
+co najemca zamówił, a nie co stoi: jest warunkiem obok raportu komórki, nie zamiast niego. Obok każdej
 funkcji `proven_*` jest klucz wpisu w magazynie modułu Akasha. Wpis pod kluczem innego albo
 niejednoznaczny to odmowa. Łańcuch rozlicza najem dopiero przy transakcji, która go dotyczy, więc
 trwający najem i otwarte konto nie znaczą, że usługa jest opłacona: mówi to `Escrow::pays_at`.
@@ -535,10 +537,18 @@ który wskazuje koperta strażnika usługi, podpisuje łańcuch, najem, usługę
 i termin. Trasy są cztery: koperta strażnika, strumień stanu komórek, raport w domenie sekretów
 i dostawa pakietu. Podpisywane bajty przypina `testdata/cell/sender-request.json` z niezależnego
 generatora `testdata/gen/sender_request.py`; ten sam plik ma zdarzenia strumienia i to, przy których
-nadawca prosi o raport.
+nadawca prosi o raport. Stronę nadawcy ma też Rust (`sender`, cecha `secrets`): kształt żądania, cel
+i nagłówek `Aura-Sender`; ten sam plik ma też żądania, których obie strony nie podpisują
+(`refused`), z polem, przez które odpadają.
 
 Kontenery komórki, ich użytkowników i gniazda ma `testdata/cell/containers.json`; czytają go Go
 (`guard.go`, `connector.go`) i aura-cell.
+
+Program wspólnej usługi, który sam sprawdza dowody, czyta łańcuchy przez strażnika obok siebie
+(`aura.guard.v1.Relay`, `proto/aura/guard/v1/relay.proto`): nagłówek aury, któremu ufa lekki klient
+strażnika, z chain-id obu łańcuchów i punktem instalacji, wpisy aury i Mirrorboards z zamkniętej
+listy z dowodem od węzła, którego strażnik nie sprawdza, i strony numerów usług z wiązaniem bez
+dowodu (`chain::Chain::bindings`).
 
 Otwarty pakiet (`Delivered`) niesie sekrety, warunki (`Terms`: epoka i skrót konfiguracji są te
 z odbiorcy, czas i wysokość z pakietu) i odbiorcę (`OpenedFor`: najem, usługa, nadawca), dla

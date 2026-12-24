@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::market::{
-    self, ClosedBy, Escrow, FeeGrant, LeaseState, MarketError, PeriodicFees, Price,
+    self, ClosedBy, Escrow, FeeGrant, GroupState, LeaseState, MarketError, PeriodicFees, Price,
 };
 use mirrorboards_chain_sdk::proof::{Op, Proven};
 use serde::Deserialize;
@@ -25,6 +25,8 @@ struct Entry {
     owner: String,
     #[serde(default)]
     dseq: u64,
+    #[serde(default)]
+    gseq: u32,
     #[serde(default)]
     lease: String,
     #[serde(default)]
@@ -92,6 +94,10 @@ impl Entry {
                 market::DEPLOYMENT_STORE,
                 market::deployment_key(&self.owner, self.dseq).unwrap(),
             ),
+            "group" => (
+                market::DEPLOYMENT_STORE,
+                market::group_key(&self.owner, self.dseq, self.gseq).unwrap(),
+            ),
             "lease" => (
                 market::MARKET_STORE,
                 market::lease_key(&Lease::parse(&self.lease).unwrap()),
@@ -151,6 +157,17 @@ impl Entry {
                     })
                 })
             }
+            "group" => market::proven_group(root, &self.owner, self.dseq, self.gseq, proven)?.map(
+                |group| {
+                    let state = match group.state {
+                        GroupState::Open => "open",
+                        GroupState::Paused => "paused",
+                        GroupState::InsufficientFunds => "insufficient_funds",
+                        GroupState::Closed => "closed",
+                    };
+                    json!({"state": state, "attributes": group.attributes})
+                },
+            ),
             "lease" => {
                 let lease = Lease::parse(&self.lease).unwrap();
                 market::proven_lease(root, &lease, proven)?.map(|leased| {
@@ -333,6 +350,7 @@ fn a_key_needs_an_address_of_aura() {
             Err(MarketError::NotAnAddress)
         );
         assert_eq!(market::escrow_key(bad, 7), Err(MarketError::NotAnAddress));
+        assert_eq!(market::group_key(bad, 7, 1), Err(MarketError::NotAnAddress));
         assert_eq!(
             market::attributes_key(good, bad),
             Err(MarketError::NotAnAddress)

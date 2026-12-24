@@ -25,6 +25,7 @@ type vectors struct {
 	Description           string      `json:"description"`
 	MaxDescriptorSetBytes int         `json:"max_descriptor_set_bytes"`
 	MaxEntriesPerPage     int         `json:"max_entries_per_page"`
+	MaxBindingsPerPage    int         `json:"max_bindings_per_page"`
 	Entries               []entryCase `json:"entries"`
 }
 
@@ -82,8 +83,10 @@ func cases(t *testing.T) []entryCase {
 func TestTheConstantsMatchTheVectors(t *testing.T) {
 	v := readVectors(t)
 
-	if catalogv1.MaxDescriptorSetBytes != v.MaxDescriptorSetBytes || catalogv1.MaxEntriesPerPage != v.MaxEntriesPerPage {
-		t.Fatalf("constants %d, %d; vectors %d, %d", catalogv1.MaxDescriptorSetBytes, catalogv1.MaxEntriesPerPage, v.MaxDescriptorSetBytes, v.MaxEntriesPerPage)
+	if catalogv1.MaxDescriptorSetBytes != v.MaxDescriptorSetBytes || catalogv1.MaxEntriesPerPage != v.MaxEntriesPerPage ||
+		catalogv1.MaxBindingsPerPage != v.MaxBindingsPerPage {
+		t.Fatalf("constants %d, %d, %d; vectors %d, %d, %d", catalogv1.MaxDescriptorSetBytes, catalogv1.MaxEntriesPerPage, catalogv1.MaxBindingsPerPage,
+			v.MaxDescriptorSetBytes, v.MaxEntriesPerPage, v.MaxBindingsPerPage)
 	}
 }
 

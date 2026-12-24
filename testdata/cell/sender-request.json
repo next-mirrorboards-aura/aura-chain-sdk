@@ -1,5 +1,5 @@
 {
-  "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) checks them and the events of the stream of cells, and Rust (secrets::PACKAGE_TAG) the tags.",
+  "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) and Rust (sender::Request) check them and refuse the requests of refused, Go checks the events of the stream of cells, and Rust (secrets::PACKAGE_TAG) checks the tags.",
   "tags": [
     "aura-cell/v1/secrets-package",
     "aura-cell/v1/sender-request"
@@ -365,6 +365,428 @@
         }
       },
       "awaits_key": false
+    }
+  ],
+  "refused": [
+    {
+      "name": "no chain",
+      "field": "chain",
+      "request": {
+        "chain_id": "",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "no lease",
+      "field": "lease",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "",
+        "service": "cell",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a lease of four",
+      "field": "lease",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1",
+        "service": "cell",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a lease of six",
+      "field": "lease",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider/1",
+        "service": "cell",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a lease with a zero",
+      "field": "lease",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/07/1/1/akash1provider",
+        "service": "cell",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a lease with a dseq of 21 digits",
+      "field": "lease",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/111111111111111111111/1/1/akash1provider",
+        "service": "cell",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a lease with a gseq of 11 digits",
+      "field": "lease",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/11111111111/1/akash1provider",
+        "service": "cell",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a lease with capitals",
+      "field": "lease",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "Akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a lease with a line",
+      "field": "lease",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider\n",
+        "service": "cell",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "no service",
+      "field": "service",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a service up a path",
+      "field": "service",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "../s",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a service of 64",
+      "field": "service",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a service with a capital",
+      "field": "service",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "Cell",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a service ending with a dash",
+      "field": "service",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell-",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a service of one dash",
+      "field": "service",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "-",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a service with a dot",
+      "field": "service",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "ce.ll",
+        "route": "guard",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "an unknown route",
+      "field": "route",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "logs",
+        "pod": "",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "an envelope of a pod",
+      "field": "route",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "guard",
+        "pod": "cell-0",
+        "run": "",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a stream of a run",
+      "field": "route",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "cells",
+        "pod": "",
+        "run": "00112233445566778899aabbccddeeff",
+        "body": "",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a stream with a body",
+      "field": "route",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "cells",
+        "pod": "",
+        "run": "",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a quote of no pod",
+      "field": "pod",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "quote",
+        "pod": "",
+        "run": "00112233445566778899aabbccddeeff",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a pod up a path",
+      "field": "pod",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "quote",
+        "pod": "../p",
+        "run": "00112233445566778899aabbccddeeff",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a pod with a line",
+      "field": "pod",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "quote",
+        "pod": "p\n",
+        "run": "00112233445566778899aabbccddeeff",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a pod of 254 bytes",
+      "field": "pod",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "quote",
+        "pod": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+        "run": "00112233445566778899aabbccddeeff",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a pod with an empty label",
+      "field": "pod",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "quote",
+        "pod": "p..q",
+        "run": "00112233445566778899aabbccddeeff",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a pod with a label of one dash",
+      "field": "pod",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "quote",
+        "pod": "p.-",
+        "run": "00112233445566778899aabbccddeeff",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a quote of no run",
+      "field": "run",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "quote",
+        "pod": "cell-0",
+        "run": "",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a run of 31",
+      "field": "run",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "quote",
+        "pod": "cell-0",
+        "run": "00112233445566778899aabbccddeef",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "a run with capitals",
+      "field": "run",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "quote",
+        "pod": "cell-0",
+        "run": "00112233445566778899AABBCCDDEEFF",
+        "body": "b",
+        "expires": 1766416000
+      }
+    },
+    {
+      "name": "no package",
+      "field": "body",
+      "request": {
+        "chain_id": "aura-localnet",
+        "lease": "akash1owner/7/1/1/akash1provider",
+        "service": "cell",
+        "route": "secrets",
+        "pod": "cell-0",
+        "run": "00112233445566778899aabbccddeeff",
+        "body": "",
+        "expires": 1766416000
+      }
     }
   ]
 }

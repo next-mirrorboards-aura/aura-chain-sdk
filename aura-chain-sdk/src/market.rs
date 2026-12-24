@@ -25,7 +25,7 @@ use crate::proto::akash::audit::v1::AuditedAttributesStore;
 use crate::proto::akash::base::deposit::v1::Source;
 use crate::proto::akash::cert::v1::{Certificate, State as CertificateState};
 use crate::proto::akash::deployment::v1::{self as deploymentv1, DeploymentID, deployment};
-use crate::proto::akash::deployment::v1beta4::Params;
+use crate::proto::akash::deployment::v1beta4::{self as deploymentv1beta4, Params, group};
 use crate::proto::akash::escrow::types::v1 as escrowv1;
 use crate::proto::akash::escrow::v1::{
     DepositAuthorization, MsgAccountDeposit, deposit_authorization,
@@ -93,6 +93,28 @@ pub struct Deployment {
     pub active: bool,
     /// Skrót manifestu, który provider przyjmie.
     pub manifest_hash: [u8; 32],
+}
+
+/// Grupa wdrożenia: to, co najemca zamówił, a nie to, co stoi u providera.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group {
+    /// Stan grupy.
+    pub state: GroupState,
+    /// Atrybuty, których grupa wymaga od providera, po nazwie, bez oceny wartości.
+    pub attributes: BTreeMap<String, String>,
+}
+
+/// Stan grupy wdrożenia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupState {
+    /// Zlecona albo w najmie.
+    Open,
+    /// Wstrzymana przez najemcę.
+    Paused,
+    /// Rozliczenie nie znalazło środków.
+    InsufficientFunds,
+    /// Zamknięta.
+    Closed,
 }
 
 /// Cena w częściach monety na blok.
@@ -307,6 +329,15 @@ pub fn deployment_key(owner: &str, dseq: u64) -> Result<Vec<u8>, MarketError> {
     let mut key = vec![0x11, 0x01];
     text(&mut key, tenant(owner)?);
     key.extend(dseq.to_be_bytes());
+    Ok(key)
+}
+
+/// Klucz grupy `gseq` wdrożenia `dseq` najemcy `owner` w [`DEPLOYMENT_STORE`].
+pub fn group_key(owner: &str, dseq: u64, gseq: u32) -> Result<Vec<u8>, MarketError> {
+    let mut key = vec![0x12, 0x01];
+    text(&mut key, tenant(owner)?);
+    key.extend(dseq.to_be_bytes());
+    key.extend(gseq.to_be_bytes());
     Ok(key)
 }
 
@@ -610,6 +641,62 @@ pub fn proven_certificate(
         return Err(MarketError::AnotherEntry);
     }
     pem(&stored.cert).map(Some).ok_or(MarketError::Undecodable)
+}
+
+/// Grupa `gseq` wdrożenia `dseq` najemcy `owner` z klucza [`group_key`]; `None` to udowodniony
+/// brak grupy.
+///
+/// Grupa mówi, co najemca zamówił, a nie co stoi: jej atrybuty (np.
+/// [`TEE_ATTRIBUTE`](crate::manifest::TEE_ATTRIBUTE)) to warunek obok raportu komórki, nie zamiast
+/// niego. Atrybuty są po nazwie i bez oceny wartości; ocenia je czytający. Węzeł zapisuje
+/// grupę bez sprawdzania atrybutów, więc dwie wartości jednej nazwy to
+/// [`MarketError::Undecodable`].
+pub fn proven_group(
+    app_hash: &[u8],
+    owner: &str,
+    dseq: u64,
+    gseq: u32,
+    proven: &Proven,
+) -> Result<Option<Group>, MarketError> {
+    let key = group_key(owner, dseq, gseq)?;
+    let Some(stored) = entry::<deploymentv1beta4::Group>(app_hash, DEPLOYMENT_STORE, &key, proven)?
+    else {
+        return Ok(None);
+    };
+    let id = deploymentv1::GroupID {
+        owner: owner.to_owned(),
+        dseq,
+        gseq,
+        ..Default::default()
+    };
+    if stored.id.as_option() != Some(&id) {
+        return Err(MarketError::AnotherEntry);
+    }
+    let state = match stored.state.as_known() {
+        Some(group::State::open) => GroupState::Open,
+        Some(group::State::paused) => GroupState::Paused,
+        Some(group::State::insufficient_funds) => GroupState::InsufficientFunds,
+        Some(group::State::closed) => GroupState::Closed,
+        _ => return Err(MarketError::Undecodable),
+    };
+    let mut attributes = BTreeMap::new();
+    let required = stored
+        .group_spec
+        .as_option()
+        .and_then(|spec| spec.requirements.as_option());
+    for attribute in required
+        .into_iter()
+        .flat_map(|required| &required.attributes)
+    {
+        // Dwie wartości jednej nazwy nie mówią, której grupa wymaga.
+        if attributes
+            .insert(attribute.key.clone(), attribute.value.clone())
+            .is_some()
+        {
+            return Err(MarketError::Undecodable);
+        }
+    }
+    Ok(Some(Group { state, attributes }))
 }
 
 /// Atrybuty providera `provider`, które poświadczył `auditor`, z klucza [`attributes_key`]. To

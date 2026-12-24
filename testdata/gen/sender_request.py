@@ -95,6 +95,42 @@ EVENTS = [
 ]
 
 
+# Requests neither side signs nor takes, each with the field that makes it so: chain, lease, service,
+# route (a route that is not one, or a target or body where the route takes none), pod, run or body.
+REFUSED = [
+    ("no chain", "chain", request("guard", chain_id="")),
+    ("no lease", "lease", request("guard", lease="")),
+    ("a lease of four", "lease", request("guard", lease="akash1owner/7/1/1")),
+    ("a lease of six", "lease", request("guard", lease=LEASE + "/1")),
+    ("a lease with a zero", "lease", request("guard", lease="akash1owner/07/1/1/akash1provider")),
+    ("a lease with a dseq of 21 digits", "lease", request("guard", lease="akash1owner/" + "1" * 21 + "/1/1/akash1provider")),
+    ("a lease with a gseq of 11 digits", "lease", request("guard", lease="akash1owner/7/" + "1" * 11 + "/1/akash1provider")),
+    ("a lease with capitals", "lease", request("guard", lease="Akash1owner/7/1/1/akash1provider")),
+    ("a lease with a line", "lease", request("guard", lease=LEASE + "\n")),
+    ("no service", "service", request("guard", service="")),
+    ("a service up a path", "service", request("guard", service="../s")),
+    ("a service of 64", "service", request("guard", service="s" * 64)),
+    ("a service with a capital", "service", request("guard", service="Cell")),
+    ("a service ending with a dash", "service", request("guard", service="cell-")),
+    ("a service of one dash", "service", request("guard", service="-")),
+    ("a service with a dot", "service", request("guard", service="ce.ll")),
+    ("an unknown route", "route", request("logs")),
+    ("an envelope of a pod", "route", request("guard", pod="cell-0")),
+    ("a stream of a run", "route", request("cells", run=RUN)),
+    ("a stream with a body", "route", request("cells", body="b")),
+    ("a quote of no pod", "pod", request("quote", "", RUN, "b")),
+    ("a pod up a path", "pod", request("quote", "../p", RUN, "b")),
+    ("a pod with a line", "pod", request("quote", "p\n", RUN, "b")),
+    ("a pod of 254 bytes", "pod", request("quote", "p" * 254, RUN, "b")),
+    ("a pod with an empty label", "pod", request("quote", "p..q", RUN, "b")),
+    ("a pod with a label of one dash", "pod", request("quote", "p.-", RUN, "b")),
+    ("a quote of no run", "run", request("quote", "cell-0", "", "b")),
+    ("a run of 31", "run", request("quote", "cell-0", RUN[:31], "b")),
+    ("a run with capitals", "run", request("quote", "cell-0", RUN.upper(), "b")),
+    ("no package", "body", request("secrets", "cell-0", RUN)),
+]
+
+
 def target(request):
     path = "/sender/lease/" + request["lease"].rpartition("/")[0] + "/" + request["service"] + "/" + request["route"]
     return path + (f"?pod={request['pod']}&run={request['run']}" if request["pod"] else "")
@@ -102,7 +138,7 @@ def target(request):
 
 def vectors():
     return {
-        "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) checks them and the events of the stream of cells, and Rust (secrets::PACKAGE_TAG) the tags.",
+        "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) and Rust (sender::Request) check them and refuse the requests of refused, Go checks the events of the stream of cells, and Rust (secrets::PACKAGE_TAG) checks the tags.",
         "tags": TAGS,
         "refusals": ["sender", "expired", "rate"],
         "ends": {"code": 1000, "reasons": ["renew", "guard_changed"]},
@@ -118,6 +154,7 @@ def vectors():
             for name, case in CASES
         ],
         "events": [{"name": name, "message": {"cell": cell}, "awaits_key": awaits} for name, cell, awaits in EVENTS],
+        "refused": [{"name": name, "field": field, "request": case} for name, field, case in REFUSED],
     }
 
 

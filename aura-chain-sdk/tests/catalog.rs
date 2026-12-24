@@ -7,6 +7,7 @@ use serde::Deserialize;
 struct Vectors {
     max_descriptor_set_bytes: usize,
     max_entries_per_page: u64,
+    max_bindings_per_page: u64,
     entries: Vec<EntryCase>,
 }
 
@@ -34,6 +35,10 @@ fn the_limits_match_the_vectors() {
         vectors.max_descriptor_set_bytes
     );
     assert_eq!(catalog::MAX_ENTRIES_PER_PAGE, vectors.max_entries_per_page);
+    assert_eq!(
+        catalog::MAX_BINDINGS_PER_PAGE,
+        vectors.max_bindings_per_page
+    );
 }
 
 #[test]
