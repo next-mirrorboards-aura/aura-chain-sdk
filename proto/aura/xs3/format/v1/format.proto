@@ -96,15 +96,17 @@ message NameEntry {
   // Szyfrogram AES-256-GCM rekordu nazwy (długość u16 BE ‖ `NameRecord` ‖ zera do 320 bajtów),
   // dokładnie 336 bajtów; AAD = `aura/xs3/name/v1` ‖ format u32 BE ‖ suite u32 BE ‖ id ‖ nonce.
   bytes sealed = 8;
+  // Numer wpisu tego `id`, od 1. Każdy następny wpis, także nowej epoki, ma o 1 więcej.
+  uint64 revision = 9;
   // Podpis Ed25519 kluczem zapisu epoki `epoch`, 64 bajty, sprawdzany według ZIP-215, nad
-  // `aura/xs3/name-entry/v1` ‖ 0x00 ‖ chain-id aury ‖ 0x00 ‖ kanoniczne bajty pól 1–8.
-  bytes signature = 9;
+  // `aura/xs3/name-entry/v1` ‖ 0x00 ‖ chain-id aury ‖ 0x00 ‖ kanoniczne bajty pól 1–9.
+  bytes signature = 10;
 }
 
 // Wpis nazwy bez pól, które wpisuje podpisujący (schowek, epoka, podpis), pod tymi samymi
 // numerami pól co w `NameEntry`.
 message NameEntryBody {
-  reserved 3, 5, 9;
+  reserved 3, 5, 10;
   // Jak `NameEntry.format`.
   uint32 format = 1;
   // Jak `NameEntry.suite`.
@@ -117,6 +119,8 @@ message NameEntryBody {
   bytes nonce = 7;
   // Jak `NameEntry.sealed`.
   bytes sealed = 8;
+  // Jak `NameEntry.revision`.
+  uint64 revision = 9;
 }
 
 // Rekord nazwy pod szyfrem wpisu nazwy.

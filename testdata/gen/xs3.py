@@ -13,7 +13,7 @@ aura chain-id), as in testdata/keys/derive.json; vk_e is its public key, and the
 lists vk_1 .. vk_16. The write key signs:
 - a version: "aura/xs3/version/v1" || 0x00 || aura chain-id || 0x00 || canonical bytes of fields 1-13;
 - a name entry: "aura/xs3/name-entry/v1" || 0x00 || aura chain-id || 0x00 || canonical bytes of
-  fields 1-8.
+  fields 1-9.
 The reference of a version is SHA-256("aura/xs3/version-ref/v1" || canonical bytes with the
 signature); the digest of the parts is SHA-256("aura/xs3/parts/v1" || n u32 BE || digests).
 
@@ -171,7 +171,8 @@ NAME_ENTRY_FIELDS = [
     (6, "tag", "b"),
     (7, "nonce", "b"),
     (8, "sealed", "b"),
-    (9, "signature", "b"),
+    (9, "revision", "u"),
+    (10, "signature", "b"),
 ]
 
 
@@ -304,6 +305,23 @@ def name_entry():
         "tag": hashlib.sha256(b"aura xs3 vector tag").digest(),
         "nonce": filler(b"aura xs3 vector nonce", 12),
         "sealed": filler(b"aura xs3 vector sealed", 336),
+        "revision": 1,
+    }
+
+
+def name_entry_edges():
+    """Every number at the edge of its varint: the largest bucket, the last epoch and the last number
+    of an entry."""
+    return {
+        "format": 1,
+        "suite": 1,
+        "bucket": U64_MAX,
+        "id": hashlib.sha256(b"aura xs3 vector file edges").digest(),
+        "epoch": EPOCHS,
+        "tag": hashlib.sha256(b"aura xs3 vector tag edges").digest(),
+        "nonce": filler(b"aura xs3 vector nonce edges", 12),
+        "sealed": filler(b"aura xs3 vector sealed edges", 336),
+        "revision": U64_MAX,
     }
 
 
@@ -368,6 +386,10 @@ def refused_cases(v1, v2, entry):
     yield "name_entry", "a name entry with the fields bucket and id out of order", swapped, "non_canonical"
     yield "name_entry", "a name entry with a nonce of 11 bytes", n(resign("name_entry", entry, nonce=entry["nonce"][:11])), "name_entry"
     yield "name_entry", "a name entry sealed in 335 bytes", n(resign("name_entry", entry, sealed=entry["sealed"][:335])), "name_entry"
+    yield "name_entry", "a name entry with the number 0", n(resign("name_entry", entry, revision=0)), "name_entry"
+    without_number = n(dict(entry, revision=0, signature=b"")) + field_bytes(9, entry["signature"])
+    yield "name_entry", "a name entry with the signature in the field of the number", without_number, "unknown_field"
+    yield "name_entry", "a name entry whose number changed under the signature", n(dict(entry, revision=2)), "name_entry"
     yield "name_entry", "a name entry signed under another aura chain-id", n(sign("name_entry", entry, chain=OTHER_CHAIN)[1]), "name_entry"
     yield "name_entry", "a name entry of another bucket than the one asked for", n(dict(entry, bucket=BUCKET + 1)), "name_entry"
     yield "name_entry", "a name entry whose bucket changed under the signature, asked for that bucket", n(dict(entry, bucket=BUCKET + 1)), "name_entry", BUCKET + 1
@@ -383,7 +405,8 @@ def vectors():
     v1_ref = hashlib.sha256(REF_DOMAIN + v1_bytes).digest()
     second, v2, _ = signed_case("the second version of the file, 2 P + 5 bytes in 3 parts, epoch 2", "version", version_2(v1_ref))
     edges, _, _ = signed_case("a version with every number at the edge of its varint, epoch 16", "version", version_edges())
-    named, entry, _ = signed_case("a name entry of epoch 2", "name_entry", name_entry())
+    named, entry, _ = signed_case("a name entry of epoch 2, the first of its file", "name_entry", name_entry())
+    named_edges, _, _ = signed_case("a name entry with every number at the edge of its varint, epoch 16", "name_entry", name_entry_edges())
     refused = []
     for kind, name, data, code, *asked in refused_cases(v1, v2, entry):
         case = {"name": name, "kind": kind, "bytes": data.hex(), "code": code}
@@ -405,7 +428,7 @@ def vectors():
         "bucket": BUCKET,
         "epochs": epochs,
         "versions": [first, second, edges],
-        "name_entries": [named],
+        "name_entries": [named, named_edges],
         "parts": parts,
         "refused": refused,
     }

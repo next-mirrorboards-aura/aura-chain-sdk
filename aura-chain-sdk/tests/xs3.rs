@@ -84,6 +84,7 @@ struct NameEntryFields {
     tag: String,
     nonce: String,
     sealed: String,
+    revision: u64,
 }
 
 #[derive(Deserialize)]
@@ -143,6 +144,7 @@ fn name_entry_body(fields: &NameEntryFields) -> pb::NameEntryBody {
         tag: hex(&fields.tag),
         nonce: hex(&fields.nonce),
         sealed: hex(&fields.sealed),
+        revision: fields.revision,
         ..Default::default()
     }
 }
@@ -241,7 +243,12 @@ fn the_name_entries_of_the_vectors_sign_decode_and_verify() {
     let vectors = vectors();
     let chain = vectors.aura_chain_id.as_str();
     let key = resource_key(&vectors);
-    assert_eq!(vectors.name_entries.len(), 1);
+    let numbers: Vec<u64> = vectors
+        .name_entries
+        .iter()
+        .map(|case| case.fields.revision)
+        .collect();
+    assert_eq!(numbers, [1, u64::MAX]);
     for case in &vectors.name_entries {
         assert!(case.reference.is_none());
         let body = name_entry_body(&case.fields);
@@ -340,6 +347,7 @@ fn the_largest_shapes_fit_under_the_limit() {
     assert!(edges.len() <= xs3::MAX_VERSION_BYTES, "{}", edges.len());
     let mut largest = entry(16);
     largest.bucket = u64::MAX;
+    largest.revision = u64::MAX;
     largest.signature = vec![9; 64];
     xs3::check_name_entry(&largest).unwrap();
     let size = largest.encode_to_vec().len();
@@ -396,6 +404,7 @@ fn entry(epoch: u64) -> pb::NameEntry {
         tag: vec![6; 32],
         nonce: vec![7; 12],
         sealed: vec![8; SEALED_BYTES],
+        revision: 1,
         ..Default::default()
     }
 }
@@ -627,6 +636,11 @@ fn each_refusal_of_the_shape_of_a_name_entry_has_its_name() {
             Xs3Error::NameEntry("sealed"),
         ),
         (
+            "revision 0",
+            |e| e.revision = 0,
+            Xs3Error::NameEntry("revision"),
+        ),
+        (
             "signature 63",
             |e| e.signature = vec![9; 63],
             Xs3Error::NameEntry("signature"),
@@ -652,6 +666,7 @@ fn each_refusal_of_the_shape_of_a_name_entry_has_its_name() {
         ("an entry", |_| {}),
         ("epoch 16", |e| e.epoch = 16),
         ("the largest bucket", |e| e.bucket = u64::MAX),
+        ("the largest number", |e| e.revision = u64::MAX),
         ("a signature of 64 bytes", |e| e.signature = vec![9; 64]),
     ];
     for (name, change) in accepted {
@@ -748,6 +763,12 @@ fn the_signature_covers_the_bucket_the_epoch_and_the_aura_chain_id() {
     );
     let mut other = signed.clone();
     other.sealed[0] ^= 1;
+    assert_eq!(
+        xs3::verify_name_entry(CHAIN, &key, BUCKET, &other),
+        signature
+    );
+    let mut other = signed.clone();
+    other.revision = 2;
     assert_eq!(
         xs3::verify_name_entry(CHAIN, &key, BUCKET, &other),
         signature
@@ -979,6 +1000,7 @@ fn from_body_copies_the_fields_and_leaves_the_signature_empty() {
         tag: vec![3; 32],
         nonce: vec![4; 12],
         sealed: vec![5; 336],
+        revision: 8,
         ..Default::default()
     };
     let entry = pb::NameEntry::from_body(&body, 6, 7);
@@ -993,6 +1015,7 @@ fn from_body_copies_the_fields_and_leaves_the_signature_empty() {
             tag: vec![3; 32],
             nonce: vec![4; 12],
             sealed: vec![5; 336],
+            revision: 8,
             ..Default::default()
         }
     );
@@ -1039,7 +1062,7 @@ fn a_body_with_the_fields_of_the_signer_or_an_unknown_field_is_refused() {
     for extra in [
         vec![0x18, 0x07],
         vec![0x28, 0x01],
-        [vec![0x4a, 64], vec![0; 64]].concat(),
+        [vec![0x52, 64], vec![0; 64]].concat(),
     ] {
         let bytes = [vec![0x08, 0x01], extra.clone()].concat();
         let loose = pb::NameEntryBody::decode_from_slice(&bytes).unwrap();

@@ -7,7 +7,7 @@
 //! | co | bajty |
 //! |---|---|
 //! | podpis wersji | Ed25519(`w_e`, [`XS3_VERSION_DOMAIN`] ‖ chain-id aury ‖ 0x00 ‖ kanoniczne bajty pól 1–13) |
-//! | podpis wpisu nazwy | Ed25519(`w_e`, [`XS3_NAME_ENTRY_DOMAIN`] ‖ chain-id aury ‖ 0x00 ‖ kanoniczne bajty pól 1–8) |
+//! | podpis wpisu nazwy | Ed25519(`w_e`, [`XS3_NAME_ENTRY_DOMAIN`] ‖ chain-id aury ‖ 0x00 ‖ kanoniczne bajty pól 1–9) |
 //! | odwołanie do wersji | SHA-256([`VERSION_REF_DOMAIN`] ‖ kanoniczne bajty `Version` z podpisem) |
 //! | skrót części | SHA-256([`PARTS_DOMAIN`] ‖ n u32 BE ‖ skróty n części) |
 //!
@@ -193,6 +193,7 @@ impl pb::NameEntry {
             tag: body.tag.clone(),
             nonce: body.nonce.clone(),
             sealed: body.sealed.clone(),
+            revision: body.revision,
             ..Default::default()
         }
     }
@@ -205,7 +206,7 @@ pub fn check_body_version(body: &pb::VersionBody) -> Result<(), Xs3Error> {
     known(&body.__buffa_unknown_fields)
 }
 
-/// Odmawia ciała wpisu nazwy z polami nieznanymi (także 3, 5 i 9), jak [`check_body_version`].
+/// Odmawia ciała wpisu nazwy z polami nieznanymi (także 3, 5 i 10), jak [`check_body_version`].
 pub fn check_body_name_entry(body: &pb::NameEntryBody) -> Result<(), Xs3Error> {
     known(&body.__buffa_unknown_fields)
 }
@@ -278,8 +279,8 @@ pub fn check_version(version: &pb::Version) -> Result<(), Xs3Error> {
 
 /// Kształt wpisu nazwy, wspólny jak [`check_version`]: format i zestaw znane, schowek od 1, `id`
 /// 32 bajty, epoka od 1 do [`MAX_KEY_VERSION`], znacznik 32 bajty, nonce 12, szyfrogram rekordu
-/// [`SEALED_BYTES`], podpis pusty albo 64 bajty, bez pól nieznanych, a kanoniczne bajty
-/// z 64-bajtowym podpisem najwyżej [`MAX_VERSION_BYTES`].
+/// [`SEALED_BYTES`], numer od 1, podpis pusty albo 64 bajty, bez pól nieznanych, a kanoniczne
+/// bajty z 64-bajtowym podpisem najwyżej [`MAX_VERSION_BYTES`].
 pub fn check_name_entry(entry: &pb::NameEntry) -> Result<(), Xs3Error> {
     known(&entry.__buffa_unknown_fields)?;
     registered(entry.format, entry.suite)?;
@@ -301,6 +302,9 @@ pub fn check_name_entry(entry: &pb::NameEntry) -> Result<(), Xs3Error> {
     }
     if entry.sealed.len() != SEALED_BYTES {
         return Err(shape("sealed"));
+    }
+    if entry.revision == 0 {
+        return Err(shape("revision"));
     }
     if !signature(&entry.signature) {
         return Err(shape("signature"));
@@ -485,7 +489,7 @@ fn signature(signature: &[u8]) -> bool {
 /// podpisu (puste albo 64 bajty) wlicza się, jakby miało 64 bajty.
 ///
 /// Dziś to obrona na zapas: przy pełnym kształcie największa wersja ma ok. 559 B, a wpis nazwy ok.
-/// 504 B (pola stałej długości, varinty `u64::MAX`, `size` 2^40), więc tej odmowy nie da się
+/// 515 B (pola stałej długości, varinty `u64::MAX`, `size` 2^40), więc tej odmowy nie da się
 /// osiągnąć, a jej mutanty są równoważne. Test wektora krawędzi pilnuje zapasu: pole, które go
 /// przekroczy, ożywi ten limit.
 fn signed_size(message: &impl Message, signature: &[u8]) -> Result<(), Xs3Error> {
