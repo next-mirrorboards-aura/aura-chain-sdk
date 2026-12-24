@@ -6,7 +6,7 @@
 //! rozstrzygnięcie ([`settlement`]), klasy najmów
 //! ([`class`]), opłatę transakcji z ceny gazu ([`fee`]) i jedyny kształt grantu opłat, który
 //! podpisuje skarbiec ([`grant`]), odmowy strażnika komórki ([`guard`]), rejestr zasobów wspólnych usług ([`resource`]), postać kanoniczną pól zasobu programu ([`deploy`]), token do providera ([`provider_token`]) oraz najem, `report_data` i sprawdzenie raportu komórki ([`cell`]) z pakietem jej sekretów (`secrets`,
-//! cecha `secrets`) i podpisanym żądaniem nadawcy do bramy providera (`sender`, cecha `secrets`) oraz klucze zasobów z kopertą dla usługi kluczy (`keys`, cecha `keys`). Te same reguły ma pakiet Go w tym repozytorium (opłatę sprawdza
+//! cecha `secrets`) i podpisanym żądaniem nadawcy do bramy providera (`sender`, cecha `secrets`) oraz klucze zasobów z kopertą dla usługi kluczy (`keys`, cecha `keys`) i format zapisu schowka XS3 z podpisem klucza zapisu (`xs3`, cecha `keys`). Te same reguły ma pakiet Go w tym repozytorium (opłatę sprawdza
 //! tylko na wektorach, grantu nie ma), a obie implementacje czytają wektory z `testdata/`.
 
 pub mod account;
@@ -42,6 +42,8 @@ pub mod secrets;
 pub mod sender;
 pub mod serving;
 pub mod settlement;
+#[cfg(feature = "keys")]
+pub mod xs3;
 
 // Zależność tylko dla cechy `zeroize` (klucz prywatny HPKE czyści się przy zwolnieniu).
 #[cfg(any(feature = "keys", feature = "secrets"))]
