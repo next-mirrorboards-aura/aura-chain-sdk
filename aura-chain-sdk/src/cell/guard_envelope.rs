@@ -29,6 +29,16 @@ pub const CATALOG_VERSION: &str = "AURA_GUARD_CATALOG_VERSION";
 /// Przedrostek zmiennych koperty strażnika: w env usługi komórki poufnej należą do strażnika.
 pub const PREFIX: &str = "AURA_GUARD_";
 
+/// Przedrostek zmiennych łącznika w kopercie.
+pub const CONNECTOR_PREFIX: &str = "AURA_CONNECTOR_";
+
+/// Czy zmienna `name` z env usługi komórki poufnej należy do koperty strażnika i łącznika, a nie do
+/// programu: wtedy obejmuje ją skrót konfiguracji, a nie skrót programu. Koperta może nieść tylko te
+/// z [`is_tenant_name`].
+pub fn is_envelope_name(name: &str) -> bool {
+    name.starts_with(PREFIX) || name.starts_with(CONNECTOR_PREFIX)
+}
+
 /// Zmienne koperty strażnika, rosnąco: tylko te przyjmuje strażnik, operator i provider. Trzy
 /// punkty łańcuchów ([`ENDPOINTS`]) wpisuje provider, pozostałe najemca.
 pub const NAMES: [&str; 23] = [
@@ -461,12 +471,15 @@ impl Endpoints {
         let endpoints =
             ENDPOINTS.map(|(name, attribute)| (name.to_owned(), addresses[attribute].clone()));
         let constants = CONSTANTS.map(|(name, value)| (name.to_owned(), value.to_owned()));
-        // Usługa ma tylko swoją kopertę: inne przedrostki z jej środowiska czyta usługa.
+        // Usługa ma tylko swoją kopertę: inne przedrostki z jej środowiska czyta program, a obejmuje je
+        // skrót programu.
         let envelope = environment
             .iter()
-            .filter(|(name, _)| name.starts_with(PREFIX))
+            .filter(|(name, _)| is_envelope_name(name))
             .cloned();
-        GuardConfig::from_pairs(envelope.chain(endpoints).chain(constants)).hash()
+        GuardConfig::from_pairs(envelope.chain(endpoints).chain(constants))
+            .expect("every variable of the envelope and every constant is in the hash")
+            .hash()
     }
 }
 
@@ -548,6 +561,7 @@ mod tests {
             ),
             ("KOREA_SERVER_LISTEN", "[::]:791"),
         ])
+        .unwrap()
         .hash();
         let endpoints = Endpoints::of(&attributes()).unwrap();
         assert_eq!(Endpoints::of(&endpoints.attributes()), Ok(endpoints));
@@ -557,6 +571,14 @@ mod tests {
 
         environment.push(("KOREA_SERVER_LISTEN".into(), "127.0.0.1:8080".into()));
         assert_eq!(endpoints.config_hash(&environment), expected);
+
+        let connected = |list: &str| {
+            let mut environment = environment.clone();
+            environment.push(("AURA_CONNECTOR_LIST".into(), list.into()));
+            endpoints.config_hash(&environment)
+        };
+        assert_ne!(connected("[]"), expected);
+        assert_ne!(connected("[1]"), connected("[]"));
 
         environment[3].1 = "8".into();
         assert_ne!(endpoints.config_hash(&environment), expected);
@@ -655,6 +677,8 @@ mod tests {
             "AURA_GUARD_AURA",
             "AURA_CELL_LEASE",
             "AURA_CELL_",
+            "AURA_CONNECTOR_LIST",
+            "AURA_CONNECTOR_OTHER",
             "KOREA_CALLER_GUARD_TOKEN_FILE",
         ] {
             let mut environment = base.clone();

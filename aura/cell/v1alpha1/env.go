@@ -11,9 +11,9 @@ import (
 // (NVIDIA_VISIBLE_DEVICES).
 const gpuEnvPrefix = "NVIDIA_"
 
-// cellEnvPrefixes to przedrostki zmiennych aura-cell i strażnika: ustawia je tylko operator
+// cellEnvPrefixes to przedrostki zmiennych aura-cell, strażnika i łącznika: ustawia je tylko operator
 // w aura-cell.
-var cellEnvPrefixes = []string{"AURA_CELL_", "AURA_GUARD_"}
+var cellEnvPrefixes = append([]string{"AURA_CELL_"}, guardEnvelopePrefixes...)
 
 // ErrGPUEnv to zmienna runtime'u GPU w kontenerze komórki.
 var ErrGPUEnv = errors.New("a variable of the GPU runtime")
@@ -36,7 +36,7 @@ func Guarded(confidential bool) bool {
 // Zmienne runtime'u GPU (NVIDIA_*) dałyby mu karty węzła, a komórka dostaje karty tylko jako zasoby
 // swojej klasy. Izolację kart i tak zapewnia węzeł (CDI, bez zmiennej w kontenerach
 // nieuprzywilejowanych), bo zmienną może ustawić też obraz; sprawdzenie mówi najemcy od razu, że
-// jej nie dostanie. Zmienne aura-cell i strażnika (AURA_CELL_*, AURA_GUARD_*) ustawia tylko
+// jej nie dostanie. Zmienne aura-cell, strażnika i łącznika (AURA_CELL_*, AURA_GUARD_*, AURA_CONNECTOR_*) ustawia tylko
 // operator, w każdej komórce: koperta strażnika idzie w Cell.spec.guard, a nie w env najemcy.
 // Ścieżkę tokenu strażnika (GuardTokenEnv) operator ustawia tylko w komórce ze strażnikiem, więc
 // tylko tam najemca jej nie ustawia; w komórce bez strażnika wskazuje plik w kontenerze samego

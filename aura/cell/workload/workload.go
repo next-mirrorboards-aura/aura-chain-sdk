@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	mani "pkg.akt.dev/go/manifest/v2beta3"
@@ -21,13 +20,13 @@ import (
 	cell "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1alpha1"
 )
 
-// Digest to SHA-256 wpisu usługi service bez zmiennych z przedrostkiem koperty strażnika
-// (cell.GuardEnvelopePrefix), w postaci, z której Akash liczy skrót manifestu. Pozostałe zmienne
+// Digest to SHA-256 wpisu usługi service bez zmiennych koperty strażnika i łącznika
+// (cell.InGuardEnvelope), w postaci, z której Akash liczy skrót manifestu. Pozostałe zmienne
 // zostają w swojej kolejności; brak zmiennych to pusta lista, nie null, tak jak pisze ją `x`.
 func Digest(service mani.Service) ([32]byte, error) {
 	env := make([]string, 0, len(service.Env))
 	for _, entry := range service.Env {
-		if !strings.HasPrefix(entry, cell.GuardEnvelopePrefix) {
+		if !cell.InGuardEnvelope(entry) {
 			env = append(env, entry)
 		}
 	}

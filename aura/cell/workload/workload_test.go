@@ -144,7 +144,9 @@ func seen(t *testing.T, env []string) (workloadDigest, configHash [32]byte, refu
 		endpoints[endpoint.Name] = "192.0.2.7:9090"
 	}
 
-	return workloadDigest, cell.CellGuardConfigHash(envelope, endpoints), nil
+	config, err := cell.CellGuardConfigHash(envelope, endpoints)
+
+	return workloadDigest, config, err
 }
 
 // Every change of the env of a service is seen by one of the two digests or refused: a variable

@@ -3,24 +3,33 @@ package v1alpha1_test
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"maps"
 	"os"
+	"strings"
 	"testing"
 
 	v1alpha1 "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1alpha1"
 )
 
 // Skrót konfiguracji strażnika w Go to skrót z wektorów niezależnego generatora, które sprawdza
-// też Rust.
+// też Rust: ten sam skrót, ta sama odmowa zmiennej, której skrót nie zna, i ta sama lista zmiennych
+// poza nim.
 func TestTheHashOfTheConfigurationOfTheGuardIsThatOfTheVectors(t *testing.T) {
 	data, err := os.ReadFile("../../../testdata/cell/guard-config.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var vectors struct {
+		Outside []struct {
+			Name string `json:"name"`
+			Why  string `json:"why"`
+		} `json:"outside"`
 		Cases []struct {
 			Name      string      `json:"name"`
 			Variables [][2]string `json:"variables"`
 			Hash      string      `json:"hash"`
+			Refused   string      `json:"refused"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(data, &vectors); err != nil || len(vectors.Cases) == 0 {
@@ -31,10 +40,25 @@ func TestTheHashOfTheConfigurationOfTheGuardIsThatOfTheVectors(t *testing.T) {
 		for _, pair := range c.Variables {
 			variables = append(variables, v1alpha1.GuardVar{Name: pair[0], Value: pair[1]})
 		}
-		hash := v1alpha1.GuardConfigHash(variables)
-		if got := hex.EncodeToString(hash[:]); got != c.Hash {
-			t.Errorf("%s: %s, want %s", c.Name, got, c.Hash)
+		hash, err := v1alpha1.GuardConfigHash(variables)
+		if c.Refused != "" {
+			if !errors.Is(err, v1alpha1.ErrNotInTheHash) || !strings.HasPrefix(err.Error(), c.Refused+" ") {
+				t.Errorf("%s: %x %v, want a refusal of %s", c.Name, hash, err, c.Refused)
+			}
+
+			continue
 		}
+		if got := hex.EncodeToString(hash[:]); err != nil || got != c.Hash {
+			t.Errorf("%s: %s %v, want %s", c.Name, got, err, c.Hash)
+		}
+	}
+
+	outside := map[string]string{}
+	for _, variable := range vectors.Outside {
+		outside[variable.Name] = variable.Why
+	}
+	if !maps.Equal(outside, v1alpha1.OutsideTheHash) {
+		t.Errorf("outside the hash: %v, want %v", v1alpha1.OutsideTheHash, outside)
 	}
 }
 
@@ -42,17 +66,34 @@ func TestTheHashOfTheConfigurationOfTheGuardIsThatOfTheVectors(t *testing.T) {
 func TestTheConfigHashOfAServiceTakesItsEnvelopeTheEndpointsAndTheConstants(t *testing.T) {
 	guard := v1alpha1.ServiceGuard{ServiceIdentity: "mania/echo", ServiceType: "xboards.echo.v1.Echo", CatalogVersion: 1,
 		Port: 8091, Installation: "i", MirrorboardsChainID: "c", CheckpointHeight: 3, Epoch: 1}
+	of := func(hash [32]byte, err error) [32]byte {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return hash
+	}
 	endpoints := map[string]string{"AURA_GUARD_AURA": "10.0.2.2:9090", "AURA_GUARD_AURA_RPC": "10.0.2.2:26657", "AURA_GUARD_CHAIN": "10.0.2.2:9190"}
 	variables := guard.Envelope()
 	for _, endpoint := range v1alpha1.GuardEndpoints {
 		variables = append(variables, v1alpha1.GuardVar{Name: endpoint.Name, Value: endpoints[endpoint.Name]})
 	}
 	variables = append(append(variables, v1alpha1.GuardConstants()...), v1alpha1.GuardListen)
-	if guard.ConfigHash(endpoints) != v1alpha1.GuardConfigHash(variables) || v1alpha1.CellGuardConfigHash(guard.Envelope(), endpoints) != v1alpha1.GuardConfigHash(variables) {
+	want := of(v1alpha1.GuardConfigHash(variables))
+	if of(guard.ConfigHash(endpoints)) != want || of(v1alpha1.CellGuardConfigHash(guard.Envelope(), endpoints)) != want {
 		t.Fatal("the hash of the service is not that of its variables")
 	}
 	other := map[string]string{"AURA_GUARD_AURA": "10.0.2.3:9090", "AURA_GUARD_AURA_RPC": "10.0.2.2:26657", "AURA_GUARD_CHAIN": "10.0.2.2:9190"}
-	if guard.ConfigHash(endpoints) == guard.ConfigHash(other) {
+	if of(guard.ConfigHash(other)) == want {
 		t.Fatal("another endpoint gives the same hash")
+	}
+	connected := append(guard.Envelope(), v1alpha1.GuardVar{Name: "AURA_CONNECTOR_LIST", Value: "[]"})
+	if of(v1alpha1.CellGuardConfigHash(connected, endpoints)) == want {
+		t.Fatal("a list of connections gives the same hash")
+	}
+	unknown := append(guard.Envelope(), v1alpha1.GuardVar{Name: "AURA_OTHER", Value: "1"})
+	if _, err := v1alpha1.CellGuardConfigHash(unknown, endpoints); !errors.Is(err, v1alpha1.ErrNotInTheHash) {
+		t.Fatalf("a variable the hash does not know: %v", err)
 	}
 }

@@ -311,7 +311,7 @@ fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
         ("KOREA_CALLER_GUARD_TOKEN_FILE", "/run/aura-guard/token"),
         ("AURA_GUARD_SERVICE_TYPE", "xboards.echo.v1.Echo"),
     ];
-    let config = GuardConfig::from_pairs(given.iter().copied().chain([("PATH", "/bin")]));
+    let config = GuardConfig::from_pairs(given.iter().copied().chain([("PATH", "/bin")])).unwrap();
     let names: Vec<_> = config.variables().map(|(name, _)| name).collect();
     assert_eq!(
         names,
@@ -323,7 +323,9 @@ fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
         ]
     );
     assert_eq!(
-        GuardConfig::from_pairs(given.iter().rev().copied()).hash(),
+        GuardConfig::from_pairs(given.iter().rev().copied())
+            .unwrap()
+            .hash(),
         config.hash()
     );
 
@@ -334,12 +336,20 @@ fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
 
     let mut changed = given;
     changed[0].1 = "127.0.0.1:8092";
-    assert_ne!(GuardConfig::from_pairs(changed).hash(), config.hash());
+    assert_ne!(
+        GuardConfig::from_pairs(changed).unwrap().hash(),
+        config.hash()
+    );
     let mut renamed = given;
     renamed[1].0 = "AURA_GUARD_SERVICE_TYPO";
-    assert_ne!(GuardConfig::from_pairs(renamed).hash(), config.hash());
     assert_ne!(
-        GuardConfig::from_pairs(given.iter().copied().chain([("AURA_GUARD_EXTRA", "")])).hash(),
+        GuardConfig::from_pairs(renamed).unwrap().hash(),
+        config.hash()
+    );
+    assert_ne!(
+        GuardConfig::from_pairs(given.iter().copied().chain([("AURA_GUARD_EXTRA", "")]))
+            .unwrap()
+            .hash(),
         config.hash()
     );
 

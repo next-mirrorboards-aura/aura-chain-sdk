@@ -1,13 +1,17 @@
 //! Jawna konfiguracja strażnika komórki (FW-306, M3 przeglądu planu K17 S3): zmienne kopert
-//! `aura_guard`, `korea_server` i `korea_caller`, które komórka podaje strażnikowi, i ich skrót.
+//! `aura_guard`, `aura_connector`, `korea_server` i `korea_caller`, które komórka podaje strażnikowi
+//! i łącznikowi, i ich skrót.
 //!
 //! Skrót wiąże pakiet sekretów (`secrets::Terms::config`): nadawca pieczętuje sekrety tylko dla
 //! komórki z tą konfiguracją, `aura-cell serve` otwiera pakiet tylko przy skrócie własnej
 //! konfiguracji, a strażnik sprawdza, że działa dokładnie na niej. Liczy go każdy, kto zna kopertę
 //! z SDL (`x deploy`, nadawca, axmx), bez znajomości pól strażnika: skrót obejmuje tylko podane
 //! zmienne, bez wartości domyślnych, bo wartości domyślne wiąże pomiar kodu strażnika (w TEE
-//! mierzony obraz). Strażnik odrzuca każdą zmienną z tymi przedrostkami, której nie zna, więc nic
-//! poza skrótem nie zmienia jego zachowania.
+//! mierzony obraz). Strażnik odrzuca każdą zmienną z tymi przedrostkami, której nie zna.
+//!
+//! Skrót niczego nie pomija po cichu: zmienna z rodziny [`OWN_PREFIXES`] jest w skrócie, na liście
+//! [`OUTSIDE_THE_HASH`] z powodem albo jest odmową ([`NotInTheHash`]). Zmiennych bez tych przedrostków
+//! strażnik i łącznik nie czytają. Tę samą listę ma pakiet Go i wspólny wektor.
 //!
 //! Skrót: SHA-256([`GUARD_CONFIG_TAG`] ‖ CBOR mapy nazwa → wartość), mapa w kodowaniu
 //! deterministycznym (RFC 8949, 4.2.1): klucze i wartości to teksty, klucze rosnąco po bajtach
@@ -20,8 +24,72 @@ use sha2::{Digest, Sha256};
 /// Znacznik skrótu jawnej konfiguracji strażnika.
 pub const GUARD_CONFIG_TAG: &[u8] = b"aura-cell/v1/guard-config";
 
-/// Przedrostki zmiennych jawnej konfiguracji strażnika.
-pub const GUARD_CONFIG_PREFIXES: [&str; 3] = ["AURA_GUARD_", "KOREA_SERVER_", "KOREA_CALLER_"];
+/// Przedrostki zmiennych jawnej konfiguracji strażnika i łącznika.
+pub const GUARD_CONFIG_PREFIXES: [&str; 4] = [
+    "AURA_CONNECTOR_",
+    "AURA_GUARD_",
+    "KOREA_CALLER_",
+    "KOREA_SERVER_",
+];
+
+/// Rodziny nazw, z których skrót zna każdą zmienną: obejmuje ją, ma na liście [`OUTSIDE_THE_HASH`]
+/// albo odmawia.
+pub const OWN_PREFIXES: [&str; 2] = ["AURA_", "KOREA_"];
+
+/// Zmienne poza skrótem i powód każdej, rosnąco po nazwie.
+pub const OUTSIDE_THE_HASH: [(&str, &str); 17] = [
+    (
+        "AURA_CELL_DEV",
+        "where the cell takes its report from: the sender reads it from the report",
+    ),
+    (
+        "AURA_CELL_GUARD_MEMORY",
+        "the memory limit of the container, from the class of the lease",
+    ),
+    ("AURA_CELL_GUARD_PORT", "read only by a build for tests"),
+    ("AURA_CELL_GUARD_USER", "read only by a build for tests"),
+    ("AURA_CELL_LEASE", "the binding names the lease itself"),
+    (
+        "AURA_CELL_MANIFEST_SERVICE",
+        "the binding names the service of the manifest itself",
+    ),
+    (
+        "AURA_CELL_MOUNT_CONFIGFS",
+        "where the cell takes its report from: the sender reads it from the report",
+    ),
+    ("AURA_CELL_POD_PROBES", "read only by a build for tests"),
+    ("AURA_CELL_PORT", "read only by a build for tests"),
+    ("AURA_CELL_PROBE_PORT", "read only by a build for tests"),
+    ("AURA_CELL_SOCKET", "read only by a build for tests"),
+    (
+        "AURA_SHARED_ADDRESS",
+        "the binding names the address itself",
+    ),
+    (
+        "AURA_SHARED_LEDGER_SOCKET",
+        "a path on the machine of the provider",
+    ),
+    (
+        "AURA_SHARED_MEMORY",
+        "the memory the provider gives the guard",
+    ),
+    ("AURA_SHARED_PLACE", "the binding names the place itself"),
+    (
+        "AURA_SHARED_SEALING_KEY",
+        "the binding names the sealing key itself",
+    ),
+    (
+        "AURA_SHARED_STATE_KEY_FILE",
+        "a path on the machine of the provider",
+    ),
+];
+
+/// Zmienna, której skrót konfiguracji nie zna: zmieniłaby strażnika albo łącznik, a skrót nie.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{0} is neither in the hash of the configuration of the guard nor on the list of variables outside it"
+)]
+pub struct NotInTheHash(pub String);
 
 /// Jawna konfiguracja strażnika: podane zmienne z przedrostkami [`GUARD_CONFIG_PREFIXES`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -31,22 +99,31 @@ pub struct GuardConfig {
 
 impl GuardConfig {
     /// Konfiguracja ze zmiennych `pairs` (np. środowiska procesu albo koperty z SDL): bierze te
-    /// z przedrostkami [`GUARD_CONFIG_PREFIXES`], resztę pomija.
-    pub fn from_pairs<K, V>(pairs: impl IntoIterator<Item = (K, V)>) -> Self
+    /// z przedrostkami [`GUARD_CONFIG_PREFIXES`].
+    ///
+    /// # Errors
+    ///
+    /// [`NotInTheHash`] z nazwą pierwszej zmiennej z rodziny [`OWN_PREFIXES`], której nie ma ani
+    /// w skrócie, ani na liście [`OUTSIDE_THE_HASH`].
+    pub fn from_pairs<K, V>(pairs: impl IntoIterator<Item = (K, V)>) -> Result<Self, NotInTheHash>
     where
         K: Into<String>,
         V: Into<String>,
     {
-        let variables = pairs
-            .into_iter()
-            .map(|(name, value)| (name.into(), value.into()))
-            .filter(|(name, _)| {
-                GUARD_CONFIG_PREFIXES
-                    .iter()
-                    .any(|prefix| name.starts_with(prefix))
-            })
-            .collect();
-        Self { variables }
+        let among =
+            |prefixes: &[&str], name: &str| prefixes.iter().any(|prefix| name.starts_with(prefix));
+        let mut variables = BTreeMap::new();
+        for (name, value) in pairs {
+            let name = name.into();
+            if among(&GUARD_CONFIG_PREFIXES, &name) {
+                variables.insert(name, value.into());
+            } else if among(&OWN_PREFIXES, &name)
+                && !OUTSIDE_THE_HASH.iter().any(|(known, _)| *known == name)
+            {
+                return Err(NotInTheHash(name));
+            }
+        }
+        Ok(Self { variables })
     }
 
     /// Zmienne konfiguracji rosnąco po nazwie.

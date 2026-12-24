@@ -545,8 +545,10 @@ swoim kluczem stanu (`verify_held`), bo samo „przyjęty” nie mówi, czyj klu
 Pakiet wiąże skrót jawnej konfiguracji strażnika komórki (`Terms::config`, FW-306): funkcja
 `cell::guard_config::GuardConfig`, dostępna także bez cechy `secrets` (np. w `x deploy`). Skrót to
 SHA-256(`aura-cell/v1/guard-config` ‖ CBOR mapy nazwa → wartość) nad podanymi zmiennymi
-z przedrostkami `AURA_GUARD_`, `KOREA_SERVER_` i `KOREA_CALLER_`, w kodowaniu deterministycznym
-(RFC 8949, 4.2.1). Wartości domyślnych w nim nie ma: wiąże je pomiar kodu strażnika, a strażnik
+z przedrostkami `AURA_CONNECTOR_`, `AURA_GUARD_`, `KOREA_CALLER_` i `KOREA_SERVER_`, w kodowaniu
+deterministycznym (RFC 8949, 4.2.1). Skrót niczego nie pomija po cichu: zmienna `AURA_*` albo `KOREA_*`, której
+nie obejmuje i której nie ma na liście `OUTSIDE_THE_HASH` z powodem, to odmowa (`NotInTheHash`, w Go
+`ErrNotInTheHash`). Wartości domyślnych w nim nie ma: wiąże je pomiar kodu strażnika, a strażnik
 odrzuca każdą nieznaną zmienną z tymi przedrostkami. Każdy, kto zna kopertę z SDL, liczy więc skrót
 bez znajomości pól strażnika. Test `cell` sprawdza go na skrócie policzonym niezależnie.
 

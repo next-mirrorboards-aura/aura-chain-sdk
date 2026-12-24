@@ -25,11 +25,11 @@ func TestACellSetsNoVariableOfTheGPURuntime(t *testing.T) {
 	}
 }
 
-// A container of a tenant, with a guard or without, sets no variable of aura-cell or the guard:
+// A container of a tenant, with a guard or without, sets no variable of aura-cell, the guard or the connector:
 // the operator sets them.
 func TestATenantSetsNoVariableOfTheOperator(t *testing.T) {
 	for _, guarded := range []bool{true, false} {
-		for _, name := range []string{"AURA_CELL_LEASE", "AURA_CELL_PORT", "AURA_CELL_", "AURA_GUARD_UPSTREAM", "AURA_GUARD_STATE_KEY"} {
+		for _, name := range []string{"AURA_CELL_LEASE", "AURA_CELL_PORT", "AURA_CELL_", "AURA_GUARD_UPSTREAM", "AURA_GUARD_STATE_KEY", "AURA_CONNECTOR_LIST"} {
 			if err := v1alpha1.CheckEnv(name, guarded); !errors.Is(err, v1alpha1.ErrCellEnv) {
 				t.Errorf("%s with a guard %t: %v", name, guarded, err)
 			}

@@ -69,7 +69,7 @@ func TestTheGuardVariablesAreTheFileOfTheSDK(t *testing.T) {
 		}
 
 		for _, variable := range lists[0] {
-			if !strings.HasPrefix(variable, v1alpha1.GuardEnvelopePrefix) ||
+			if !v1alpha1.InGuardEnvelope(variable) ||
 				!slices.Contains(v1alpha1.GuardEnvelopeNames, variable) {
 				t.Errorf("%s: %s is not of the envelope", name, variable)
 			}
@@ -299,16 +299,19 @@ func TestTheEnvOfAServiceSplitsIntoItsGuardAndItsTenant(t *testing.T) {
 		"PLAIN",
 		"AURA_GUARD_EPOCH=3",
 		"AURA_GUARDIAN=x",
+		"AURA_CONNECTORS=y",
+		"AURA_CONNECTOR_LIST=[]",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if want := []string{"KOREA_SERVER_MAX_STREAMS=64", "aura_guard_epoch=1", "PLAIN", "AURA_GUARDIAN=x"}; !slices.Equal(tenant, want) {
+	if want := []string{"KOREA_SERVER_MAX_STREAMS=64", "aura_guard_epoch=1", "PLAIN", "AURA_GUARDIAN=x", "AURA_CONNECTORS=y"}; !slices.Equal(tenant, want) {
 		t.Errorf("tenant %v", tenant)
 	}
 
 	want := []v1alpha1.GuardVar{
+		{Name: "AURA_CONNECTOR_LIST", Value: "[]"},
 		{Name: "AURA_GUARD_EPOCH", Value: "12"},
 		{Name: "AURA_GUARD_EPOCH", Value: "3"},
 		{Name: "AURA_GUARD_UPSTREAM", Value: "127.0.0.1:8091"},
@@ -317,7 +320,11 @@ func TestTheEnvOfAServiceSplitsIntoItsGuardAndItsTenant(t *testing.T) {
 		t.Errorf("envelope %v", envelope)
 	}
 
-	if err := v1alpha1.CheckGuard(envelope); !errors.Is(err, v1alpha1.ErrGuardTwice) {
+	if err := v1alpha1.CheckGuard(envelope); !errors.Is(err, v1alpha1.ErrGuardName) {
+		t.Errorf("a list of connections before a cell has a connector: %v", err)
+	}
+
+	if err := v1alpha1.CheckGuard(envelope[1:]); !errors.Is(err, v1alpha1.ErrGuardTwice) {
 		t.Errorf("twice: %v", err)
 	}
 

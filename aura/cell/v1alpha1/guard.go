@@ -64,9 +64,15 @@ const GuardWorkloadDigest = "AURA_GUARD_WORKLOAD_DIGEST"
 // GuardUpstream to zmienna koperty z adresem programu za strażnikiem (`127.0.0.1:port`).
 const GuardUpstream = "AURA_GUARD_UPSTREAM"
 
-// GuardEnvelopePrefix to przedrostek zmiennych koperty strażnika: w env usługi komórki poufnej
-// należą do strażnika, nie do najemcy.
-const GuardEnvelopePrefix = "AURA_GUARD_"
+// guardEnvelopePrefixes to przedrostki zmiennych koperty strażnika i łącznika.
+var guardEnvelopePrefixes = []string{"AURA_CONNECTOR_", "AURA_GUARD_"}
+
+// InGuardEnvelope mówi, czy wpis entry z env usługi komórki poufnej (`NAZWA=wartość` albo sama nazwa)
+// należy do koperty strażnika i łącznika, a nie do najemcy: obejmuje go skrót konfiguracji, a nie skrót
+// programu. Koperta może nieść tylko GuardEnvelopeNames.
+func InGuardEnvelope(entry string) bool {
+	return hasPrefix(entry, guardEnvelopePrefixes)
+}
 
 // GuardEnvelopeNames to zmienne koperty strażnika, które może nieść Cell.spec.guard, rosnąco.
 // Pozostałe zmienne konfiguracji strażnika to stałe (GuardConstants) i adres nasłuchu, który
@@ -305,15 +311,15 @@ func GuardAddress(value string) (netip.AddrPort, error) {
 	return address, nil
 }
 
-// SplitGuard dzieli env usługi komórki poufnej z manifestu: wpisy z przedrostkiem
-// GuardEnvelopePrefix (dokładnie, z wielkimi literami, nazwa do pierwszego `=`, bez przycinania)
+// SplitGuard dzieli env usługi komórki poufnej z manifestu: wpisy, które
+// wskazuje InGuardEnvelope (dokładnie, z wielkimi literami, nazwa do pierwszego `=`, bez przycinania),
 // to koperta strażnika najemcy, rosnąco po nazwie, z powtórzeniami, które odrzuci CheckGuard;
 // pozostałe zostają najemcy w tej samej kolejności. Wpis koperty bez `=` i punkt łańcucha
 // (GuardEndpoints) to odmowa. Koperta nie jest jeszcze sprawdzona: brakuje jej punktów
 // łańcuchów, które dopisuje provider.
 func SplitGuard(env []string) (tenant []string, envelope []GuardVar, err error) {
 	for _, entry := range env {
-		if !strings.HasPrefix(entry, GuardEnvelopePrefix) {
+		if !InGuardEnvelope(entry) {
 			tenant = append(tenant, entry)
 
 			continue

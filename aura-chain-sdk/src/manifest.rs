@@ -186,7 +186,7 @@ impl Service<'_> {
             }
             if name.starts_with(CELL_VARIABLES)
                 || name == GUARD_TOKEN_VARIABLE
-                || (name.starts_with(crate::cell::guard_envelope::PREFIX)
+                || (crate::cell::guard_envelope::is_envelope_name(name)
                     && !crate::cell::guard_envelope::is_tenant_name(name))
             {
                 return Err(ManifestError::NotTheTenants(name.clone()));
@@ -217,8 +217,8 @@ impl Service<'_> {
     }
 
     /// Skrót programu i jego ustawień (`AURA_GUARD_WORKLOAD_DIGEST`, FW-306): SHA-256 wpisu usługi
-    /// z manifestu bez zmiennych z przedrostkiem koperty strażnika
-    /// ([`crate::cell::guard_envelope::PREFIX`]), w postaci skrótu manifestu. Pozostałe zmienne
+    /// z manifestu bez zmiennych koperty strażnika i łącznika
+    /// ([`crate::cell::guard_envelope::is_envelope_name`]), w postaci skrótu manifestu. Pozostałe zmienne
     /// zostają w swojej kolejności. Ten sam skrót liczy provider (Go, `aura/cell/workload`)
     /// z manifestu, który dostał.
     ///
@@ -231,7 +231,7 @@ impl Service<'_> {
         let environment: Vec<(String, String)> = self
             .environment
             .iter()
-            .filter(|(name, _)| !name.starts_with(crate::cell::guard_envelope::PREFIX))
+            .filter(|(name, _)| !crate::cell::guard_envelope::is_envelope_name(name))
             .cloned()
             .collect();
         let workload = Service {

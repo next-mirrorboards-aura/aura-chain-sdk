@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -12,19 +14,52 @@ import (
 // (aura-chain-sdk, cell::guard_config::GUARD_CONFIG_TAG).
 const GuardConfigTag = "aura-cell/v1/guard-config"
 
-// guardConfigPrefixes to przedrostki zmiennych jawnej konfiguracji strażnika.
-var guardConfigPrefixes = []string{"AURA_GUARD_", "KOREA_SERVER_", "KOREA_CALLER_"}
+// guardConfigPrefixes to przedrostki zmiennych jawnej konfiguracji strażnika i łącznika.
+var guardConfigPrefixes = []string{"AURA_CONNECTOR_", "AURA_GUARD_", "KOREA_CALLER_", "KOREA_SERVER_"}
+
+// ownPrefixes to rodziny nazw, z których skrót zna każdą zmienną: obejmuje ją, ma na liście
+// OutsideTheHash albo odmawia.
+var ownPrefixes = []string{"AURA_", "KOREA_"}
+
+// OutsideTheHash to zmienne poza skrótem konfiguracji strażnika i powód każdej, te same co w Ruście
+// (cell::guard_config::OUTSIDE_THE_HASH) i w testdata/cell/guard-config.json.
+var OutsideTheHash = map[string]string{
+	"AURA_CELL_DEV":              "where the cell takes its report from: the sender reads it from the report",
+	"AURA_CELL_GUARD_MEMORY":     "the memory limit of the container, from the class of the lease",
+	"AURA_CELL_GUARD_PORT":       "read only by a build for tests",
+	"AURA_CELL_GUARD_USER":       "read only by a build for tests",
+	"AURA_CELL_LEASE":            "the binding names the lease itself",
+	"AURA_CELL_MANIFEST_SERVICE": "the binding names the service of the manifest itself",
+	"AURA_CELL_MOUNT_CONFIGFS":   "where the cell takes its report from: the sender reads it from the report",
+	"AURA_CELL_POD_PROBES":       "read only by a build for tests",
+	"AURA_CELL_PORT":             "read only by a build for tests",
+	"AURA_CELL_PROBE_PORT":       "read only by a build for tests",
+	"AURA_CELL_SOCKET":           "read only by a build for tests",
+	"AURA_SHARED_ADDRESS":        "the binding names the address itself",
+	"AURA_SHARED_LEDGER_SOCKET":  "a path on the machine of the provider",
+	"AURA_SHARED_MEMORY":         "the memory the provider gives the guard",
+	"AURA_SHARED_PLACE":          "the binding names the place itself",
+	"AURA_SHARED_SEALING_KEY":    "the binding names the sealing key itself",
+	"AURA_SHARED_STATE_KEY_FILE": "a path on the machine of the provider",
+}
+
+// ErrNotInTheHash to zmienna, której skrót konfiguracji nie zna: zmieniłaby strażnika albo łącznik,
+// a skrót nie.
+var ErrNotInTheHash = errors.New("neither in the hash of the configuration of the guard nor on the list of variables outside it")
 
 // GuardConfigHash to skrót jawnej konfiguracji strażnika ze zmiennych variables, ten sam co
 // w Ruście (cell::guard_config::GuardConfig::hash): SHA-256(GuardConfigTag ‖ CBOR mapy nazwa →
-// wartość) w kodowaniu deterministycznym, tylko zmienne z przedrostkami strażnika. Plik
-// testdata/cell/guard-config.json przypina oba. Nazwa podana dwa razy liczy się ostatnią
+// wartość) w kodowaniu deterministycznym. Zmienna z rodziny ownPrefixes, której nie ma ani
+// w skrócie, ani na liście OutsideTheHash, to ErrNotInTheHash: skrót niczego nie pomija po cichu.
+// Plik testdata/cell/guard-config.json przypina oba. Nazwa podana dwa razy liczy się ostatnią
 // wartością, jak w mapie Rusta.
-func GuardConfigHash(variables []GuardVar) [32]byte {
+func GuardConfigHash(variables []GuardVar) ([32]byte, error) {
 	taken := map[string]string{}
 	for _, variable := range variables {
-		if slices.ContainsFunc(guardConfigPrefixes, func(prefix string) bool { return strings.HasPrefix(variable.Name, prefix) }) {
+		if hasPrefix(variable.Name, guardConfigPrefixes) {
 			taken[variable.Name] = variable.Value
+		} else if _, outside := OutsideTheHash[variable.Name]; !outside && hasPrefix(variable.Name, ownPrefixes) {
+			return [32]byte{}, fmt.Errorf("%s is %w", variable.Name, ErrNotInTheHash)
 		}
 	}
 
@@ -41,14 +76,19 @@ func GuardConfigHash(variables []GuardVar) [32]byte {
 		encoded = append(encoded, entry.value...)
 	}
 
-	return sha256.Sum256(append([]byte(GuardConfigTag), encoded...))
+	return sha256.Sum256(append([]byte(GuardConfigTag), encoded...)), nil
+}
+
+// hasPrefix mówi, czy name ma któryś z przedrostków prefixes.
+func hasPrefix(name string, prefixes []string) bool {
+	return slices.ContainsFunc(prefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) })
 }
 
 // CellGuardConfigHash to skrót konfiguracji strażnika w komórce z kopertą envelope (env usługi
 // w manifeście) u providera, który ogłasza punkty łańcuchów endpoints (nazwa zmiennej → adres):
 // koperta, punkty, stałe operatora i adres nasłuchu, który ustawia aura-cell. Tak liczą go nadawca
 // i właściciel; strażnik ze swojego środowiska.
-func CellGuardConfigHash(envelope []GuardVar, endpoints map[string]string) [32]byte {
+func CellGuardConfigHash(envelope []GuardVar, endpoints map[string]string) ([32]byte, error) {
 	variables := slices.Clone(envelope)
 	for _, endpoint := range GuardEndpoints {
 		variables = append(variables, GuardVar{Name: endpoint.Name, Value: endpoints[endpoint.Name]})
@@ -61,7 +101,7 @@ func CellGuardConfigHash(envelope []GuardVar, endpoints map[string]string) [32]b
 
 // ConfigHash to skrót konfiguracji strażnika usługi g w komórce providera z punktami endpoints
 // (CellGuardConfigHash jej koperty).
-func (g ServiceGuard) ConfigHash(endpoints map[string]string) [32]byte {
+func (g ServiceGuard) ConfigHash(endpoints map[string]string) ([32]byte, error) {
 	return CellGuardConfigHash(g.Envelope(), endpoints)
 }
 

@@ -204,7 +204,7 @@ func TestTheLimitsAreWhereAnOrderIsRefused(t *testing.T) {
 		t.Fatalf("the envelope of a tenant is refused: %v", err)
 	}
 	for _, name := range limits.NotTheTenants {
-		if !strings.HasPrefix(name, cell.GuardEnvelopePrefix) {
+		if !cell.InGuardEnvelope(name) {
 			if cell.CheckEnv(name, cell.Guarded(true)) == nil {
 				t.Errorf("the provider takes the variable %s from a tenant", name)
 			}
