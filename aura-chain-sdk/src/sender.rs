@@ -42,6 +42,10 @@ pub const MOST_GUARD_ANSWER_BYTES: usize = 32 << 10;
 /// Największa wiadomość strumienia [`Route::Cells`].
 pub const MOST_CELLS_MESSAGE_BYTES: usize = 4 << 10;
 
+/// Największa odpowiedź komórki na trasach [`Route::Quote`] i [`Route::Secrets`]: raport
+/// w domenie sekretów albo odpowiedź na pakiet.
+pub const MOST_CELL_ANSWER_BYTES: usize = 64 << 10;
+
 /// Najdłuższy czas strumienia [`Route::Cells`]; brama skraca go losowo o najwyżej jedną dziesiątą.
 pub const CELLS_LONGEST: Duration = Duration::from_secs(300);
 

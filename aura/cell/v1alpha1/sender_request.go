@@ -43,6 +43,9 @@ const (
 	MostGuardAnswerBytes = 32 << 10
 	// MostCellsMessageBytes to największa wiadomość strumienia [SenderCells].
 	MostCellsMessageBytes = 4 << 10
+	// MostCellAnswerBytes to największa odpowiedź komórki na trasach [SenderQuote]
+	// i [SenderSecrets]: raport w domenie sekretów albo odpowiedź na pakiet.
+	MostCellAnswerBytes = 64 << 10
 	// CellsLongest to najdłuższy czas strumienia [SenderCells]; brama skraca go losowo o najwyżej
 	// jedną dziesiątą. Otwarcie daje pełny stan, więc tyle najdłużej czeka komórka, której zmiany nie
 	// pokazało żadne zdarzenie poda.

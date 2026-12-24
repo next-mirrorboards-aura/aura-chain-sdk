@@ -161,9 +161,6 @@ type CellAnswer struct {
 	Run     string
 }
 
-// mostCellAnswerBytes bounds an answer of aura-cell to a package or a report in the secrets domain.
-const mostCellAnswerBytes = 64 << 10
-
 // Guard is the envelope of the guard of service in the Cell of lease; an answer of the gateway that
 // is no envelope is a CellAnswer error with its refusal.
 func (g *SenderGateway) Guard(ctx context.Context, lease mtypes.LeaseID, service string) ([]cell.GuardVar, error) {
@@ -195,13 +192,13 @@ func (g *SenderGateway) Quote(ctx context.Context, lease mtypes.LeaseID, service
 	}
 
 	return g.call(ctx, lease, cell.SenderRequest{Service: service, Route: cell.SenderQuote, Pod: target.Pod, Run: target.Run, Body: body},
-		contentTypeJSON, mostCellAnswerBytes)
+		contentTypeJSON, cell.MostCellAnswerBytes)
 }
 
 // Secrets gives target the package pkg.
 func (g *SenderGateway) Secrets(ctx context.Context, lease mtypes.LeaseID, service string, target SenderTarget, pkg []byte) (CellAnswer, error) {
 	return g.call(ctx, lease, cell.SenderRequest{Service: service, Route: cell.SenderSecrets, Pod: target.Pod, Run: target.Run, Body: pkg},
-		"application/octet-stream", mostCellAnswerBytes)
+		"application/octet-stream", cell.MostCellAnswerBytes)
 }
 
 // SenderRefusal is a refusal of the gateway: its status and its own refusal (cell.HeaderGateway),

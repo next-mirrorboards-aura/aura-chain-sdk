@@ -42,6 +42,7 @@ struct Limits {
     skew_seconds: u64,
     guard_answer_bytes: usize,
     cells_message_bytes: usize,
+    cell_answer_bytes: usize,
     cells_seconds: u64,
 }
 
@@ -231,6 +232,7 @@ fn the_names_and_limits_of_the_gateway_are_those_of_the_file() {
     assert_eq!(limits.skew_seconds, sender::CLOCK_SKEW.as_secs());
     assert_eq!(limits.guard_answer_bytes, sender::MOST_GUARD_ANSWER_BYTES);
     assert_eq!(limits.cells_message_bytes, sender::MOST_CELLS_MESSAGE_BYTES);
+    assert_eq!(limits.cell_answer_bytes, sender::MOST_CELL_ANSWER_BYTES);
     assert_eq!(limits.cells_seconds, sender::CELLS_LONGEST.as_secs());
 }
 

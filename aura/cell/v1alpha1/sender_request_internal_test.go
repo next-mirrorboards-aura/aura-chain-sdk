@@ -343,7 +343,7 @@ func TestTheNamesAndLimitsOfTheGatewayAreThoseOfTheFile(t *testing.T) {
 	}
 	limits := map[string]int64{
 		"ahead_seconds": int64(SenderRequestAhead / time.Second), "skew_seconds": int64(SenderClockSkew / time.Second),
-		"guard_answer_bytes": MostGuardAnswerBytes, "cells_message_bytes": MostCellsMessageBytes, "cells_seconds": int64(CellsLongest / time.Second),
+		"guard_answer_bytes": MostGuardAnswerBytes, "cells_message_bytes": MostCellsMessageBytes, "cell_answer_bytes": MostCellAnswerBytes, "cells_seconds": int64(CellsLongest / time.Second),
 	}
 	if !slices.Equal(file.Refusals, []GatewayRefusal{GatewaySender, GatewayExpired, GatewayRate}) || file.Ends.Code != CellsCloseCode ||
 		!slices.Equal(file.Ends.Reasons, []string{CellsRenew, CellsGuardChanged}) || !maps.Equal(file.Limits, limits) {
