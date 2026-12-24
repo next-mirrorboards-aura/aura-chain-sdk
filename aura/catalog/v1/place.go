@@ -10,8 +10,10 @@ import (
 	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/attestation"
 )
 
-// MaxPlaceNameBytes to najdłuższa nazwa miejsca: etykieta DNS.
-const MaxPlaceNameBytes = 63
+// MaxPlaceNameBytes to najdłuższa nazwa miejsca: etykieta DNS krótsza niż etykieta hosta najmu
+// (52 znaki, ingress.Domain.Host). Host miejsca nigdy więc nie jest hostem najmu i mieści się przed
+// każdą domeną wejścia (ingress.Domain.PlaceHost).
+const MaxPlaceNameBytes = 51
 
 // SealingKeyBytes to długość klucza pieczętowania: klucz publiczny X25519.
 const SealingKeyBytes = 32

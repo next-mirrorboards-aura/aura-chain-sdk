@@ -34,8 +34,9 @@ pub const BINDING_ACCOUNT: u32 = 17;
 /// Najdłuższa nazwa usługi manifestu: etykieta DNS (`catalogv1.MaxManifestServiceBytes`).
 pub const MAX_MANIFEST_SERVICE_BYTES: usize = 63;
 
-/// Najdłuższa nazwa miejsca: etykieta DNS (`catalogv1.MaxPlaceNameBytes`).
-pub const MAX_PLACE_NAME_BYTES: usize = 63;
+/// Najdłuższa nazwa miejsca: etykieta DNS krótsza niż etykieta hosta najmu, więc host miejsca nigdy
+/// nie jest hostem najmu i mieści się przed każdą domeną wejścia (`catalogv1.MaxPlaceNameBytes`).
+pub const MAX_PLACE_NAME_BYTES: usize = 51;
 
 /// Długość klucza publicznego tożsamości: secp256k1 w postaci skompresowanej.
 const KEY_BYTES: usize = 33;

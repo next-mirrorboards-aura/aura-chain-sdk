@@ -489,7 +489,9 @@ na łańcuchu localnetu, `none` tylko dla najmu bez TEE, SNP i TDX odmawia.
 Host, pod którym wejście providera wystawia usługę najmu, wynika z najmu i nazwy usługi: Go
 (`aura/ingress`) liczy go dla providera, Rust (`cell::ingress`) dla dzwoniącego, który ma najem
 z wiązania. Domenę i port wejścia provider ogłasza w atrybutach `aura-ingress/domain`
-i `aura-ingress/port`, a audytor je poświadcza. Oba języki czytają `testdata/ingress/vectors.json`
+i `aura-ingress/port`, a audytor je poświadcza. Host usługi na miejscu to dokładnie nazwa miejsca pod
+tą domeną (`Domain.PlaceHost`, `Ingress::place_host`): host w niej ma każdy najemca providera, więc
+sama domena nie wystarcza. Nazwa miejsca ma najwyżej 51 znaków, mniej niż etykieta hosta najmu. Oba języki czytają `testdata/ingress/vectors.json`
 z niezależnego generatora `testdata/gen/ingress.py`.
 
 Sekrety idą do komórki pakietem z `secrets` (cecha `secrets`): koperta FW-208 z HPKE zestawu 1

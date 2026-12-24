@@ -673,7 +673,7 @@
     },
     {
       "name": "the longest name",
-      "value": "akash1qgpqyqszqgpqyqszqgpqyqszqgpqyqszwv2uls/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "value": "akash1qgpqyqszqgpqyqszqgpqyqszqgpqyqszwv2uls/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "accepted": true
     },
     {
@@ -698,7 +698,7 @@
     },
     {
       "name": "a name over its limit",
-      "value": "akash1qgpqyqszqgpqyqszqgpqyqszqgpqyqszwv2uls/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "value": "akash1qgpqyqszqgpqyqszqgpqyqszqgpqyqszwv2uls/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "accepted": false
     },
     {

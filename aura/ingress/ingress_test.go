@@ -14,6 +14,42 @@ import (
 	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/ingress"
 )
 
+func TestTheHostsOfThePlacesOfTheVectors(t *testing.T) {
+	var vectors struct {
+		Places []struct {
+			Place, Domain, Host string
+		} `json:"places"`
+		RefusedPlaces []struct {
+			Name, Place string
+		} `json:"refused_places"`
+	}
+	data, err := os.ReadFile("../../testdata/ingress/vectors.json")
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(data, &vectors))
+	require.NotEmpty(t, vectors.Places)
+	require.NotEmpty(t, vectors.RefusedPlaces)
+
+	longest := 0
+	for _, vector := range vectors.Places {
+		place, err := catalogv1.ParsePlace(vector.Place)
+		require.NoError(t, err, vector.Place)
+		domain, err := ingress.ParseDomain(vector.Domain)
+		require.NoError(t, err)
+		host := domain.PlaceHost(place)
+		require.Equal(t, vector.Host, host)
+		require.Empty(t, validation.IsDNS1123Subdomain(host))
+		label, _, _ := strings.Cut(host, ".")
+		require.Less(t, len(label), 52, "the host of a lease")
+		longest = max(longest, len(host))
+	}
+	require.Equal(t, validation.DNS1123SubdomainMaxLength-1, longest, "the longest name under the longest domain")
+
+	for _, vector := range vectors.RefusedPlaces {
+		_, err := catalogv1.ParsePlace(vector.Place)
+		require.ErrorIs(t, err, catalogv1.ErrPlace, vector.Name)
+	}
+}
+
 func TestTheHostsDomainsAndPortsOfTheVectors(t *testing.T) {
 	var vectors struct {
 		Hosts []struct {

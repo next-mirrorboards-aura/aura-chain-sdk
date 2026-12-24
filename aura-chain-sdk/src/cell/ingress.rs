@@ -1,4 +1,5 @@
-//! Host, pod którym wejście providera wystawia usługę najmu: wynika z najmu i nazwy usługi, więc
+//! Host, pod którym provider wystawia usługę: na najmie za swoim wejściem albo na miejscu obok niego
+//! ([`Ingress::place_host`]). Host usługi najmu wynika z najmu i nazwy usługi, więc
 //! provider i dzwoniący, który czyta wiązanie usługi (FW-316), liczą ten sam, nie pytając się
 //! nawzajem. Provider bierze go z pakietu Go `ingress`; oba czytają `testdata/ingress`
 //! z niezależnego generatora.
@@ -7,7 +8,7 @@ use std::collections::BTreeMap;
 
 use sha2::{Digest as _, Sha256};
 
-use crate::binding::Leased;
+use crate::binding::{Leased, Place};
 
 /// Atrybut providera z domeną jego wejścia (`ingress.DomainAttribute`).
 pub const DOMAIN_ATTRIBUTE: &str = "aura-ingress/domain";
@@ -82,6 +83,14 @@ impl Ingress {
         let digest = Sha256::digest(named.as_bytes());
         format!("{}.{}", base32(&digest), self.domain)
     }
+
+    /// Host wspólnej usługi na miejscu tego providera (`ingress.Domain.PlaceHost`): nazwa miejsca pod
+    /// domeną. Host w tej samej domenie ma każdy najemca providera, więc wiązanie z miejscem
+    /// przyjmuje się tylko z dokładnie tym hostem. Nazwa miejsca jest krótsza niż etykieta hosta
+    /// najmu, więc żaden najem go nie ma.
+    pub fn place_host(&self, place: &Place) -> String {
+        format!("{}.{}", place.name(), self.domain)
+    }
 }
 
 /// Czy `text` to nazwa DNS małymi literami, przed którą zmieści się host (`ingress.ParseDomain`).
@@ -136,6 +145,8 @@ mod tests {
     #[derive(serde::Deserialize)]
     struct Vectors {
         hosts: Vec<Host>,
+        places: Vec<Placed>,
+        refused_places: Vec<RefusedPlace>,
         refused_domains: Vec<Refused>,
         ports: Vec<Port>,
         refused_ports: Vec<String>,
@@ -153,6 +164,19 @@ mod tests {
         service: String,
         domain: String,
         host: String,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Placed {
+        place: String,
+        domain: String,
+        host: String,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct RefusedPlace {
+        name: String,
+        place: String,
     }
 
     #[derive(serde::Deserialize)]
@@ -206,6 +230,25 @@ mod tests {
                 "{}",
                 vector.name
             );
+        }
+    }
+
+    #[test]
+    fn the_hosts_of_the_places_of_the_vectors() {
+        let vectors = vectors();
+        assert!(!vectors.places.is_empty() && !vectors.refused_places.is_empty());
+        let mut longest = 0;
+        for vector in vectors.places {
+            let ingress = Ingress::of(&attributes(&vector.domain, "443")).unwrap();
+            let host = ingress.place_host(&Place::parse(&vector.place).unwrap());
+            assert_eq!(host, vector.host);
+            assert!(host.split('.').next().unwrap().len() < LABEL_BYTES);
+            longest = longest.max(host.len());
+        }
+        // Najdłuższa nazwa pod najdłuższą domeną ma jeszcze miejsce.
+        assert_eq!(longest, MAX_NAME_BYTES - 1);
+        for vector in vectors.refused_places {
+            assert!(Place::parse(&vector.place).is_err(), "{}", vector.name);
         }
     }
 

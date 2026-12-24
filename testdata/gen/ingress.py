@@ -1,4 +1,4 @@
-"""Vectors of the ingress host of a service (FW-316): testdata/ingress/vectors.json.
+"""Vectors of the host of a service on a lease and at a place (FW-316): testdata/ingress/vectors.json.
 
 An implementation independent of the Go code (aura/ingress) and the Rust code (cell::ingress) in
 this repository, from the Python standard library. Run from the repository root:
@@ -42,6 +42,37 @@ REFUSED = {
     "a domain too long for a host": LONGEST + "d",
 }
 
+PROVIDER = LEASES[0]["lease"]["provider"]
+
+PLACES = [
+    ("xs3", "localhost"),
+    ("xs3", "provider.example"),
+    ("xs3-1", "localhost"),
+    ("a", "a-1.0b.c"),
+    ("xn--prba-6qa", "provider.example"),
+    ("a" * 51, LONGEST),
+]
+
+REFUSED_PLACES = {
+    "an empty name": "",
+    "a name with a dot": "xs3.a",
+    "a name that is a dot": ".",
+    "a name with a dot at its end": "xs3.",
+    "a capital letter": "Xs3",
+    "a letter outside ASCII": "próba",
+    "a capital letter in punycode": "XN--prba-6qa",
+    "a name that starts with a digit": "3xs",
+    "a name that starts with a hyphen": "-xs3",
+    "a name that ends with a hyphen": "xs3-",
+    "a wildcard": "*",
+    "an underscore": "xs_3",
+    "a port": "xs3:80",
+    "a space": "xs3 ",
+    "a new line": "xs3\n",
+    "a name as long as the label of a lease": "a" * 52,
+    "the label of a lease": "dtbcvh3b0ubccmda3r4q32bbi6vn6epif2qnlueamd9fv1ghh4h0",
+}
+
 PORTS = {"1": 1, "80": 80, "8443": 8443, "65535": 65535}
 
 REFUSED_PORTS = ["", "0", "0443", "+80", "-1", "65536", "18446744073709551617", " 80", "80 ", "80\n", "8_0", "0x50", "٨٠", "http"]
@@ -74,6 +105,14 @@ def vectors():
         "hosts": [
             {"lease": lease, "service": service, "domain": domain, "host": host(lease, service, domain)}
             for lease, service, domain in hosts
+        ],
+        "place_host": 'name || "." || domain',
+        "places": [
+            {"place": PROVIDER + "/" + name, "domain": domain, "host": name + "." + domain}
+            for name, domain in PLACES
+        ],
+        "refused_places": [
+            {"name": name, "place": PROVIDER + "/" + place} for name, place in REFUSED_PLACES.items()
         ],
         "refused_domains": [{"name": name, "domain": domain} for name, domain in REFUSED.items()],
         "ports": [{"text": text, "port": port} for text, port in PORTS.items()],

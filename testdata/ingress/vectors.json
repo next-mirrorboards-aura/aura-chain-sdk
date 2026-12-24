@@ -38,6 +38,109 @@
       "host": "g1nf0r62c8auuptqjscsu7eoupo2kepa1p09btj30vq5pvdrhm80.a-1.0b.c"
     }
   ],
+  "place_host": "name || \".\" || domain",
+  "places": [
+    {
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xs3",
+      "domain": "localhost",
+      "host": "xs3.localhost"
+    },
+    {
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xs3",
+      "domain": "provider.example",
+      "host": "xs3.provider.example"
+    },
+    {
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xs3-1",
+      "domain": "localhost",
+      "host": "xs3-1.localhost"
+    },
+    {
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/a",
+      "domain": "a-1.0b.c",
+      "host": "a.a-1.0b.c"
+    },
+    {
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xn--prba-6qa",
+      "domain": "provider.example",
+      "host": "xn--prba-6qa.provider.example"
+    },
+    {
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddd",
+      "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddd"
+    }
+  ],
+  "refused_places": [
+    {
+      "name": "an empty name",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/"
+    },
+    {
+      "name": "a name with a dot",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xs3.a"
+    },
+    {
+      "name": "a name that is a dot",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/."
+    },
+    {
+      "name": "a name with a dot at its end",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xs3."
+    },
+    {
+      "name": "a capital letter",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/Xs3"
+    },
+    {
+      "name": "a letter outside ASCII",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/próba"
+    },
+    {
+      "name": "a capital letter in punycode",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/XN--prba-6qa"
+    },
+    {
+      "name": "a name that starts with a digit",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/3xs"
+    },
+    {
+      "name": "a name that starts with a hyphen",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/-xs3"
+    },
+    {
+      "name": "a name that ends with a hyphen",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xs3-"
+    },
+    {
+      "name": "a wildcard",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/*"
+    },
+    {
+      "name": "an underscore",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xs_3"
+    },
+    {
+      "name": "a port",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xs3:80"
+    },
+    {
+      "name": "a space",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xs3 "
+    },
+    {
+      "name": "a new line",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/xs3\n"
+    },
+    {
+      "name": "a name as long as the label of a lease",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "the label of a lease",
+      "place": "akash1lll0ml8mltul3alk7h608uh37rh7am0vzuaj0f/dtbcvh3b0ubccmda3r4q32bbi6vn6epif2qnlueamd9fv1ghh4h0"
+    }
+  ],
   "refused_domains": [
     {
       "name": "an empty domain",
