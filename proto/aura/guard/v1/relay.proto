@@ -23,10 +23,10 @@ service Relay {
   rpc Header(HeaderRequest) returns (HeaderResponse);
   // Proven zwraca wpis aury z zamkniętej listy na wysokości stanu `height`, z dowodem od węzła aury,
   // bez sprawdzenia.
-  rpc Proven(ProvenRequest) returns (UncheckedEntry);
+  rpc Proven(ProvenRequest) returns (ProvenResponse);
   // MirrorboardsProven zwraca wpis magazynu tożsamości Mirrorboards z zamkniętej listy, z dowodem od
   // węzła Mirrorboards, bez sprawdzenia.
-  rpc MirrorboardsProven(MirrorboardsProvenRequest) returns (UncheckedEntry);
+  rpc MirrorboardsProven(MirrorboardsProvenRequest) returns (MirrorboardsProvenResponse);
   // Bindings zwraca stronę numerów usług z wiązaniem, od węzła aury BEZ dowodu. To tylko wyzwalacz:
   // brak usługi na liście niczego nie dowodzi.
   rpc Bindings(BindingsRequest) returns (BindingsResponse);
@@ -141,6 +141,12 @@ message ProviderCertificate {
 // Bieżący korzeń Mirrorboards.
 message MirrorlinkRoot {}
 
+// Wpis aury z dowodem od węzła aury, bez sprawdzenia.
+message ProvenResponse {
+  // Wpis z dowodem.
+  UncheckedEntry entry = 1;
+}
+
 // Pytanie o wpis magazynu tożsamości Mirrorboards.
 message MirrorboardsProvenRequest {
   // Wysokość stanu Mirrorboards, od 1; wysokość korzenia − 1 liczy wołający.
@@ -160,6 +166,12 @@ message Revocation {
   uint64 identity = 1;
   // Klucz, od 1 do 64 bajtów.
   bytes key = 2;
+}
+
+// Wpis Mirrorboards z dowodem od węzła Mirrorboards, bez sprawdzenia.
+message MirrorboardsProvenResponse {
+  // Wpis z dowodem.
+  UncheckedEntry entry = 1;
 }
 
 // Wpis z dowodem, którego strażnik nie sprawdził.
