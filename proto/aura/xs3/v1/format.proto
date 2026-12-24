@@ -1,0 +1,165 @@
+syntax = "proto3";
+
+// Format zapisu schowka XS3, format 1 z zestawem 1 (FW-208, FW-209): jawna wersja pliku i wpis
+// nazwy, które podpisuje klucz zapisu epoki `w_e`, ich ciała bez pól, które wpisuje podpisujący,
+// oraz wiadomości pod szyfrem. Kształt, podpisywane bajty, podpis i odwołanie ma moduł `xs3` crate'a
+// aura-chain-sdk; szyfrowanie i odczyt ma biblioteka schowka.
+//
+// Każda wiadomość ma postać kanoniczną (pola w kolejności numerów, bez powtórzeń, bez wartości
+// domyślnych, najkrótsze liczby, bez pól nieznanych) i dekoduje się ją ściśle: ponowne kodowanie
+// równa się wejściu. Pole `format` stoi pierwsze, więc czytelnik czyta je przed pełnym
+// dekodowaniem i nieznany format odrzuca jako nieznany format, nigdy jako pole nieznane.
+package aura.xs3.v1;
+
+option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/xs3/v1;xs3v1";
+
+// Jawny nagłówek wersji pliku. Kanoniczne bajty z podpisem mają najwyżej 1024 bajty; czytelnik
+// sprawdza długość przed dekodowaniem.
+message Version {
+  // Format schowka, równy `BucketSpec.format`; dziś 1.
+  uint32 format = 1;
+  // Zestaw z rejestru FW-209; format 1 ma zawsze 1.
+  uint32 suite = 2;
+  // Schowek: numer jego zasobu, od 1. Wpisuje go podpisujący.
+  uint64 bucket = 3;
+  // Identyfikator pliku, 32 bajty; jeden na nazwę przez całe życie schowka.
+  bytes id = 4;
+  // Wersja pliku, od 1.
+  uint64 version = 5;
+  // Epoka klucza zapisu, który podpisał, od 1 do 16. Wpisuje ją podpisujący.
+  uint64 epoch = 6;
+  // Wersja opisu zasobu, z którego wzięto klucz do zawinięcia i klucz zapisu, od 1.
+  uint64 description_version = 7;
+  // Odwołanie do poprzedniej wersji tego pliku, 32 bajty; puste dokładnie przy wersji 1.
+  bytes previous = 8;
+  // Sól wysłania, 32 bajty.
+  bytes salt = 9;
+  // Bajty treści, najwyżej 2^40 i najwyżej `BucketSpec.max_bytes`.
+  uint64 size = 10;
+  // Liczba części: max(1, ⌈size / 983040⌉).
+  uint32 parts = 11;
+  // Skrót listy skrótów części z ich liczbą, 32 bajty.
+  bytes parts_digest = 12;
+  // Szyfrogram manifestu, dokładnie 304 bajty.
+  bytes manifest = 13;
+  // Podpis Ed25519 kluczem zapisu epoki `epoch`, 64 bajty, sprawdzany według ZIP-215, nad
+  // `aura/xs3/version/v1` ‖ 0x00 ‖ chain-id aury ‖ 0x00 ‖ kanoniczne bajty pól 1–13.
+  bytes signature = 14;
+}
+
+// Wersja pliku bez pól, które wpisuje podpisujący (schowek, epoka, podpis), pod tymi samymi
+// numerami pól co w `Version`.
+message VersionBody {
+  reserved 3, 6, 14;
+  // Jak `Version.format`.
+  uint32 format = 1;
+  // Jak `Version.suite`.
+  uint32 suite = 2;
+  // Jak `Version.id`.
+  bytes id = 4;
+  // Jak `Version.version`.
+  uint64 version = 5;
+  // Jak `Version.description_version`.
+  uint64 description_version = 7;
+  // Jak `Version.previous`.
+  bytes previous = 8;
+  // Jak `Version.salt`.
+  bytes salt = 9;
+  // Jak `Version.size`.
+  uint64 size = 10;
+  // Jak `Version.parts`.
+  uint32 parts = 11;
+  // Jak `Version.parts_digest`.
+  bytes parts_digest = 12;
+  // Jak `Version.manifest`.
+  bytes manifest = 13;
+}
+
+// Jawny wpis nazwy pliku: dokładnie jeden na (`id`, `epoch`); zmiana nazwy zastępuje wpis.
+// Kanoniczne bajty z podpisem mają najwyżej 1024 bajty.
+message NameEntry {
+  // Jak `Version.format`.
+  uint32 format = 1;
+  // Jak `Version.suite`.
+  uint32 suite = 2;
+  // Schowek: numer jego zasobu, od 1. Wpisuje go podpisujący.
+  uint64 bucket = 3;
+  // Identyfikator pliku, 32 bajty.
+  bytes id = 4;
+  // Epoka klucza zapisu, który podpisał, i kluczy nazw, od 1 do 16. Wpisuje ją podpisujący.
+  uint64 epoch = 5;
+  // Znacznik nazwy, 32 bajty: HMAC-SHA256 kluczem znacznika epoki nad `aura/xs3/tag/v1` ‖ nazwa
+  // w NFC.
+  bytes tag = 6;
+  // Nonce szyfrowania rekordu nazwy, 12 losowych bajtów.
+  bytes nonce = 7;
+  // Szyfrogram AES-256-GCM rekordu nazwy (długość u16 BE ‖ `NameRecord` ‖ zera do 320 bajtów),
+  // dokładnie 336 bajtów; AAD = `aura/xs3/name/v1` ‖ format u32 BE ‖ suite u32 BE ‖ id ‖ nonce.
+  bytes sealed = 8;
+  // Podpis Ed25519 kluczem zapisu epoki `epoch`, 64 bajty, sprawdzany według ZIP-215, nad
+  // `aura/xs3/name-entry/v1` ‖ 0x00 ‖ chain-id aury ‖ 0x00 ‖ kanoniczne bajty pól 1–8.
+  bytes signature = 9;
+}
+
+// Wpis nazwy bez pól, które wpisuje podpisujący (schowek, epoka, podpis), pod tymi samymi
+// numerami pól co w `NameEntry`.
+message NameEntryBody {
+  reserved 3, 5, 9;
+  // Jak `NameEntry.format`.
+  uint32 format = 1;
+  // Jak `NameEntry.suite`.
+  uint32 suite = 2;
+  // Jak `NameEntry.id`.
+  bytes id = 4;
+  // Jak `NameEntry.tag`.
+  bytes tag = 6;
+  // Jak `NameEntry.nonce`.
+  bytes nonce = 7;
+  // Jak `NameEntry.sealed`.
+  bytes sealed = 8;
+}
+
+// Rekord nazwy pod szyfrem wpisu nazwy.
+message NameRecord {
+  // Nazwa pliku: UTF-8 w NFC, od 1 do 255 bajtów, bez znaków sterujących.
+  string name = 1;
+  // Granica z chwili wymiany klucza: najwyższa wersja starszej epoki, którą czytelnik przyjmuje;
+  // 0 w pierwszej epoce pliku.
+  uint64 boundary_version = 2;
+  // Odwołanie do wersji granicznej, 32 bajty; puste dokładnie przy `boundary_version` = 0.
+  bytes boundary_ref = 3;
+}
+
+// Manifest wersji pod szyfrem: tekst jawny ma stałe 288 bajtów (długość u16 BE ‖ kanoniczne bajty
+// ‖ zera), szyfrogram 304 bajty.
+message Manifest {
+  // Nazwa pliku; czytelnik porównuje ją z szukaną.
+  string name = 1;
+  // Czy ta wersja kasuje plik; wtedy `Version.size` = 0.
+  bool deleted = 2;
+}
+
+// Zawinięty klucz wersji pliku. Poza podpisem i poza odwołaniem, więc da się go później przewinąć
+// do nowej epoki.
+message Wrap {
+  // Schowek: numer jego zasobu.
+  uint64 bucket = 1;
+  // Identyfikator pliku, 32 bajty.
+  bytes id = 2;
+  // Wersja pliku.
+  uint64 version = 3;
+  // Epoka klucza publicznego, do którego zawinięto.
+  uint64 epoch = 4;
+  // Zawinięcie HPKE do klucza publicznego epoki, `info` `aura/xs3/wrap/v1`, 80 bajtów.
+  bytes wrapped = 5;
+}
+
+// Którą epoką podpisuje demon skarbca zapis schowka.
+enum EpochChoice {
+  // Bez wyboru; odmowa.
+  EPOCH_CHOICE_UNSPECIFIED = 0;
+  // Bieżąca epoka, która weszła do opisu zasobu.
+  EPOCH_CHOICE_CURRENT = 1;
+  // Epoka oczekująca e+1 przy wymianie klucza; tylko dla wpisu nazwy.
+  EPOCH_CHOICE_NEXT = 2;
+}
