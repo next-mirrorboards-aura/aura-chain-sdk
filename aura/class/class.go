@@ -31,11 +31,6 @@ type Class struct {
 	DedicatedCPU bool `json:"dedicated_cpu"`
 	// GPU to karty klasy GPU, nil w klasie CPU.
 	GPU *GPU `json:"gpu,omitempty"`
-	// LocalnetPrice to najwyższa cena najmu komórki poufnej tej klasy na localnecie, w uact za blok:
-	// tyle, ile bierze jego provider, razem z narzutem (OverheadMilliCPU). Za zwykłą komórkę, która jej nie
-	// dostaje, bierze o te zasoby mniej. Zero w klasie GPU, której localnet nie ma. Cennika innych
-	// sieci tu nie ma.
-	LocalnetPrice int64 `json:"localnet_price,omitempty"`
 }
 
 // GPU to karty klasy GPU.
@@ -48,9 +43,10 @@ type GPU struct {
 	CardMemory int64 `json:"card_memory"`
 }
 
-// Zasoby dwóch kontenerów, które operator dokłada podowi komórki poufnej ponad jej klasę (FW-307):
-// aura-cell i strażnika. Strażnik ma własne limity, więc wywołania z zewnątrz nie zabierają pamięci
-// ani procesora kontenerowi, który trzyma porty i podaje raport.
+// Zasoby kontenerów, które operator dokłada podowi komórki poufnej ponad jej klasę (FW-307): aura-cell
+// i strażnika zawsze, a łącznika tylko przy usłudze z listą połączeń (AF-Q335). Każdy ma własne limity, więc
+// wywołania z zewnątrz i wywołania programu nie zabierają pamięci ani procesora kontenerowi, który trzyma
+// porty i podaje raport.
 const (
 	CellMilliCPU  int64 = 50
 	CellMemory    int64 = 64 << 20
@@ -59,15 +55,50 @@ const (
 	GuardMilliCPU  int64 = 100
 	GuardMemory    int64 = 64 << 20
 	GuardEphemeral int64 = 64 << 20
+
+	ConnectorMilliCPU  int64 = 50
+	ConnectorMemory    int64 = 64 << 20
+	ConnectorEphemeral int64 = 64 << 20
 )
 
-// Narzut komórki ponad klasą, czyli suma zasobów obu kontenerów: spis providera go rezerwuje, a cena
-// najmu go liczy, dziś tylko w komórce poufnej (FW-307).
-const (
-	OverheadMilliCPU  = CellMilliCPU + GuardMilliCPU
-	OverheadMemory    = CellMemory + GuardMemory
-	OverheadEphemeral = CellEphemeral + GuardEphemeral
-)
+// Overhead to narzut komórki ponad klasą: spis providera go rezerwuje, a cena najmu go liczy.
+type Overhead struct {
+	// MilliCPU to vCPU w tysięcznych.
+	MilliCPU int64 `json:"milli_cpu"`
+	// Memory to pamięć w bajtach.
+	Memory int64 `json:"memory"`
+	// Ephemeral to dysk tymczasowy w bajtach.
+	Ephemeral int64 `json:"ephemeral"`
+}
+
+// OverheadOf to narzut komórki poufnej, czyli suma zasobów jej kontenerów od operatora. Czy jest wśród
+// nich łącznik, provider poznaje z zamówienia (v1alpha1.ConnectorAttribute), zanim zobaczy manifest.
+func OverheadOf(connector bool) Overhead {
+	over := Overhead{
+		MilliCPU:  CellMilliCPU + GuardMilliCPU,
+		Memory:    CellMemory + GuardMemory,
+		Ephemeral: CellEphemeral + GuardEphemeral,
+	}
+	if connector {
+		over.MilliCPU += ConnectorMilliCPU
+		over.Memory += ConnectorMemory
+		over.Ephemeral += ConnectorEphemeral
+	}
+
+	return over
+}
+
+// LocalnetPrice to najwyższa cena najmu komórki poufnej klasy na localnecie, w uact za blok: tyle, ile bierze
+// jego provider, razem z narzutem (OverheadOf). Provider localnetu bierze 1 uact za milicpu i za każdy MiB
+// pamięci i dysku. Zero w klasie GPU, której localnet nie ma. Cennika innych sieci tu nie ma.
+func (c Class) LocalnetPrice(connector bool) int64 {
+	if c.GPU != nil {
+		return 0
+	}
+	over := OverheadOf(connector)
+
+	return c.MilliCPU + over.MilliCPU + (c.Memory+over.Memory+c.Ephemeral+over.Ephemeral)/mib
+}
 
 type cpuFamily struct {
 	Family       string
@@ -113,9 +144,6 @@ func build() []Class {
 				Memory:       memory,
 				Ephemeral:    ephemeral,
 				DedicatedCPU: f.DedicatedCPU,
-				// Provider localnetu bierze 1 uact za milicpu i za każdy MiB pamięci i dysku, razem
-				// z narzutem.
-				LocalnetPrice: milli + OverheadMilliCPU + (memory+OverheadMemory+ephemeral+OverheadEphemeral)/mib,
 			})
 		}
 	}

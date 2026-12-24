@@ -106,7 +106,7 @@ type CellSpec struct {
 	// +listType=map
 	// +listMapKey=name
 	// +kubebuilder:validation:MinItems=1
-	// +kubebuilder:validation:MaxItems=23
+	// +kubebuilder:validation:MaxItems=24
 	Guard []GuardVar `json:"guard,omitempty"`
 }
 

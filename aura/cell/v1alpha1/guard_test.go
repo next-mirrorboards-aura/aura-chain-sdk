@@ -320,8 +320,8 @@ func TestTheEnvOfAServiceSplitsIntoItsGuardAndItsTenant(t *testing.T) {
 		t.Errorf("envelope %v", envelope)
 	}
 
-	if err := v1alpha1.CheckGuard(envelope); !errors.Is(err, v1alpha1.ErrGuardName) {
-		t.Errorf("a list of connections before a cell has a connector: %v", err)
+	if err := v1alpha1.CheckGuard(envelope); !errors.Is(err, v1alpha1.ErrGuardForm) {
+		t.Errorf("an empty list of connections: %v", err)
 	}
 
 	if err := v1alpha1.CheckGuard(envelope[1:]); !errors.Is(err, v1alpha1.ErrGuardTwice) {
@@ -384,7 +384,7 @@ type guardValuesCase struct {
 }
 
 // guardName is the first name of a variable of the envelope in a message, whole.
-var guardName = regexp.MustCompile(`AURA_GUARD_[A-Z_]+`)
+var guardName = regexp.MustCompile(`AURA_(?:GUARD|CONNECTOR)_[A-Z_]+`)
 
 // refusedName is the variable a refusal of the envelope names: the calls of an identity for the
 // rule of the calls, else the first variable of its message.

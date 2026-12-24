@@ -20,19 +20,19 @@ const vectorsPath = "../../testdata/class/vectors.json"
 // vectors to testdata/class/vectors.json: wszystkie klasy, najmniejsza klasa każdej rodziny
 // i nazwy spoza listy, wspólne dla Go i Rust (FW-71).
 type vectors struct {
-	Description string            `json:"description"`
-	Overhead    overhead          `json:"overhead"`
-	Classes     []class.Class     `json:"classes"`
-	Smallest    map[string]string `json:"smallest"`
-	Refused     []string          `json:"refused"`
-	Matches     []matchCase       `json:"matches"`
+	Description string                        `json:"description"`
+	Overhead    byConnector[class.Overhead]   `json:"overhead"`
+	Prices      map[string]byConnector[int64] `json:"localnet_prices"`
+	Classes     []class.Class                 `json:"classes"`
+	Smallest    map[string]string             `json:"smallest"`
+	Refused     []string                      `json:"refused"`
+	Matches     []matchCase                   `json:"matches"`
 }
 
-// overhead to zasoby aura-cell i strażnika ponad klasą.
-type overhead struct {
-	MilliCPU  int64 `json:"milli_cpu"`
-	Memory    int64 `json:"memory"`
-	Ephemeral int64 `json:"ephemeral"`
+// byConnector to wartość dla komórki bez łącznika i z łącznikiem.
+type byConnector[T any] struct {
+	Without T `json:"without_connector"`
+	With    T `json:"with_connector"`
 }
 
 // matchCase to zasoby najmu i nazwa klasy, którą one są, albo pusta nazwa.
@@ -43,7 +43,7 @@ type matchCase struct {
 
 const description = "The classes of leases (FW-240...FW-243, AF-Q202, AF-Q217), a closed list in order: the CPU " +
 	"families s, c, g, m, then the GPU models, each family from its smallest class up. Memory, ephemeral disk and " +
-	"card memory are bytes; cpu is milli-vCPU; localnet_price is the most x pays for the class on a localnet, in uact a block, and a GPU class has none. overhead is the resources of aura-cell and of its guard above the class of a cell, and the price counts them (FW-307). smallest is the class each family wakes in (FW-242); refused are " +
+	"card memory are bytes; cpu is milli-vCPU; overhead is the resources of aura-cell and of its guard above the class of a cell, and those of the connector when the service has connections (FW-307, AF-Q335). localnet_prices is the most x pays for a class on a localnet, in uact a block, with that overhead; a GPU class has none. smallest is the class each family wakes in (FW-242); refused are " +
 	"names outside the list; matches are the resources of a lease and the class they are exactly, or none. Go writes the file (go test ./aura/class -update) and checks it; Rust checks its " +
 	"classes against it."
 
@@ -95,9 +95,15 @@ func want() vectors {
 		}
 	}
 
-	over := overhead{MilliCPU: class.OverheadMilliCPU, Memory: class.OverheadMemory, Ephemeral: class.OverheadEphemeral}
+	over := byConnector[class.Overhead]{Without: class.OverheadOf(false), With: class.OverheadOf(true)}
+	prices := map[string]byConnector[int64]{}
+	for _, c := range class.All() {
+		if c.GPU == nil {
+			prices[c.Name] = byConnector[int64]{Without: c.LocalnetPrice(false), With: c.LocalnetPrice(true)}
+		}
+	}
 
-	return vectors{Description: description, Overhead: over, Classes: class.All(), Smallest: smallest, Refused: refused, Matches: matches()}
+	return vectors{Description: description, Overhead: over, Prices: prices, Classes: class.All(), Smallest: smallest, Refused: refused, Matches: matches()}
 }
 
 func TestTheVectorsAreTheClasses(t *testing.T) {
@@ -353,5 +359,19 @@ func TestThePoolOfResourcesFollowsTheirGPUs(t *testing.T) {
 		if got := class.PoolOf(c.GPU != nil); got != c.Pool() {
 			t.Errorf("%s is in the pool %s, its GPUs in %s", c.Name, c.Pool(), got)
 		}
+	}
+}
+
+// The smallest class costs 250 milli-vCPU, 256 MiB of memory and 1024 MiB of disk a block, every cell 150
+// milli-vCPU and 128 MiB of each for aura-cell and its guard, and a connector 50 milli-vCPU and 64 MiB of each.
+func TestTheConnectorIsInThePriceOnlyOfAServiceWithConnections(t *testing.T) {
+	smallest, _ := class.Parse("s-0.25vcpu-256mb")
+	if without, with := smallest.LocalnetPrice(false), smallest.LocalnetPrice(true); without != 1936 || with != 2114 {
+		t.Errorf("the smallest class costs %d and %d", without, with)
+	}
+
+	card, _ := class.Parse("gpu-l4x1-24gb")
+	if card.LocalnetPrice(false) != 0 || card.LocalnetPrice(true) != 0 {
+		t.Error("a class with a card has a price on a localnet")
 	}
 }

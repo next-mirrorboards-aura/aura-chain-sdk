@@ -37,7 +37,9 @@
       "AURA_GUARD_CHAIN",
       "AURA_CELL_LEASE",
       "AURA_CELL_",
-      "KOREA_CALLER_GUARD_TOKEN_FILE"
+      "KOREA_CALLER_GUARD_TOKEN_FILE",
+      "AURA_CONNECTOR_",
+      "AURA_CONNECTOR_OTHER"
     ],
     "envelopes": [
       {
@@ -67,6 +69,10 @@
       {
         "name": "AURA_GUARD_EPOCH",
         "value": "0"
+      },
+      {
+        "name": "AURA_CONNECTOR_LIST",
+        "value": "[{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"files\",\"resource\":7,\"service\":12,\"target\":\"aura/xs3\"}]"
       }
     ],
     "refused_envelopes": [
@@ -183,6 +189,18 @@
         "value": "ababababababababababababababababababababababababababababababab"
       },
       {
+        "name": "AURA_CONNECTOR_LIST",
+        "value": ""
+      },
+      {
+        "name": "AURA_CONNECTOR_LIST",
+        "value": "[]"
+      },
+      {
+        "name": "AURA_CONNECTOR_LIST",
+        "value": "[{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"files\",\"resource\":7,\"service\":12,\"target\":\"aura/xs3\"}] "
+      },
+      {
         "name": "AURA_GUARD_WORKLOAD_DIGEST",
         "value": "ababababababababababababababababababababababababababababababababab"
       },
@@ -252,6 +270,7 @@
         "port": 1024,
         "environment": [],
         "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
+        "connector": false,
         "attributes": {},
         "most_per_block": 1
       },
@@ -285,6 +304,7 @@
           ]
         ],
         "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
+        "connector": false,
         "attributes": {
           "region": "localnet"
         },
@@ -308,6 +328,7 @@
           ]
         ],
         "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
+        "connector": false,
         "attributes": {
           "chain-rpc": "https://rpc.example:26657",
           "region": "eu",
@@ -377,6 +398,7 @@
           ]
         ],
         "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
+        "connector": false,
         "attributes": {
           "chain-rpc": "https://rpc.example:26657",
           "region": "eu",
@@ -388,6 +410,78 @@
       "hash": "09fc77f72405718038dd8d440b8fcf66856bf5d03132992d9249b59632e3dae0",
       "workload": "26900fe7e2ca95be065904380b52d4fcbddca0cfa182cb11f9c89a12b10cebfb",
       "group": "0a04617572611282010a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c78363312260a09636861696e2d727063121968747470733a2f2f7270632e6578616d706c653a3236363537120c0a06726567696f6e12026575120f0a087465652f74797065120363707512090a047a6f6e651201611a690a42080112090a070a0531363030301a100a0e0a0c31333734333839353334373222180a0764656661756c74120d0a0b33343335393733383336382a050a030a0130320010011a210a0475616374121939303030303030303030303030303030303030303030303030"
+    },
+    {
+      "name": "a service with a connection",
+      "order": {
+        "image": "ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "class": "s-0.25vcpu-256mb",
+        "port": 8091,
+        "environment": [
+          [
+            "A",
+            "1"
+          ],
+          [
+            "AURA_CONNECTOR_LIST",
+            "[{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"files\",\"resource\":7,\"service\":12,\"target\":\"aura/xs3\"}]"
+          ],
+          [
+            "AURA_GUARD_UPSTREAM",
+            "127.0.0.1:8091"
+          ],
+          [
+            "AURA_GUARD_EPOCH",
+            "1"
+          ],
+          [
+            "AURA_GUARD_CATALOG_VERSION",
+            "1"
+          ],
+          [
+            "AURA_GUARD_CHAIN_ID",
+            "mirrorboards-localnet"
+          ],
+          [
+            "AURA_GUARD_CHECKPOINT_HASH",
+            "abababababababababababababababababababababababababababababababab"
+          ],
+          [
+            "AURA_GUARD_CHECKPOINT_HEIGHT",
+            "7"
+          ],
+          [
+            "AURA_GUARD_INSTALLATION",
+            "aura-localnet"
+          ],
+          [
+            "AURA_GUARD_SENDER",
+            "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+          ],
+          [
+            "AURA_GUARD_SERVICE_IDENTITY",
+            "mania/echo"
+          ],
+          [
+            "AURA_GUARD_SERVICE_TYPE",
+            "xboards.echo.v1.Echo"
+          ],
+          [
+            "AURA_GUARD_WORKLOAD_DIGEST",
+            "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+          ]
+        ],
+        "auditor": "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63",
+        "connector": true,
+        "attributes": {
+          "region": "localnet"
+        },
+        "most_per_block": 2114
+      },
+      "manifest": "[{\"name\":\"aura\",\"services\":[{\"args\":null,\"command\":null,\"count\":1,\"credentials\":null,\"env\":[\"A=1\",\"AURA_CONNECTOR_LIST=[{\\\"methods\\\":[\\\"/aura.xs3.v1.Bucket/GetObject\\\"],\\\"name\\\":\\\"files\\\",\\\"resource\\\":7,\\\"service\\\":12,\\\"target\\\":\\\"aura/xs3\\\"}]\",\"AURA_GUARD_UPSTREAM=127.0.0.1:8091\",\"AURA_GUARD_EPOCH=1\",\"AURA_GUARD_CATALOG_VERSION=1\",\"AURA_GUARD_CHAIN_ID=mirrorboards-localnet\",\"AURA_GUARD_CHECKPOINT_HASH=abababababababababababababababababababababababababababababababab\",\"AURA_GUARD_CHECKPOINT_HEIGHT=7\",\"AURA_GUARD_INSTALLATION=aura-localnet\",\"AURA_GUARD_SENDER=cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"AURA_GUARD_SERVICE_IDENTITY=mania/echo\",\"AURA_GUARD_SERVICE_TYPE=xboards.echo.v1.Echo\",\"AURA_GUARD_WORKLOAD_DIGEST=5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\"],\"expose\":[{\"endpointSequenceNumber\":0,\"externalPort\":80,\"global\":true,\"hosts\":null,\"httpOptions\":{\"maxBodySize\":1048576,\"nextCases\":[\"error\",\"timeout\"],\"nextTimeout\":0,\"nextTries\":3,\"readTimeout\":60000,\"sendTimeout\":60000},\"ip\":\"\",\"port\":8091,\"proto\":\"TCP\",\"service\":\"\"}],\"image\":\"ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"service\",\"params\":{\"storage\":null,\"tee\":{\"attestation\":true,\"type\":\"cpu\"}},\"resources\":{\"cpu\":{\"units\":{\"val\":\"250\"}},\"endpoints\":[{\"sequence_number\":0}],\"gpu\":{\"units\":{\"val\":\"0\"}},\"id\":1,\"memory\":{\"size\":{\"val\":\"268435456\"}},\"storage\":[{\"name\":\"default\",\"size\":{\"val\":\"1073741824\"}}]}}]}]",
+      "hash": "f95bf8ae6dd3b64d7e924f40748a19ef8364ae5ff35f194c5dc536594d7c7eb0",
+      "workload": "2e2b72b0f3087d4993575fe8cc285e9d3d3a3d2ae02916ae18e40d3dc72abeb0",
+      "group": "0a0461757261126d0a2e0a2c616b6173683133363579766d63347337617764796a336e3273617637786678373661646336646e6d6c78363312160a0e617572612f636f6e6e6563746f7212047472756512120a06726567696f6e12086c6f63616c6e6574120f0a087465652f7479706512036370751a600a3c080112070a050a033235301a0d0a0b0a0932363834333534353622170a0764656661756c74120c0a0a313037333734313832342a050a030a0130320010011a1e0a0475616374121632313134303030303030303030303030303030303030"
     }
   ]
 }

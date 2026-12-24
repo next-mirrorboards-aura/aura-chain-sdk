@@ -15,6 +15,8 @@ import (
 	"unicode/utf8"
 
 	"filippo.io/edwards25519"
+
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/connections"
 )
 
 // Strażnik komórki (K17, FW-306, FW-307): osobny kontener z obrazu aura-cell, który przyjmuje
@@ -62,7 +64,8 @@ const (
 	// `korea_caller`); w komórce ze strażnikiem (Guarded) ustawia ją operator, najemca nie.
 	GuardTokenEnv = "KOREA_CALLER_GUARD_TOKEN_FILE"
 
-	// GuardValueLength to najdłuższa wartość zmiennej koperty strażnika.
+	// GuardValueLength to najdłuższa wartość zmiennej koperty strażnika poza listą połączeń, która ma
+	// własny limit (connections.MostBytes).
 	GuardValueLength = 512
 )
 
@@ -86,10 +89,11 @@ func InGuardEnvelope(entry string) bool {
 	return hasPrefix(entry, guardEnvelopePrefixes)
 }
 
-// GuardEnvelopeNames to zmienne koperty strażnika, które może nieść Cell.spec.guard, rosnąco.
+// GuardEnvelopeNames to zmienne koperty strażnika i łącznika, które może nieść Cell.spec.guard, rosnąco.
 // Pozostałe zmienne konfiguracji strażnika to stałe (GuardConstants) i adres nasłuchu, który
 // ustawia aura-cell.
 var GuardEnvelopeNames = []string{
+	connections.Variable,
 	"AURA_GUARD_AURA",
 	"AURA_GUARD_AURA_RPC",
 	"AURA_GUARD_BODY_TIMEOUT",
@@ -172,16 +176,17 @@ func GuardConstants() []GuardVar {
 // wchodzi do skrótu konfiguracji strażnika.
 var GuardListen = GuardVar{Name: "KOREA_SERVER_LISTEN", Value: fmt.Sprintf("[::]:%d", GuardPort)}
 
-// GuardVar to jedna zmienna koperty strażnika.
+// GuardVar to jedna zmienna koperty strażnika i łącznika. Lista połączeń bywa długa, inne wartości nie.
+// +kubebuilder:validation:XValidation:rule="self.name == 'AURA_CONNECTOR_LIST' || size(self.value) <= 512",message="only the list of connections is longer than 512 characters"
 type GuardVar struct {
 	// Name to nazwa zmiennej z GuardEnvelopeNames.
-	// +kubebuilder:validation:Pattern=`^AURA_GUARD_[A-Z0-9_]+$`
+	// +kubebuilder:validation:Pattern=`^AURA_(GUARD|CONNECTOR)_[A-Z0-9_]+$`
 	// +kubebuilder:validation:MaxLength=64
 	Name string `json:"name"`
 
 	// Value to wartość zmiennej, bez `$`: kubelet rozwija w wartości odwołania `$(ZMIENNA)`
 	// i `$$`, więc strażnik dostałby co innego, niż sprawdza przyjęcie i liczy nadawca.
-	// +kubebuilder:validation:MaxLength=512
+	// +kubebuilder:validation:MaxLength=16384
 	// +kubebuilder:validation:Pattern=`^[^$]*$`
 	Value string `json:"value"`
 }
@@ -232,7 +237,7 @@ func CheckGuard(envelope []GuardVar) error {
 
 		seen[variable.Name] = true
 
-		if variable.Value == "" || len(variable.Value) > GuardValueLength || strings.ContainsAny(variable.Value, "\x00$") {
+		if variable.Value == "" || len(variable.Value) > guardValueLength(variable.Name) || strings.ContainsAny(variable.Value, "\x00$") {
 			return fmt.Errorf("%w: %s", ErrGuardValue, variable.Name)
 		}
 
@@ -267,6 +272,42 @@ func CheckGuard(envelope []GuardVar) error {
 	}
 
 	return nil
+}
+
+// guardValueLength to najdłuższa wartość zmiennej koperty name.
+func guardValueLength(name string) int {
+	if name == connections.Variable {
+		return connections.MostBytes
+	}
+
+	return GuardValueLength
+}
+
+// HasConnector mówi, czy usługa z kopertą envelope ma łącznik: zmienna z listą połączeń jest dokładnie
+// wtedy, gdy jest łącznik (AF-Q335).
+func HasConnector(envelope []GuardVar) bool {
+	return slices.ContainsFunc(envelope, func(variable GuardVar) bool { return variable.Name == connections.Variable })
+}
+
+// ConnectorAttribute i ConnectorOrdered to atrybut zamówienia usługi z łącznikiem i jego jedyna wartość.
+// Provider poznaje z niego narzut komórki (class.OverheadOf), zanim zobaczy manifest, a łańcuch przyjmuje
+// ofertę tylko od providera, który ten atrybut ogłasza. Zamówienie bez łącznika atrybutu nie ma.
+const (
+	ConnectorAttribute = "aura/connector"
+	ConnectorOrdered   = "true"
+)
+
+// ErrConnectorOrder to atrybut ConnectorAttribute z inną wartością niż ConnectorOrdered.
+var ErrConnectorOrder = errors.New("the attribute " + ConnectorAttribute + " of an order is " + ConnectorOrdered + " or is not there")
+
+// OrdersConnector mówi, czy zamówienie jest z łącznikiem: value to wartość atrybutu ConnectorAttribute,
+// a present mówi, czy atrybut jest.
+func OrdersConnector(value string, present bool) (bool, error) {
+	if present && value != ConnectorOrdered {
+		return false, fmt.Errorf("%w, not %q", ErrConnectorOrder, value)
+	}
+
+	return present, nil
 }
 
 // GuardUpstreamOf to adres programu za strażnikiem w komórce usługi, która wystawia port port:
@@ -423,11 +464,18 @@ func (f Form) refusal(value string) string {
 //   - liczby: zapis dziesiętny bez znaku i zer wiodących (`0` sam), w zakresie zmiennej;
 //   - czasy (`*_TIMEOUT`, `ROOT_REFRESH`): liczba od 1 bez zer wiodących i jednostka `ms`, `s`
 //     albo `m`, najwyżej doba (GuardMostDuration), w największej jednostce, która ją dzieli;
+//   - lista połączeń: jedyny zapis pakietu connections;
 //   - tekst: UTF-8 bez białych znaków Unicode na brzegach; typ usługi inny niż GuardServiceName.
 //
 // Wartość przycięta albo przepisana przez czytającego miałaby drugi zapis i drugi skrót.
 func GuardForm(name string) Form {
 	switch name {
+	case connections.Variable:
+		return Form{what: "the one form of a list of at least one connection", takes: func(value string) bool {
+			_, err := connections.Decode(value)
+
+			return err == nil
+		}}
 	case "AURA_GUARD_CHECKPOINT_HASH", GuardWorkloadDigest:
 		return Form{what: "64 lowercase hex digits", takes: isDigest}
 	case "AURA_GUARD_OPERATOR", "AURA_GUARD_SENDER":

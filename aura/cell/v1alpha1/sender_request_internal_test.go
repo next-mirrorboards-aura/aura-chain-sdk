@@ -188,22 +188,22 @@ func TestARequestOfTheSenderHasTheShapeOfItsRoute(t *testing.T) {
 	private, key := senderPair(t, 1)
 	run := strings.Repeat("a", 32)
 	for name, r := range map[string]SenderRequest{
-		"no chain":             {Lease: "o/1/1/1/p", Service: "s", Route: SenderGuard},
-		"no lease":             {ChainID: "c", Service: "s", Route: SenderGuard},
-		"a lease of four":      {ChainID: "c", Lease: "o/1/1/1", Service: "s", Route: SenderGuard},
-		"a lease with a zero":  {ChainID: "c", Lease: "o/01/1/1/p", Service: "s", Route: SenderGuard},
-		"a service up a path":  {ChainID: "c", Lease: "o/1/1/1/p", Service: "../s", Route: SenderGuard},
-		"a pod up a path":      {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Pod: "../p", Run: run, Body: []byte("b")},
-		"a pod with a line":    {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Pod: "p\n", Run: run, Body: []byte("b")},
-		"no service":           {ChainID: "c", Lease: "o/1/1/1/p", Route: SenderGuard},
-		"unknown route":        {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: "logs"},
-		"an envelope of a pod": {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderGuard, Pod: "p"},
-		"a stream of a run":    {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderCells, Run: run},
-		"a stream with a body": {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderCells, Body: []byte("b")},
-		"a quote of no pod":    {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Run: run, Body: []byte("b")},
-		"a quote of no run":    {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Pod: "p", Run: "r", Body: []byte("b")},
-		"no package":           {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderSecrets, Pod: "p", Run: run},
-		"a package over 4 KiB": {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderSecrets, Pod: "p", Run: run, Body: make([]byte, MostPackageBytes+1)},
+		"no chain":                {Lease: "o/1/1/1/p", Service: "s", Route: SenderGuard},
+		"no lease":                {ChainID: "c", Service: "s", Route: SenderGuard},
+		"a lease of four":         {ChainID: "c", Lease: "o/1/1/1", Service: "s", Route: SenderGuard},
+		"a lease with a zero":     {ChainID: "c", Lease: "o/01/1/1/p", Service: "s", Route: SenderGuard},
+		"a service up a path":     {ChainID: "c", Lease: "o/1/1/1/p", Service: "../s", Route: SenderGuard},
+		"a pod up a path":         {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Pod: "../p", Run: run, Body: []byte("b")},
+		"a pod with a line":       {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Pod: "p\n", Run: run, Body: []byte("b")},
+		"no service":              {ChainID: "c", Lease: "o/1/1/1/p", Route: SenderGuard},
+		"unknown route":           {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: "logs"},
+		"an envelope of a pod":    {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderGuard, Pod: "p"},
+		"a stream of a run":       {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderCells, Run: run},
+		"a stream with a body":    {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderCells, Body: []byte("b")},
+		"a quote of no pod":       {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Run: run, Body: []byte("b")},
+		"a quote of no run":       {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderQuote, Pod: "p", Run: "r", Body: []byte("b")},
+		"no package":              {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderSecrets, Pod: "p", Run: run},
+		"a package over the most": {ChainID: "c", Lease: "o/1/1/1/p", Service: "s", Route: SenderSecrets, Pod: "p", Run: run, Body: make([]byte, MostPackageBytes+1)},
 	} {
 		if _, err := r.Authorize(private, time.Unix(1766416000, 0)); !errors.Is(err, ErrSenderRequest) {
 			t.Errorf("%s: %v", name, err)

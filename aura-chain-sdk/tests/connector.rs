@@ -2,9 +2,10 @@
 
 #![cfg(feature = "secrets")]
 
-use aura_chain_sdk::cell::connections::{Connection, Connections};
+use aura_chain_sdk::cell::connections::{Connection, Connections, MOST_CONNECTIONS};
 use aura_chain_sdk::cell::connector::{
-    ConnectorError, ConnectorKeys, KEYS_FOR, MOST_EPOCHS, WITHHELD_REASONS, expires_at,
+    CONNECTOR_SECRET, ConnectorError, ConnectorKeys, KEYS_FOR, MOST_DELEGATION_BYTES, MOST_EPOCHS,
+    WITHHELD_REASONS, expires_at,
 };
 use aura_chain_sdk::proto::aura::cell::v1::ConnectorSecrets;
 use aura_chain_sdk::proto::aura::keys::v1::{Keyless, OpenKey, ResourceKey, Withheld};
@@ -170,8 +171,7 @@ fn the_part_speaks_of_the_resources_of_the_list_and_of_no_other() {
     ]))
     .unwrap();
     for resources in [
-        &[][..],
-        &[None],
+        &[None][..],
         &[Some(11), Some(13), Some(15)],
         &[Some(12), Some(13), Some(15)],
         &[Some(11), Some(12), Some(13)],
@@ -189,7 +189,6 @@ fn the_part_speaks_of_the_resources_of_the_list_and_of_no_other() {
     whole.keyless.clear();
     let whole = ConnectorKeys::new(whole, SENT).unwrap();
     whole.fits(&list(&[None])).unwrap();
-    assert_eq!(whole.fits(&list(&[])), Err(ConnectorError::List));
 }
 
 #[test]
@@ -369,5 +368,36 @@ fn what_is_printed_has_no_key() {
             "ConnectorKeys {{ resources: [11, 13, 12, 15], expires_at: {}, .. }}",
             SENT + KEYS_FOR
         )
+    );
+}
+
+/// The largest part of a connector fits a secret and its package: no list a person approves is one
+/// whose keys cannot be delivered.
+#[test]
+fn the_largest_part_fits_the_package_and_a_longer_delegation_is_refused() {
+    use aura_chain_sdk::secrets::{MOST_SECRET_BYTES, STATE_KEY_BYTES, STATE_KEY_SECRET, Secrets};
+    use zeroize::Zeroizing;
+
+    let first = u64::MAX - MOST_EPOCHS as u64 + 1;
+    let numbered = |index| resource(u64::MAX - index, first..=u64::MAX);
+    let mut most = ConnectorSecrets {
+        delegation: vec![1; MOST_DELEGATION_BYTES],
+        resource_keys: (0..MOST_CONNECTIONS as u64).rev().map(numbered).collect(),
+        withheld: Vec::new(),
+        keyless: Vec::new(),
+        ..secrets()
+    };
+    let bytes = ConnectorKeys::new(most.clone(), SENT).unwrap().encode();
+    assert!(bytes.len() <= MOST_SECRET_BYTES, "{}", bytes.len());
+    let mut package = Secrets::new();
+    package.insert(CONNECTOR_SECRET, bytes).unwrap();
+    package
+        .insert(STATE_KEY_SECRET, Zeroizing::new(vec![1; STATE_KEY_BYTES]))
+        .unwrap();
+
+    most.delegation.push(1);
+    assert_eq!(
+        ConnectorKeys::new(most, SENT).err(),
+        Some(ConnectorError::Delegation)
     );
 }

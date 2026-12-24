@@ -10,7 +10,7 @@ An implementation independent of the Rust code (cell::guard_config) and the Go c
 The hash is SHA-256 of TAG and the CBOR map name -> value of the variables with one of PREFIXES,
 keys and values text strings with the shortest heads, keys in the order of their encoded bytes; a
 name given twice counts with its last value. A variable of FAMILIES that is neither in the hash nor
-on the list OUTSIDE is refused: a case names it instead of a hash.
+on the list OUTSIDE of its kind of guard is refused: a case names it instead of a hash.
 """
 
 import hashlib
@@ -23,24 +23,29 @@ TAG = b"aura-cell/v1/guard-config"
 PREFIXES = ("AURA_CONNECTOR_", "AURA_GUARD_", "KOREA_CALLER_", "KOREA_SERVER_")
 # Every variable of these families is in the hash, on the list OUTSIDE with its reason, or refused.
 FAMILIES = ("AURA_", "KOREA_")
+# The guard of a cell and the guard of a shared service each have their own list.
 OUTSIDE = {
-    "AURA_CELL_DEV": "where the cell takes its report from: the sender reads it from the report",
-    "AURA_CELL_GUARD_MEMORY": "the memory limit of the container, from the class of the lease",
-    "AURA_CELL_GUARD_PORT": "read only by a build for tests",
-    "AURA_CELL_GUARD_USER": "read only by a build for tests",
-    "AURA_CELL_LEASE": "the binding names the lease itself",
-    "AURA_CELL_MANIFEST_SERVICE": "the binding names the service of the manifest itself",
-    "AURA_CELL_MOUNT_CONFIGFS": "where the cell takes its report from: the sender reads it from the report",
-    "AURA_CELL_POD_PROBES": "read only by a build for tests",
-    "AURA_CELL_PORT": "read only by a build for tests",
-    "AURA_CELL_PROBE_PORT": "read only by a build for tests",
-    "AURA_CELL_SOCKET": "read only by a build for tests",
-    "AURA_SHARED_ADDRESS": "the binding names the address itself",
-    "AURA_SHARED_LEDGER_SOCKET": "a path on the machine of the provider",
-    "AURA_SHARED_MEMORY": "the memory the provider gives the guard",
-    "AURA_SHARED_PLACE": "the binding names the place itself",
-    "AURA_SHARED_SEALING_KEY": "the binding names the sealing key itself",
-    "AURA_SHARED_STATE_KEY_FILE": "a path on the machine of the provider",
+    "cell": {
+        "AURA_CELL_DEV": "where the cell takes its report from: the sender reads it from the report",
+        "AURA_CELL_GUARD_MEMORY": "the limit of memory the guard plans its own bounds from: a wrong one only stops the guard, which the provider can do anyway",
+        "AURA_CELL_GUARD_PORT": "read only by a build for tests",
+        "AURA_CELL_GUARD_USER": "read only by a build for tests",
+        "AURA_CELL_LEASE": "the binding names the lease itself",
+        "AURA_CELL_MANIFEST_SERVICE": "the binding names the service of the manifest itself",
+        "AURA_CELL_MOUNT_CONFIGFS": "only whether the cell mounts the file system the kernel gives the report through: the report itself is signed by the hardware",
+        "AURA_CELL_POD_PROBES": "read only by a build for tests",
+        "AURA_CELL_PORT": "read only by a build for tests",
+        "AURA_CELL_PROBE_PORT": "read only by a build for tests",
+        "AURA_CELL_SOCKET": "read only by a build for tests",
+    },
+    "shared": {
+        "AURA_SHARED_ADDRESS": "the binding names the address itself",
+        "AURA_SHARED_LEDGER_SOCKET": "a path on the machine of the provider",
+        "AURA_SHARED_MEMORY": "the limit of memory the guard plans its own bounds from: a wrong one only stops the guard, which the provider can do anyway",
+        "AURA_SHARED_PLACE": "the binding names the place itself",
+        "AURA_SHARED_SEALING_KEY": "the binding names the sealing key itself",
+        "AURA_SHARED_STATE_KEY_FILE": "a path on the machine of the provider",
+    },
 }
 
 
@@ -62,12 +67,12 @@ def text(value):
     return head(3, len(data)) + data
 
 
-def config_hash(variables):
+def config_hash(guard, variables):
     taken = {}
     for name, value in variables:
         if name.startswith(PREFIXES):
             taken[name] = value
-        elif name.startswith(FAMILIES) and name not in OUTSIDE:
+        elif name.startswith(FAMILIES) and name not in OUTSIDE[guard]:
             return {"refused": name}
     entries = sorted((text(name), text(value)) for name, value in taken.items())
     encoded = head(5, len(entries)) + b"".join(name + value for name, value in entries)
@@ -101,8 +106,8 @@ CASES = [
     ("a name given twice counts with its last value", [["AURA_GUARD_EPOCH", "1"], ["AURA_GUARD_EPOCH", "2"]]),
     ("a connection to one resource", [["AURA_GUARD_EPOCH", "1"], ["AURA_CONNECTOR_LIST", LIST % ""]]),
     ("the same connections and one more resource", [["AURA_GUARD_EPOCH", "1"], ["AURA_CONNECTOR_LIST", LIST % MORE]]),
-    ("no connections", [["AURA_GUARD_EPOCH", "1"], ["AURA_CONNECTOR_LIST", "[]"]]),
-    ("the variables outside the hash do not change it", [["AURA_GUARD_EPOCH", "1"]] + [[name, "1"] for name in OUTSIDE]),
+    ("the variables outside the hash of a cell", [["AURA_GUARD_EPOCH", "1"]] + [[name, "1"] for name in OUTSIDE["cell"]]),
+    ("the variables outside the hash of a shared service", [["AURA_GUARD_EPOCH", "1"]] + [[name, "1"] for name in OUTSIDE["shared"]]),
     ("a variable of the family outside every list", [["AURA_GUARD_EPOCH", "1"], ["AURA_CELL_OTHER", "1"]]),
     ("a variable whose name only starts like one outside the hash", [["AURA_CELL_LEASE_TOO", "1"]]),
     ("a prefix without its last mark", [["AURA_CONNECTORLIST", "[]"]]),
@@ -114,8 +119,11 @@ CASES = [
 def vectors():
     return {
         "about": "The hash of the explicit configuration of the guard (FW-306). Written by testdata/gen/guard_config.py; Rust (cell::guard_config::GuardConfig) and Go (v1alpha1.GuardConfigHash) check it.",
-        "outside": [{"name": name, "why": why} for name, why in OUTSIDE.items()],
-        "cases": [{"name": name, "variables": variables} | config_hash(variables) for name, variables in CASES],
+        "outside": {guard: [{"name": name, "why": why} for name, why in of.items()] for guard, of in OUTSIDE.items()},
+        "cases": [
+            {"name": name, "variables": variables, **{guard: config_hash(guard, variables) for guard in OUTSIDE}}
+            for name, variables in CASES
+        ],
     }
 
 

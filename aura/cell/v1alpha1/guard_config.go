@@ -18,47 +18,62 @@ const GuardConfigTag = "aura-cell/v1/guard-config"
 var guardConfigPrefixes = []string{"AURA_CONNECTOR_", "AURA_GUARD_", "KOREA_CALLER_", "KOREA_SERVER_"}
 
 // ownPrefixes to rodziny nazw, z których skrót zna każdą zmienną: obejmuje ją, ma na liście
-// OutsideTheHash albo odmawia.
+// OutsideTheHash swojego strażnika albo odmawia.
 var ownPrefixes = []string{"AURA_", "KOREA_"}
 
+// GuardOf mówi, czyj strażnik ma konfigurację: każdy ma własną listę zmiennych poza skrótem
+// (OutsideTheHash), więc zmienna jednego jest u drugiego odmową.
+type GuardOf string
+
+const (
+	// GuardOfCell to strażnik komórki poufnej.
+	GuardOfCell GuardOf = "cell"
+	// GuardOfShared to strażnik wspólnej usługi na miejscu u providera (FW-327).
+	GuardOfShared GuardOf = "shared"
+)
+
 // OutsideTheHash to zmienne poza skrótem konfiguracji strażnika i powód każdej, te same co w Ruście
-// (cell::guard_config::OUTSIDE_THE_HASH) i w testdata/cell/guard-config.json.
-var OutsideTheHash = map[string]string{
-	"AURA_CELL_DEV":              "where the cell takes its report from: the sender reads it from the report",
-	"AURA_CELL_GUARD_MEMORY":     "the memory limit of the container, from the class of the lease",
-	"AURA_CELL_GUARD_PORT":       "read only by a build for tests",
-	"AURA_CELL_GUARD_USER":       "read only by a build for tests",
-	"AURA_CELL_LEASE":            "the binding names the lease itself",
-	"AURA_CELL_MANIFEST_SERVICE": "the binding names the service of the manifest itself",
-	"AURA_CELL_MOUNT_CONFIGFS":   "where the cell takes its report from: the sender reads it from the report",
-	"AURA_CELL_POD_PROBES":       "read only by a build for tests",
-	"AURA_CELL_PORT":             "read only by a build for tests",
-	"AURA_CELL_PROBE_PORT":       "read only by a build for tests",
-	"AURA_CELL_SOCKET":           "read only by a build for tests",
-	"AURA_SHARED_ADDRESS":        "the binding names the address itself",
-	"AURA_SHARED_LEDGER_SOCKET":  "a path on the machine of the provider",
-	"AURA_SHARED_MEMORY":         "the memory the provider gives the guard",
-	"AURA_SHARED_PLACE":          "the binding names the place itself",
-	"AURA_SHARED_SEALING_KEY":    "the binding names the sealing key itself",
-	"AURA_SHARED_STATE_KEY_FILE": "a path on the machine of the provider",
+// (cell::guard_config::GuardOf::outside) i w testdata/cell/guard-config.json.
+var OutsideTheHash = map[GuardOf]map[string]string{
+	GuardOfCell: {
+		"AURA_CELL_DEV":              "where the cell takes its report from: the sender reads it from the report",
+		"AURA_CELL_GUARD_MEMORY":     "the limit of memory the guard plans its own bounds from: a wrong one only stops the guard, which the provider can do anyway",
+		"AURA_CELL_GUARD_PORT":       "read only by a build for tests",
+		"AURA_CELL_GUARD_USER":       "read only by a build for tests",
+		"AURA_CELL_LEASE":            "the binding names the lease itself",
+		"AURA_CELL_MANIFEST_SERVICE": "the binding names the service of the manifest itself",
+		"AURA_CELL_MOUNT_CONFIGFS":   "only whether the cell mounts the file system the kernel gives the report through: the report itself is signed by the hardware",
+		"AURA_CELL_POD_PROBES":       "read only by a build for tests",
+		"AURA_CELL_PORT":             "read only by a build for tests",
+		"AURA_CELL_PROBE_PORT":       "read only by a build for tests",
+		"AURA_CELL_SOCKET":           "read only by a build for tests",
+	},
+	GuardOfShared: {
+		"AURA_SHARED_ADDRESS":        "the binding names the address itself",
+		"AURA_SHARED_LEDGER_SOCKET":  "a path on the machine of the provider",
+		"AURA_SHARED_MEMORY":         "the limit of memory the guard plans its own bounds from: a wrong one only stops the guard, which the provider can do anyway",
+		"AURA_SHARED_PLACE":          "the binding names the place itself",
+		"AURA_SHARED_SEALING_KEY":    "the binding names the sealing key itself",
+		"AURA_SHARED_STATE_KEY_FILE": "a path on the machine of the provider",
+	},
 }
 
 // ErrNotInTheHash to zmienna, której skrót konfiguracji nie zna: zmieniłaby strażnika albo łącznik,
 // a skrót nie.
 var ErrNotInTheHash = errors.New("neither in the hash of the configuration of the guard nor on the list of variables outside it")
 
-// GuardConfigHash to skrót jawnej konfiguracji strażnika ze zmiennych variables, ten sam co
+// GuardConfigHash to skrót jawnej konfiguracji strażnika of ze zmiennych variables, ten sam co
 // w Ruście (cell::guard_config::GuardConfig::hash): SHA-256(GuardConfigTag ‖ CBOR mapy nazwa →
 // wartość) w kodowaniu deterministycznym. Zmienna z rodziny ownPrefixes, której nie ma ani
 // w skrócie, ani na liście OutsideTheHash, to ErrNotInTheHash: skrót niczego nie pomija po cichu.
 // Plik testdata/cell/guard-config.json przypina oba. Nazwa podana dwa razy liczy się ostatnią
 // wartością, jak w mapie Rusta.
-func GuardConfigHash(variables []GuardVar) ([32]byte, error) {
+func GuardConfigHash(of GuardOf, variables []GuardVar) ([32]byte, error) {
 	taken := map[string]string{}
 	for _, variable := range variables {
 		if hasPrefix(variable.Name, guardConfigPrefixes) {
 			taken[variable.Name] = variable.Value
-		} else if _, outside := OutsideTheHash[variable.Name]; !outside && hasPrefix(variable.Name, ownPrefixes) {
+		} else if _, outside := OutsideTheHash[of][variable.Name]; !outside && hasPrefix(variable.Name, ownPrefixes) {
 			return [32]byte{}, fmt.Errorf("%s is %w", variable.Name, ErrNotInTheHash)
 		}
 	}
@@ -96,7 +111,7 @@ func CellGuardConfigHash(envelope []GuardVar, endpoints map[string]string) ([32]
 	variables = append(variables, GuardConstants()...)
 	variables = append(variables, GuardListen)
 
-	return GuardConfigHash(variables)
+	return GuardConfigHash(GuardOfCell, variables)
 }
 
 // ConfigHash to skrót konfiguracji strażnika usługi g w komórce providera z punktami endpoints

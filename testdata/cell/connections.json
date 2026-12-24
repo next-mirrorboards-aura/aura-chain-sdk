@@ -1,11 +1,6 @@
 {
   "accepted": [
     {
-      "name": "no connection",
-      "list": "[]",
-      "services": []
-    },
-    {
       "name": "a resource",
       "list": "[{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"data\",\"resource\":17,\"service\":12,\"target\":\"mania/xs3\"}]",
       "services": [
@@ -73,6 +68,10 @@
     {
       "name": "nothing",
       "list": ""
+    },
+    {
+      "name": "no connection",
+      "list": "[]"
     },
     {
       "name": "null",

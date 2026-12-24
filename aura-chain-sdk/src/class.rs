@@ -93,20 +93,31 @@ pub struct Class {
     pub dedicated_cpu: bool,
     /// Karty klasy GPU, `None` w klasie CPU.
     pub gpu: Option<Gpu>,
-    /// Najwyższa cena najmu komórki poufnej tej klasy na localnecie, w uact za blok: tyle, ile bierze
-    /// jego provider, razem z narzutem ([`OVERHEAD_MILLI_CPU`]). Za zwykłą komórkę, która jej nie dostaje, bierze
-    /// o te zasoby mniej. `None` w klasie GPU, której localnet nie ma. Cennika innych sieci tu nie ma.
-    pub localnet_price: Option<u64>,
 }
 
-/// Narzut ponad klasą komórki, czyli zasoby kontenera `aura-cell` i kontenera strażnika razem:
-/// operator daje je kontenerom, spis providera je rezerwuje, a cena najmu je liczy, dziś tylko
-/// w komórce poufnej (FW-307). Tu tysięczne vCPU.
-pub const OVERHEAD_MILLI_CPU: u64 = 150;
-/// Pamięć narzutu w bajtach.
-pub const OVERHEAD_MEMORY: u64 = 128 * MIB;
-/// Dysk tymczasowy narzutu w bajtach.
-pub const OVERHEAD_EPHEMERAL: u64 = 128 * MIB;
+/// Zasoby, które operator dokłada podowi komórki poufnej ponad jej klasę (FW-307): daje je swoim
+/// kontenerom, spis providera je rezerwuje, a cena najmu je liczy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Overhead {
+    /// vCPU w tysięcznych.
+    pub milli_cpu: u64,
+    /// Pamięć w bajtach.
+    pub memory: u64,
+    /// Dysk tymczasowy w bajtach.
+    pub ephemeral: u64,
+}
+
+/// Narzut komórki poufnej: `aura-cell` i strażnik zawsze, a łącznik tylko przy usłudze z listą połączeń
+/// (`connector`, AF-Q335). Provider poznaje go z zamówienia
+/// ([`crate::manifest::CONNECTOR_ATTRIBUTE`]), zanim zobaczy manifest.
+pub const fn overhead(connector: bool) -> Overhead {
+    let connectors = connector as u64;
+    Overhead {
+        milli_cpu: 150 + 50 * connectors,
+        memory: (128 + 64 * connectors) * MIB,
+        ephemeral: (128 + 64 * connectors) * MIB,
+    }
+}
 
 /// Karty klasy GPU.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +147,17 @@ pub struct Resources {
 pub struct NoClass(pub Resources);
 
 impl Class {
+    /// Najwyższa cena najmu komórki poufnej tej klasy na localnecie, w uact za blok: tyle, ile bierze jego
+    /// provider, razem z narzutem ([`overhead`]). Provider localnetu bierze 1 uact za milicpu i za każdy
+    /// MiB pamięci i dysku. `None` w klasie GPU, której localnet nie ma. Cennika innych sieci tu nie ma.
+    pub fn localnet_price(&self, connector: bool) -> Option<u64> {
+        let over = overhead(connector);
+        let bytes = self.memory + over.memory + self.ephemeral + over.ephemeral;
+        self.gpu
+            .is_none()
+            .then(|| self.milli_cpu + over.milli_cpu + bytes / MIB)
+    }
+
     /// Zasoby klasy.
     pub fn resources(&self) -> Resources {
         Resources {
@@ -191,13 +213,6 @@ fn build() -> Vec<Class> {
                 ephemeral,
                 dedicated_cpu: f.dedicated_cpu,
                 gpu: None,
-                // Provider localnetu bierze 1 uact za milicpu i za każdy MiB pamięci i dysku, razem
-                // z zasobami `aura-cell`.
-                localnet_price: Some(
-                    milli
-                        + OVERHEAD_MILLI_CPU
-                        + (memory + OVERHEAD_MEMORY + ephemeral + OVERHEAD_EPHEMERAL) / MIB,
-                ),
             });
         }
     }
@@ -216,7 +231,6 @@ fn build() -> Vec<Class> {
                     cards,
                     card_memory: g.card_memory,
                 }),
-                localnet_price: None,
             });
         }
     }

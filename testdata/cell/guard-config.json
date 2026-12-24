@@ -1,80 +1,89 @@
 {
   "about": "The hash of the explicit configuration of the guard (FW-306). Written by testdata/gen/guard_config.py; Rust (cell::guard_config::GuardConfig) and Go (v1alpha1.GuardConfigHash) check it.",
-  "outside": [
-    {
-      "name": "AURA_CELL_DEV",
-      "why": "where the cell takes its report from: the sender reads it from the report"
-    },
-    {
-      "name": "AURA_CELL_GUARD_MEMORY",
-      "why": "the memory limit of the container, from the class of the lease"
-    },
-    {
-      "name": "AURA_CELL_GUARD_PORT",
-      "why": "read only by a build for tests"
-    },
-    {
-      "name": "AURA_CELL_GUARD_USER",
-      "why": "read only by a build for tests"
-    },
-    {
-      "name": "AURA_CELL_LEASE",
-      "why": "the binding names the lease itself"
-    },
-    {
-      "name": "AURA_CELL_MANIFEST_SERVICE",
-      "why": "the binding names the service of the manifest itself"
-    },
-    {
-      "name": "AURA_CELL_MOUNT_CONFIGFS",
-      "why": "where the cell takes its report from: the sender reads it from the report"
-    },
-    {
-      "name": "AURA_CELL_POD_PROBES",
-      "why": "read only by a build for tests"
-    },
-    {
-      "name": "AURA_CELL_PORT",
-      "why": "read only by a build for tests"
-    },
-    {
-      "name": "AURA_CELL_PROBE_PORT",
-      "why": "read only by a build for tests"
-    },
-    {
-      "name": "AURA_CELL_SOCKET",
-      "why": "read only by a build for tests"
-    },
-    {
-      "name": "AURA_SHARED_ADDRESS",
-      "why": "the binding names the address itself"
-    },
-    {
-      "name": "AURA_SHARED_LEDGER_SOCKET",
-      "why": "a path on the machine of the provider"
-    },
-    {
-      "name": "AURA_SHARED_MEMORY",
-      "why": "the memory the provider gives the guard"
-    },
-    {
-      "name": "AURA_SHARED_PLACE",
-      "why": "the binding names the place itself"
-    },
-    {
-      "name": "AURA_SHARED_SEALING_KEY",
-      "why": "the binding names the sealing key itself"
-    },
-    {
-      "name": "AURA_SHARED_STATE_KEY_FILE",
-      "why": "a path on the machine of the provider"
-    }
-  ],
+  "outside": {
+    "cell": [
+      {
+        "name": "AURA_CELL_DEV",
+        "why": "where the cell takes its report from: the sender reads it from the report"
+      },
+      {
+        "name": "AURA_CELL_GUARD_MEMORY",
+        "why": "the limit of memory the guard plans its own bounds from: a wrong one only stops the guard, which the provider can do anyway"
+      },
+      {
+        "name": "AURA_CELL_GUARD_PORT",
+        "why": "read only by a build for tests"
+      },
+      {
+        "name": "AURA_CELL_GUARD_USER",
+        "why": "read only by a build for tests"
+      },
+      {
+        "name": "AURA_CELL_LEASE",
+        "why": "the binding names the lease itself"
+      },
+      {
+        "name": "AURA_CELL_MANIFEST_SERVICE",
+        "why": "the binding names the service of the manifest itself"
+      },
+      {
+        "name": "AURA_CELL_MOUNT_CONFIGFS",
+        "why": "only whether the cell mounts the file system the kernel gives the report through: the report itself is signed by the hardware"
+      },
+      {
+        "name": "AURA_CELL_POD_PROBES",
+        "why": "read only by a build for tests"
+      },
+      {
+        "name": "AURA_CELL_PORT",
+        "why": "read only by a build for tests"
+      },
+      {
+        "name": "AURA_CELL_PROBE_PORT",
+        "why": "read only by a build for tests"
+      },
+      {
+        "name": "AURA_CELL_SOCKET",
+        "why": "read only by a build for tests"
+      }
+    ],
+    "shared": [
+      {
+        "name": "AURA_SHARED_ADDRESS",
+        "why": "the binding names the address itself"
+      },
+      {
+        "name": "AURA_SHARED_LEDGER_SOCKET",
+        "why": "a path on the machine of the provider"
+      },
+      {
+        "name": "AURA_SHARED_MEMORY",
+        "why": "the limit of memory the guard plans its own bounds from: a wrong one only stops the guard, which the provider can do anyway"
+      },
+      {
+        "name": "AURA_SHARED_PLACE",
+        "why": "the binding names the place itself"
+      },
+      {
+        "name": "AURA_SHARED_SEALING_KEY",
+        "why": "the binding names the sealing key itself"
+      },
+      {
+        "name": "AURA_SHARED_STATE_KEY_FILE",
+        "why": "a path on the machine of the provider"
+      }
+    ]
+  },
   "cases": [
     {
       "name": "nothing",
       "variables": [],
-      "hash": "8a473938172c3e7495d7c9fc55e9e6f461a2fee85e63c567177e18c01eb0c5e6"
+      "cell": {
+        "hash": "8a473938172c3e7495d7c9fc55e9e6f461a2fee85e63c567177e18c01eb0c5e6"
+      },
+      "shared": {
+        "hash": "8a473938172c3e7495d7c9fc55e9e6f461a2fee85e63c567177e18c01eb0c5e6"
+      }
     },
     {
       "name": "one variable",
@@ -84,7 +93,12 @@
           "1"
         ]
       ],
-      "hash": "6136bad6905c3907357395ad0ab08ed8e7a0bc78691ded6c4a7be225583bc74f"
+      "cell": {
+        "hash": "6136bad6905c3907357395ad0ab08ed8e7a0bc78691ded6c4a7be225583bc74f"
+      },
+      "shared": {
+        "hash": "6136bad6905c3907357395ad0ab08ed8e7a0bc78691ded6c4a7be225583bc74f"
+      }
     },
     {
       "name": "variables of every prefix and one that is not the guard's",
@@ -106,7 +120,12 @@
           "/run/aura-guard/guard/token"
         ]
       ],
-      "hash": "f3341b06a4ea752aaaece4b0ca7f284627ea61379dde33193aef381ba7c06e8e"
+      "cell": {
+        "hash": "f3341b06a4ea752aaaece4b0ca7f284627ea61379dde33193aef381ba7c06e8e"
+      },
+      "shared": {
+        "hash": "f3341b06a4ea752aaaece4b0ca7f284627ea61379dde33193aef381ba7c06e8e"
+      }
     },
     {
       "name": "a value of 300 bytes and one beyond ASCII",
@@ -120,7 +139,12 @@
           "zażółć"
         ]
       ],
-      "hash": "d986380849a2cd92025d4efd1ba173df288369645d23320bf30a102588133be7"
+      "cell": {
+        "hash": "d986380849a2cd92025d4efd1ba173df288369645d23320bf30a102588133be7"
+      },
+      "shared": {
+        "hash": "d986380849a2cd92025d4efd1ba173df288369645d23320bf30a102588133be7"
+      }
     },
     {
       "name": "a name of 24 bytes sorts after a shorter one by its longer head",
@@ -134,7 +158,12 @@
           "b"
         ]
       ],
-      "hash": "daa1e8b2a3ab712b7aa98716ff44cf5ffde83bfdad5dc34687523a8246a463ed"
+      "cell": {
+        "hash": "daa1e8b2a3ab712b7aa98716ff44cf5ffde83bfdad5dc34687523a8246a463ed"
+      },
+      "shared": {
+        "hash": "daa1e8b2a3ab712b7aa98716ff44cf5ffde83bfdad5dc34687523a8246a463ed"
+      }
     },
     {
       "name": "a name given twice counts with its last value",
@@ -148,7 +177,12 @@
           "2"
         ]
       ],
-      "hash": "73c6c9a4ed1015c6c034e6f6261fcedbd0c7c05870ea19f5d68cd0ed58417737"
+      "cell": {
+        "hash": "73c6c9a4ed1015c6c034e6f6261fcedbd0c7c05870ea19f5d68cd0ed58417737"
+      },
+      "shared": {
+        "hash": "73c6c9a4ed1015c6c034e6f6261fcedbd0c7c05870ea19f5d68cd0ed58417737"
+      }
     },
     {
       "name": "a connection to one resource",
@@ -162,7 +196,12 @@
           "[{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"files\",\"resource\":7,\"service\":12,\"target\":\"aura/xs3\"}]"
         ]
       ],
-      "hash": "85bb6c9afdf3ac95eb423c41ed44ac83d1d2265498b3664c6a0231bccb2e0d2f"
+      "cell": {
+        "hash": "85bb6c9afdf3ac95eb423c41ed44ac83d1d2265498b3664c6a0231bccb2e0d2f"
+      },
+      "shared": {
+        "hash": "85bb6c9afdf3ac95eb423c41ed44ac83d1d2265498b3664c6a0231bccb2e0d2f"
+      }
     },
     {
       "name": "the same connections and one more resource",
@@ -176,24 +215,15 @@
           "[{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"files\",\"resource\":7,\"service\":12,\"target\":\"aura/xs3\"},{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"other\",\"resource\":8,\"service\":12,\"target\":\"aura/xs3\"}]"
         ]
       ],
-      "hash": "03240792c78b5b3c6893ac6acca0489397af3a8ec96704f9bb09a7d733f9a71d"
+      "cell": {
+        "hash": "03240792c78b5b3c6893ac6acca0489397af3a8ec96704f9bb09a7d733f9a71d"
+      },
+      "shared": {
+        "hash": "03240792c78b5b3c6893ac6acca0489397af3a8ec96704f9bb09a7d733f9a71d"
+      }
     },
     {
-      "name": "no connections",
-      "variables": [
-        [
-          "AURA_GUARD_EPOCH",
-          "1"
-        ],
-        [
-          "AURA_CONNECTOR_LIST",
-          "[]"
-        ]
-      ],
-      "hash": "5732188857c44f20f1fb1223b7df243a42bc49bb587e69b573f17a1ddca32e7b"
-    },
-    {
-      "name": "the variables outside the hash do not change it",
+      "name": "the variables outside the hash of a cell",
       "variables": [
         [
           "AURA_GUARD_EPOCH",
@@ -242,6 +272,21 @@
         [
           "AURA_CELL_SOCKET",
           "1"
+        ]
+      ],
+      "cell": {
+        "hash": "6136bad6905c3907357395ad0ab08ed8e7a0bc78691ded6c4a7be225583bc74f"
+      },
+      "shared": {
+        "refused": "AURA_CELL_DEV"
+      }
+    },
+    {
+      "name": "the variables outside the hash of a shared service",
+      "variables": [
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
         ],
         [
           "AURA_SHARED_ADDRESS",
@@ -268,7 +313,12 @@
           "1"
         ]
       ],
-      "hash": "6136bad6905c3907357395ad0ab08ed8e7a0bc78691ded6c4a7be225583bc74f"
+      "cell": {
+        "refused": "AURA_SHARED_ADDRESS"
+      },
+      "shared": {
+        "hash": "6136bad6905c3907357395ad0ab08ed8e7a0bc78691ded6c4a7be225583bc74f"
+      }
     },
     {
       "name": "a variable of the family outside every list",
@@ -282,7 +332,12 @@
           "1"
         ]
       ],
-      "refused": "AURA_CELL_OTHER"
+      "cell": {
+        "refused": "AURA_CELL_OTHER"
+      },
+      "shared": {
+        "refused": "AURA_CELL_OTHER"
+      }
     },
     {
       "name": "a variable whose name only starts like one outside the hash",
@@ -292,7 +347,12 @@
           "1"
         ]
       ],
-      "refused": "AURA_CELL_LEASE_TOO"
+      "cell": {
+        "refused": "AURA_CELL_LEASE_TOO"
+      },
+      "shared": {
+        "refused": "AURA_CELL_LEASE_TOO"
+      }
     },
     {
       "name": "a prefix without its last mark",
@@ -302,7 +362,12 @@
           "[]"
         ]
       ],
-      "refused": "AURA_CONNECTORLIST"
+      "cell": {
+        "refused": "AURA_CONNECTORLIST"
+      },
+      "shared": {
+        "refused": "AURA_CONNECTORLIST"
+      }
     },
     {
       "name": "another variable of korea",
@@ -312,7 +377,12 @@
           "1"
         ]
       ],
-      "refused": "KOREA_OTHER"
+      "cell": {
+        "refused": "KOREA_OTHER"
+      },
+      "shared": {
+        "refused": "KOREA_OTHER"
+      }
     },
     {
       "name": "a name in lower case is not of the family",
@@ -322,7 +392,12 @@
           "[]"
         ]
       ],
-      "hash": "8a473938172c3e7495d7c9fc55e9e6f461a2fee85e63c567177e18c01eb0c5e6"
+      "cell": {
+        "hash": "8a473938172c3e7495d7c9fc55e9e6f461a2fee85e63c567177e18c01eb0c5e6"
+      },
+      "shared": {
+        "hash": "8a473938172c3e7495d7c9fc55e9e6f461a2fee85e63c567177e18c01eb0c5e6"
+      }
     }
   ]
 }

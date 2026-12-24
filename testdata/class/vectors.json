@@ -1,9 +1,98 @@
 {
-  "description": "The classes of leases (FW-240...FW-243, AF-Q202, AF-Q217), a closed list in order: the CPU families s, c, g, m, then the GPU models, each family from its smallest class up. Memory, ephemeral disk and card memory are bytes; cpu is milli-vCPU; localnet_price is the most x pays for the class on a localnet, in uact a block, and a GPU class has none. overhead is the resources of aura-cell and of its guard above the class of a cell, and the price counts them (FW-307). smallest is the class each family wakes in (FW-242); refused are names outside the list; matches are the resources of a lease and the class they are exactly, or none. Go writes the file (go test ./aura/class -update) and checks it; Rust checks its classes against it.",
+  "description": "The classes of leases (FW-240...FW-243, AF-Q202, AF-Q217), a closed list in order: the CPU families s, c, g, m, then the GPU models, each family from its smallest class up. Memory, ephemeral disk and card memory are bytes; cpu is milli-vCPU; overhead is the resources of aura-cell and of its guard above the class of a cell, and those of the connector when the service has connections (FW-307, AF-Q335). localnet_prices is the most x pays for a class on a localnet, in uact a block, with that overhead; a GPU class has none. smallest is the class each family wakes in (FW-242); refused are names outside the list; matches are the resources of a lease and the class they are exactly, or none. Go writes the file (go test ./aura/class -update) and checks it; Rust checks its classes against it.",
   "overhead": {
-    "milli_cpu": 150,
-    "memory": 134217728,
-    "ephemeral": 134217728
+    "without_connector": {
+      "milli_cpu": 150,
+      "memory": 134217728,
+      "ephemeral": 134217728
+    },
+    "with_connector": {
+      "milli_cpu": 200,
+      "memory": 201326592,
+      "ephemeral": 201326592
+    }
+  },
+  "localnet_prices": {
+    "c-16vcpu-32gb": {
+      "without_connector": 81942,
+      "with_connector": 82120
+    },
+    "c-1vcpu-2gb": {
+      "without_connector": 5502,
+      "with_connector": 5680
+    },
+    "c-2vcpu-4gb": {
+      "without_connector": 10598,
+      "with_connector": 10776
+    },
+    "c-4vcpu-8gb": {
+      "without_connector": 20790,
+      "with_connector": 20968
+    },
+    "c-8vcpu-16gb": {
+      "without_connector": 41174,
+      "with_connector": 41352
+    },
+    "g-16vcpu-64gb": {
+      "without_connector": 114710,
+      "with_connector": 114888
+    },
+    "g-1vcpu-4gb": {
+      "without_connector": 7550,
+      "with_connector": 7728
+    },
+    "g-2vcpu-8gb": {
+      "without_connector": 14694,
+      "with_connector": 14872
+    },
+    "g-4vcpu-16gb": {
+      "without_connector": 28982,
+      "with_connector": 29160
+    },
+    "g-8vcpu-32gb": {
+      "without_connector": 57558,
+      "with_connector": 57736
+    },
+    "m-16vcpu-128gb": {
+      "without_connector": 180246,
+      "with_connector": 180424
+    },
+    "m-1vcpu-8gb": {
+      "without_connector": 11646,
+      "with_connector": 11824
+    },
+    "m-2vcpu-16gb": {
+      "without_connector": 22886,
+      "with_connector": 23064
+    },
+    "m-4vcpu-32gb": {
+      "without_connector": 45366,
+      "with_connector": 45544
+    },
+    "m-8vcpu-64gb": {
+      "without_connector": 90326,
+      "with_connector": 90504
+    },
+    "s-0.25vcpu-256mb": {
+      "without_connector": 1936,
+      "with_connector": 2114
+    },
+    "s-0.5vcpu-512mb": {
+      "without_connector": 2442,
+      "with_connector": 2620
+    },
+    "s-1vcpu-1gb": {
+      "without_connector": 4478,
+      "with_connector": 4656
+    },
+    "s-2vcpu-2gb": {
+      "without_connector": 8550,
+      "with_connector": 8728
+    },
+    "s-4vcpu-4gb": {
+      "without_connector": 16694,
+      "with_connector": 16872
+    }
   },
   "classes": [
     {
@@ -12,8 +101,7 @@
       "milli_cpu": 250,
       "memory": 268435456,
       "ephemeral": 1073741824,
-      "dedicated_cpu": false,
-      "localnet_price": 1936
+      "dedicated_cpu": false
     },
     {
       "name": "s-0.5vcpu-512mb",
@@ -21,8 +109,7 @@
       "milli_cpu": 500,
       "memory": 536870912,
       "ephemeral": 1073741824,
-      "dedicated_cpu": false,
-      "localnet_price": 2442
+      "dedicated_cpu": false
     },
     {
       "name": "s-1vcpu-1gb",
@@ -30,8 +117,7 @@
       "milli_cpu": 1000,
       "memory": 1073741824,
       "ephemeral": 2147483648,
-      "dedicated_cpu": false,
-      "localnet_price": 4478
+      "dedicated_cpu": false
     },
     {
       "name": "s-2vcpu-2gb",
@@ -39,8 +125,7 @@
       "milli_cpu": 2000,
       "memory": 2147483648,
       "ephemeral": 4294967296,
-      "dedicated_cpu": false,
-      "localnet_price": 8550
+      "dedicated_cpu": false
     },
     {
       "name": "s-4vcpu-4gb",
@@ -48,8 +133,7 @@
       "milli_cpu": 4000,
       "memory": 4294967296,
       "ephemeral": 8589934592,
-      "dedicated_cpu": false,
-      "localnet_price": 16694
+      "dedicated_cpu": false
     },
     {
       "name": "c-1vcpu-2gb",
@@ -57,8 +141,7 @@
       "milli_cpu": 1000,
       "memory": 2147483648,
       "ephemeral": 2147483648,
-      "dedicated_cpu": true,
-      "localnet_price": 5502
+      "dedicated_cpu": true
     },
     {
       "name": "c-2vcpu-4gb",
@@ -66,8 +149,7 @@
       "milli_cpu": 2000,
       "memory": 4294967296,
       "ephemeral": 4294967296,
-      "dedicated_cpu": true,
-      "localnet_price": 10598
+      "dedicated_cpu": true
     },
     {
       "name": "c-4vcpu-8gb",
@@ -75,8 +157,7 @@
       "milli_cpu": 4000,
       "memory": 8589934592,
       "ephemeral": 8589934592,
-      "dedicated_cpu": true,
-      "localnet_price": 20790
+      "dedicated_cpu": true
     },
     {
       "name": "c-8vcpu-16gb",
@@ -84,8 +165,7 @@
       "milli_cpu": 8000,
       "memory": 17179869184,
       "ephemeral": 17179869184,
-      "dedicated_cpu": true,
-      "localnet_price": 41174
+      "dedicated_cpu": true
     },
     {
       "name": "c-16vcpu-32gb",
@@ -93,8 +173,7 @@
       "milli_cpu": 16000,
       "memory": 34359738368,
       "ephemeral": 34359738368,
-      "dedicated_cpu": true,
-      "localnet_price": 81942
+      "dedicated_cpu": true
     },
     {
       "name": "g-1vcpu-4gb",
@@ -102,8 +181,7 @@
       "milli_cpu": 1000,
       "memory": 4294967296,
       "ephemeral": 2147483648,
-      "dedicated_cpu": true,
-      "localnet_price": 7550
+      "dedicated_cpu": true
     },
     {
       "name": "g-2vcpu-8gb",
@@ -111,8 +189,7 @@
       "milli_cpu": 2000,
       "memory": 8589934592,
       "ephemeral": 4294967296,
-      "dedicated_cpu": true,
-      "localnet_price": 14694
+      "dedicated_cpu": true
     },
     {
       "name": "g-4vcpu-16gb",
@@ -120,8 +197,7 @@
       "milli_cpu": 4000,
       "memory": 17179869184,
       "ephemeral": 8589934592,
-      "dedicated_cpu": true,
-      "localnet_price": 28982
+      "dedicated_cpu": true
     },
     {
       "name": "g-8vcpu-32gb",
@@ -129,8 +205,7 @@
       "milli_cpu": 8000,
       "memory": 34359738368,
       "ephemeral": 17179869184,
-      "dedicated_cpu": true,
-      "localnet_price": 57558
+      "dedicated_cpu": true
     },
     {
       "name": "g-16vcpu-64gb",
@@ -138,8 +213,7 @@
       "milli_cpu": 16000,
       "memory": 68719476736,
       "ephemeral": 34359738368,
-      "dedicated_cpu": true,
-      "localnet_price": 114710
+      "dedicated_cpu": true
     },
     {
       "name": "m-1vcpu-8gb",
@@ -147,8 +221,7 @@
       "milli_cpu": 1000,
       "memory": 8589934592,
       "ephemeral": 2147483648,
-      "dedicated_cpu": true,
-      "localnet_price": 11646
+      "dedicated_cpu": true
     },
     {
       "name": "m-2vcpu-16gb",
@@ -156,8 +229,7 @@
       "milli_cpu": 2000,
       "memory": 17179869184,
       "ephemeral": 4294967296,
-      "dedicated_cpu": true,
-      "localnet_price": 22886
+      "dedicated_cpu": true
     },
     {
       "name": "m-4vcpu-32gb",
@@ -165,8 +237,7 @@
       "milli_cpu": 4000,
       "memory": 34359738368,
       "ephemeral": 8589934592,
-      "dedicated_cpu": true,
-      "localnet_price": 45366
+      "dedicated_cpu": true
     },
     {
       "name": "m-8vcpu-64gb",
@@ -174,8 +245,7 @@
       "milli_cpu": 8000,
       "memory": 68719476736,
       "ephemeral": 17179869184,
-      "dedicated_cpu": true,
-      "localnet_price": 90326
+      "dedicated_cpu": true
     },
     {
       "name": "m-16vcpu-128gb",
@@ -183,8 +253,7 @@
       "milli_cpu": 16000,
       "memory": 137438953472,
       "ephemeral": 34359738368,
-      "dedicated_cpu": true,
-      "localnet_price": 180246
+      "dedicated_cpu": true
     },
     {
       "name": "gpu-l4x1-24gb",

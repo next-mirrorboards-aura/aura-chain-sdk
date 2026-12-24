@@ -10,7 +10,7 @@
 //! mierzony obraz). Strażnik odrzuca każdą zmienną z tymi przedrostkami, której nie zna.
 //!
 //! Skrót niczego nie pomija po cichu: zmienna z rodziny [`OWN_PREFIXES`] jest w skrócie, na liście
-//! [`OUTSIDE_THE_HASH`] z powodem albo jest odmową ([`NotInTheHash`]). Zmiennych bez tych przedrostków
+//! swojego strażnika ([`GuardOf::outside`]) z powodem albo jest odmową ([`NotInTheHash`]). Zmiennych bez tych przedrostków
 //! strażnik i łącznik nie czytają. Tę samą listę ma pakiet Go i wspólny wektor.
 //!
 //! Skrót: SHA-256([`GUARD_CONFIG_TAG`] ‖ CBOR mapy nazwa → wartość), mapa w kodowaniu
@@ -32,19 +32,38 @@ pub const GUARD_CONFIG_PREFIXES: [&str; 4] = [
     "KOREA_SERVER_",
 ];
 
-/// Rodziny nazw, z których skrót zna każdą zmienną: obejmuje ją, ma na liście [`OUTSIDE_THE_HASH`]
+/// Rodziny nazw, z których skrót zna każdą zmienną: obejmuje ją, ma na liście [`GuardOf::outside`]
 /// albo odmawia.
 pub const OWN_PREFIXES: [&str; 2] = ["AURA_", "KOREA_"];
 
-/// Zmienne poza skrótem i powód każdej, rosnąco po nazwie.
-pub const OUTSIDE_THE_HASH: [(&str, &str); 17] = [
+/// Czyj strażnik ma konfigurację: każdy ma własną listę zmiennych poza skrótem, więc zmienna jednego
+/// jest u drugiego odmową.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuardOf {
+    /// Komórki poufnej.
+    Cell,
+    /// Wspólnej usługi na miejscu u providera (FW-327).
+    Shared,
+}
+
+impl GuardOf {
+    /// Zmienne poza skrótem i powód każdej, rosnąco po nazwie.
+    pub const fn outside(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Cell => &OUTSIDE_A_CELL,
+            Self::Shared => &OUTSIDE_A_SHARED_SERVICE,
+        }
+    }
+}
+
+const OUTSIDE_A_CELL: [(&str, &str); 11] = [
     (
         "AURA_CELL_DEV",
         "where the cell takes its report from: the sender reads it from the report",
     ),
     (
         "AURA_CELL_GUARD_MEMORY",
-        "the memory limit of the container, from the class of the lease",
+        "the limit of memory the guard plans its own bounds from: a wrong one only stops the guard, which the provider can do anyway",
     ),
     ("AURA_CELL_GUARD_PORT", "read only by a build for tests"),
     ("AURA_CELL_GUARD_USER", "read only by a build for tests"),
@@ -55,12 +74,15 @@ pub const OUTSIDE_THE_HASH: [(&str, &str); 17] = [
     ),
     (
         "AURA_CELL_MOUNT_CONFIGFS",
-        "where the cell takes its report from: the sender reads it from the report",
+        "only whether the cell mounts the file system the kernel gives the report through: the report itself is signed by the hardware",
     ),
     ("AURA_CELL_POD_PROBES", "read only by a build for tests"),
     ("AURA_CELL_PORT", "read only by a build for tests"),
     ("AURA_CELL_PROBE_PORT", "read only by a build for tests"),
     ("AURA_CELL_SOCKET", "read only by a build for tests"),
+];
+
+const OUTSIDE_A_SHARED_SERVICE: [(&str, &str); 6] = [
     (
         "AURA_SHARED_ADDRESS",
         "the binding names the address itself",
@@ -71,7 +93,7 @@ pub const OUTSIDE_THE_HASH: [(&str, &str); 17] = [
     ),
     (
         "AURA_SHARED_MEMORY",
-        "the memory the provider gives the guard",
+        "the limit of memory the guard plans its own bounds from: a wrong one only stops the guard, which the provider can do anyway",
     ),
     ("AURA_SHARED_PLACE", "the binding names the place itself"),
     (
@@ -104,8 +126,11 @@ impl GuardConfig {
     /// # Errors
     ///
     /// [`NotInTheHash`] z nazwą pierwszej zmiennej z rodziny [`OWN_PREFIXES`], której nie ma ani
-    /// w skrócie, ani na liście [`OUTSIDE_THE_HASH`].
-    pub fn from_pairs<K, V>(pairs: impl IntoIterator<Item = (K, V)>) -> Result<Self, NotInTheHash>
+    /// w skrócie, ani na liście `guard`.
+    pub fn from_pairs<K, V>(
+        guard: GuardOf,
+        pairs: impl IntoIterator<Item = (K, V)>,
+    ) -> Result<Self, NotInTheHash>
     where
         K: Into<String>,
         V: Into<String>,
@@ -118,7 +143,7 @@ impl GuardConfig {
             if among(&GUARD_CONFIG_PREFIXES, &name) {
                 variables.insert(name, value.into());
             } else if among(&OWN_PREFIXES, &name)
-                && !OUTSIDE_THE_HASH.iter().any(|(known, _)| *known == name)
+                && !guard.outside().iter().any(|(known, _)| *known == name)
             {
                 return Err(NotInTheHash(name));
             }

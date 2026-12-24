@@ -248,6 +248,15 @@ def cases():
     case("calls below the default calls of an identity", {"AURA_GUARD_MAX_CALLS": "16"}, "AURA_GUARD_CALLS_PER_IDENTITY")
     case("calls of an identity above the default calls", {"AURA_GUARD_CALLS_PER_IDENTITY": "129"}, "AURA_GUARD_CALLS_PER_IDENTITY")
     case("calls of an identity at the default calls", {"AURA_GUARD_CALLS_PER_IDENTITY": "128"}, None)
+    list_ = '[{"methods":["/aura.xs3.v1.Bucket/GetObject"],"name":"files","service":12,"target":"aura/xs3"}]'
+    one("AURA_CONNECTOR_LIST", list_, True, "of one connection")
+    one("AURA_CONNECTOR_LIST", "[]", False, "of no connection")
+    one("AURA_CONNECTOR_LIST", "", False, "of nothing")
+    one("AURA_CONNECTOR_LIST", list_ + " ", False, "before a space")
+    longer = list_.replace("GetObject", "G" * 230)
+    many = "[" + ",".join(longer[1:-1].replace("files", f"files{index}") for index in range(3)) + "]"
+    assert len(many) > 512
+    one("AURA_CONNECTOR_LIST", many, True, "longer than any other value")
     case("no optional variable", {name: None for name in DURATIONS + ["AURA_GUARD_MAX_CALLS", "AURA_GUARD_CALLS_PER_IDENTITY"]}, None)
     return out
 

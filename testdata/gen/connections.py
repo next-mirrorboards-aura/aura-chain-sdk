@@ -48,7 +48,6 @@ def padded(size):
 
 
 ACCEPTED = {
-    "no connection": form([]),
     "a resource": form([connection()]),
     "a whole service of a top-level identity": form([connection(resource=None, target="xs3")]),
     "two connections to one service": form([connection(), connection(name="logs", methods=[GET, PUT], resource=18)]),
@@ -64,6 +63,7 @@ ONE = form([connection()])
 
 REFUSED = {
     "nothing": "",
+    "no connection": form([]),
     "null": "null",
     "an object": "{}",
     "more after the list": ONE + "[]",

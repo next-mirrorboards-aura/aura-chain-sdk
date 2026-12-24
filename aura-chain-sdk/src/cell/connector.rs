@@ -24,6 +24,9 @@ pub const KEYS_FOR: u64 = 7 * 24 * 60 * 60;
 /// Najwięcej epok jednego zasobu w dostawie.
 pub const MOST_EPOCHS: usize = 16;
 
+/// Najdłuższa podpisana delegacja klucza podpisu.
+pub const MOST_DELEGATION_BYTES: usize = 1024;
+
 /// Powody, dla których usługa kluczy nie wydaje kluczy zasobu. `role` mówi tylko tyle, że usługa ich
 /// nie dostanie: tak samo wygląda brak roli i zasób innej organizacji.
 pub const WITHHELD_REASONS: [&str; 6] = [
@@ -54,7 +57,7 @@ pub enum ConnectorError {
     Shape,
     #[error("the keys of the connector are not written in their one form")]
     Form,
-    #[error("the connector has no delegation")]
+    #[error("the connector has no delegation or one longer than {MOST_DELEGATION_BYTES} bytes")]
     Delegation,
     #[error("a key of the connector does not have 32 bytes")]
     Key,
@@ -147,7 +150,7 @@ impl ConnectorKeys {
     pub fn fits(&self, connections: &Connections) -> Result<(), ConnectorError> {
         let listed: BTreeSet<u64> = connections.iter().filter_map(|one| one.resource).collect();
         let told: BTreeSet<u64> = self.resources().collect();
-        if connections.is_empty() || listed != told {
+        if listed != told {
             return Err(ConnectorError::List);
         }
         Ok(())
@@ -163,7 +166,7 @@ impl ConnectorKeys {
 
     fn check(&self, issued_at: u64) -> Result<(), ConnectorError> {
         let secrets = &self.0;
-        if secrets.delegation.is_empty() {
+        if secrets.delegation.is_empty() || secrets.delegation.len() > MOST_DELEGATION_BYTES {
             return Err(ConnectorError::Delegation);
         }
         if secrets.signing_key.len() != KEY_BYTES {

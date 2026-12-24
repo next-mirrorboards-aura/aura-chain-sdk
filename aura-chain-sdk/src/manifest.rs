@@ -33,6 +33,14 @@ pub const SERVICE: &str = "service";
 /// Atrybut grupy z rodzajem TEE; Akash wpisuje go z manifestu, a provider licytuje według niego.
 pub const TEE_ATTRIBUTE: &str = "tee/type";
 
+/// Atrybut grupy usługi z łącznikiem (`ConnectorAttribute` w Go); zlecenie bez łącznika go nie ma. Provider
+/// poznaje z niego narzut komórki ([`class::overhead`]), zanim zobaczy manifest, a łańcuch przyjmuje ofertę
+/// tylko od providera, który ten atrybut ogłasza.
+pub const CONNECTOR_ATTRIBUTE: &str = "aura/connector";
+
+/// Jedyna wartość [`CONNECTOR_ATTRIBUTE`].
+pub const CONNECTOR_ORDERED: &str = "true";
+
 /// Rodzaj TEE komórki poufnej bez kart: to provider wybiera SNP albo TDX.
 const TEE: &str = "cpu";
 
@@ -96,7 +104,9 @@ pub struct Order {
     pub class: &'static Class,
     /// Audytor instalacji, który poświadczył atrybuty providera (FW-319).
     pub auditor: String,
-    /// Atrybuty, których zlecenie wymaga, poza rodzajem TEE.
+    /// Czy usługa ma łącznik ([`crate::cell::guard_envelope::has_connector`] jej zmiennych).
+    pub connector: bool,
+    /// Atrybuty, których zlecenie wymaga, poza rodzajem TEE i łącznikiem.
     pub attributes: BTreeMap<String, String>,
     /// Najwyższa cena za blok w [`DENOM`], do [`MOST_PER_BLOCK`].
     pub most_per_block: u64,
@@ -157,6 +167,9 @@ pub enum ManifestError {
     /// Zlecenie podaje rodzaj TEE wśród atrybutów.
     #[error("the attribute {TEE_ATTRIBUTE} comes from the cell itself")]
     Tee,
+    /// Zlecenie podaje łącznik wśród atrybutów.
+    #[error("the attribute {CONNECTOR_ATTRIBUTE} comes from the connections of the service")]
+    Connector,
     /// Audytor nie jest adresem konta aury.
     #[error("the auditor is not an aura account address")]
     Auditor,
@@ -318,6 +331,12 @@ impl Order {
         {
             return Err(ManifestError::Tee);
         }
+        if attributes.contains_key(CONNECTOR_ATTRIBUTE) {
+            return Err(ManifestError::Connector);
+        }
+        if self.connector {
+            attributes.insert(CONNECTOR_ATTRIBUTE.to_owned(), CONNECTOR_ORDERED.to_owned());
+        }
 
         Ok(GroupSpec {
             name: GROUP.to_owned(),
@@ -363,10 +382,16 @@ impl Order {
                 .iter()
                 .find(|class| unit.resource.as_option() == Some(&resources(class)))?,
             auditor: requirements.signed_by.as_option()?.all_of.first()?.clone(),
+            connector: requirements
+                .attributes
+                .iter()
+                .any(|attribute| attribute.key == CONNECTOR_ATTRIBUTE),
             attributes: requirements
                 .attributes
                 .iter()
-                .filter(|attribute| attribute.key != TEE_ATTRIBUTE)
+                .filter(|attribute| {
+                    attribute.key != TEE_ATTRIBUTE && attribute.key != CONNECTOR_ATTRIBUTE
+                })
                 .map(|attribute| (attribute.key.clone(), attribute.value.clone()))
                 .collect(),
             most_per_block: unit
@@ -562,6 +587,7 @@ mod tests {
         port: u16,
         environment: Vec<(String, String)>,
         auditor: String,
+        connector: bool,
         attributes: BTreeMap<String, String>,
         most_per_block: u64,
     }
@@ -597,9 +623,16 @@ mod tests {
                 "{name}"
             );
 
+            assert_eq!(
+                crate::cell::guard_envelope::has_connector(&order.environment),
+                order.connector,
+                "{name}"
+            );
+
             let order = Order {
                 class,
                 auditor: order.auditor,
+                connector: order.connector,
                 attributes: order.attributes,
                 most_per_block: order.most_per_block,
             };
@@ -842,6 +875,7 @@ mod tests {
         Order {
             class: class::parse("c-2vcpu-4gb").unwrap(),
             auditor: AUDITOR.into(),
+            connector: false,
             attributes: BTreeMap::from([("region".into(), "eu".into())]),
             most_per_block: 1,
         }
@@ -884,6 +918,10 @@ mod tests {
         assert_eq!(
             refused(&|order| attribute(order, TEE_ATTRIBUTE)),
             ManifestError::Tee
+        );
+        assert_eq!(
+            refused(&|order| attribute(order, CONNECTOR_ATTRIBUTE)),
+            ManifestError::Connector
         );
         assert_eq!(
             refused(&|order| order.class = class::parse("gpu-l4x1-24gb").unwrap()),

@@ -76,7 +76,7 @@ fn a_new_list_puts_its_connections_and_methods_in_order() {
     let names: Vec<_> = list.iter().map(|connection| &connection.name).collect();
     assert_eq!(names, ["data", "logs"]);
     assert_eq!(Connections::decode(&list.encode()).unwrap(), list);
-    assert_eq!(Connections::default().encode(), "[]");
+    assert_eq!(Connections::new(Vec::new()), Err(ConnectionsError::Empty));
 
     let twice = Connections::new(vec![connection("data", &[GET]), connection("data", &[PUT])]);
     assert!(matches!(twice, Err(ConnectionsError::Connection(name, _)) if name == "data"));

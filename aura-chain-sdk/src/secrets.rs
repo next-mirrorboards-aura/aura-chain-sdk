@@ -105,22 +105,27 @@ pub const STATE_KEY_BYTES: usize = 32;
 /// Znacznik dowodu, że strażnik trzyma klucz stanu ([`held_proof`]).
 pub const HELD_TAG: &[u8] = b"aura-cell/v1/held";
 
-/// Format koperty pakietu: wersja 1, najwyżej 64 KiB, tylko zestaw 1 (podpis nadawcy Ed25519).
+/// Największy pakiet (`MostPackageBytes` w Go): tyle przenosi brama providera i czyta komórka. Mieści każde
+/// dozwolone sekrety, więc także [`MOST_VALUE_BYTES`] wartości z nazwami i polami koperty.
+pub const MOST_PACKAGE_BYTES: usize = 48 * 1024;
+
+/// Format koperty pakietu: wersja 1, najwyżej [`MOST_PACKAGE_BYTES`], tylko zestaw 1 (podpis nadawcy Ed25519).
 pub const FORMAT: Format = Format {
     version: 1,
-    most_bytes: 64 * 1024,
+    most_bytes: MOST_PACKAGE_BYTES,
     suites: &[Suite::One],
 };
 
 /// Najwięcej sekretów w jednym pakiecie.
 pub const MOST_SECRETS: usize = 32;
 
-/// Najdłuższa wartość jednego sekretu.
-pub const MOST_SECRET_BYTES: usize = 8 * 1024;
+/// Najdłuższa wartość jednego sekretu. Mieści największą część łącznika: klucze 32 zasobów po 16 epok
+/// ([`crate::cell::connector::CONNECTOR_SECRET`]).
+pub const MOST_SECRET_BYTES: usize = 32 * 1024;
 
 /// Najwięcej bajtów wartości wszystkich sekretów jednego pakietu: z nazwami i nagłówkami treść
-/// ma najwyżej 34 KiB, a pakiet z polami i znacznikiem AEAD mieści się w [`FORMAT`].
-pub const MOST_VALUE_BYTES: usize = 32 * 1024;
+/// ma najwyżej 42 KiB, a pakiet z polami i znacznikiem AEAD mieści się w [`MOST_PACKAGE_BYTES`].
+pub const MOST_VALUE_BYTES: usize = 40 * 1024;
 
 const LEASE: u64 = 4;
 const SERVICE: u64 = 5;
@@ -944,9 +949,9 @@ mod tests {
         ));
 
         let mut full = Secrets::new();
-        for i in 0..MOST_VALUE_BYTES / MOST_SECRET_BYTES {
-            full.insert(&format!("s{i}"), Zeroizing::new(vec![1; MOST_SECRET_BYTES]))
-                .unwrap();
+        let rest = MOST_VALUE_BYTES - MOST_SECRET_BYTES;
+        for (name, length) in [("most", MOST_SECRET_BYTES), ("rest", rest)] {
+            full.insert(name, Zeroizing::new(vec![1; length])).unwrap();
         }
         assert_eq!(
             full.insert("one-more", Zeroizing::new(vec![1])),

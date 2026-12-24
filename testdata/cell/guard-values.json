@@ -3028,6 +3028,41 @@
       "refused": null
     },
     {
+      "name": "AURA_CONNECTOR_LIST of one connection",
+      "set": {
+        "AURA_CONNECTOR_LIST": "[{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"files\",\"service\":12,\"target\":\"aura/xs3\"}]"
+      },
+      "refused": null
+    },
+    {
+      "name": "AURA_CONNECTOR_LIST of no connection",
+      "set": {
+        "AURA_CONNECTOR_LIST": "[]"
+      },
+      "refused": "AURA_CONNECTOR_LIST"
+    },
+    {
+      "name": "AURA_CONNECTOR_LIST of nothing",
+      "set": {
+        "AURA_CONNECTOR_LIST": ""
+      },
+      "refused": "AURA_CONNECTOR_LIST"
+    },
+    {
+      "name": "AURA_CONNECTOR_LIST before a space",
+      "set": {
+        "AURA_CONNECTOR_LIST": "[{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"files\",\"service\":12,\"target\":\"aura/xs3\"}] "
+      },
+      "refused": "AURA_CONNECTOR_LIST"
+    },
+    {
+      "name": "AURA_CONNECTOR_LIST longer than any other value",
+      "set": {
+        "AURA_CONNECTOR_LIST": "[{\"methods\":[\"/aura.xs3.v1.Bucket/GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG\"],\"name\":\"files0\",\"service\":12,\"target\":\"aura/xs3\"},{\"methods\":[\"/aura.xs3.v1.Bucket/GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG\"],\"name\":\"files1\",\"service\":12,\"target\":\"aura/xs3\"},{\"methods\":[\"/aura.xs3.v1.Bucket/GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG\"],\"name\":\"files2\",\"service\":12,\"target\":\"aura/xs3\"}]"
+      },
+      "refused": null
+    },
+    {
       "name": "no optional variable",
       "set": {
         "AURA_GUARD_BODY_TIMEOUT": null,

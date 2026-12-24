@@ -303,7 +303,7 @@ fn the_vectors_come_from_the_generator() {
 /// podania bez znaczenia, każda zmiana nazwy albo wartości to inny skrót.
 #[test]
 fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
-    use aura_chain_sdk::cell::guard_config::GuardConfig;
+    use aura_chain_sdk::cell::guard_config::{GuardConfig, GuardOf};
 
     let given = [
         ("AURA_GUARD_UPSTREAM", "127.0.0.1:8091"),
@@ -311,7 +311,11 @@ fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
         ("KOREA_CALLER_GUARD_TOKEN_FILE", "/run/aura-guard/token"),
         ("AURA_GUARD_SERVICE_TYPE", "xboards.echo.v1.Echo"),
     ];
-    let config = GuardConfig::from_pairs(given.iter().copied().chain([("PATH", "/bin")])).unwrap();
+    let config = GuardConfig::from_pairs(
+        GuardOf::Cell,
+        given.iter().copied().chain([("PATH", "/bin")]),
+    )
+    .unwrap();
     let names: Vec<_> = config.variables().map(|(name, _)| name).collect();
     assert_eq!(
         names,
@@ -323,7 +327,7 @@ fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
         ]
     );
     assert_eq!(
-        GuardConfig::from_pairs(given.iter().rev().copied())
+        GuardConfig::from_pairs(GuardOf::Cell, given.iter().rev().copied())
             .unwrap()
             .hash(),
         config.hash()
@@ -337,19 +341,26 @@ fn the_guard_config_hashes_only_the_given_variables_of_the_guard() {
     let mut changed = given;
     changed[0].1 = "127.0.0.1:8092";
     assert_ne!(
-        GuardConfig::from_pairs(changed).unwrap().hash(),
+        GuardConfig::from_pairs(GuardOf::Cell, changed)
+            .unwrap()
+            .hash(),
         config.hash()
     );
     let mut renamed = given;
     renamed[1].0 = "AURA_GUARD_SERVICE_TYPO";
     assert_ne!(
-        GuardConfig::from_pairs(renamed).unwrap().hash(),
+        GuardConfig::from_pairs(GuardOf::Cell, renamed)
+            .unwrap()
+            .hash(),
         config.hash()
     );
     assert_ne!(
-        GuardConfig::from_pairs(given.iter().copied().chain([("AURA_GUARD_EXTRA", "")]))
-            .unwrap()
-            .hash(),
+        GuardConfig::from_pairs(
+            GuardOf::Cell,
+            given.iter().copied().chain([("AURA_GUARD_EXTRA", "")])
+        )
+        .unwrap()
+        .hash(),
         config.hash()
     );
 

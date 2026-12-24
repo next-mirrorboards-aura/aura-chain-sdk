@@ -15,9 +15,9 @@ import (
 // [OutcomeAccepted] albo [OutcomeAlreadyHeld] z dobrym dowodem trzymania klucza; każdą odmowę
 // może podrobić provider.
 
-// MostPackageBytes to największy pakiet, który aura-cell przyjmuje (MAX_PACKAGE), a brama
-// przenosi; plik testdata/cell/delivery.json trzyma go razem z odmowami dla Go i aura-cell.
-const MostPackageBytes = 4096
+// MostPackageBytes to największy pakiet, który aura-cell przyjmuje, a brama przenosi, ten sam co w Ruście
+// (secrets::MOST_PACKAGE_BYTES); plik testdata/cell/delivery.json trzyma go razem z odmowami dla Go i aura-cell.
+const MostPackageBytes = 48 * 1024
 
 // Nagłówki bramy przy raporcie w domenie sekretów i przy dostawie.
 const (

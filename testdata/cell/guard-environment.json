@@ -1,6 +1,7 @@
 {
-  "comment": "Zmienne konfiguracji strażnika komórki (FW-306) i kto je ustawia: envelope to koperta w Cell.spec.guard (zmienne AURA_GUARD_* z env usługi w manifeście, a punkty łańcuchów, endpoints, wpisuje provider ze swojego ustawienia równego atrybutom attribute), required to zmienne bez wartości domyślnej w strażniku, addresses to zmienne z adresem IP:port w postaci kanonicznej (wektory w address_vectors), workload to zmienna ze skrótem programu (wpis usługi z manifestu bez koperty, SHA-256 małymi literami hex), operator to stałe operatora, cell ustawia sama aura-cell; inne ustawienia serwera strażnika to wartości domyślne korea. Sprawdzają go aura-chain-sdk (Go) i aura-guard, a aura-cell od cięcia K17.",
+  "comment": "Zmienne konfiguracji strażnika komórki (FW-306) i kto je ustawia: envelope to koperta w Cell.spec.guard (zmienne AURA_GUARD_* i lista połączeń AURA_CONNECTOR_LIST z env usługi w manifeście, a punkty łańcuchów, endpoints, wpisuje provider ze swojego ustawienia równego atrybutom attribute), required to zmienne bez wartości domyślnej w strażniku, addresses to zmienne z adresem IP:port w postaci kanonicznej (wektory w address_vectors), workload to zmienna ze skrótem programu (wpis usługi z manifestu bez koperty, SHA-256 małymi literami hex), operator to stałe operatora, cell ustawia sama aura-cell; inne ustawienia serwera strażnika to wartości domyślne korea. Sprawdzają go aura-chain-sdk (Go) i aura-guard, a aura-cell od cięcia K17.",
   "envelope": [
+    "AURA_CONNECTOR_LIST",
     "AURA_GUARD_AURA",
     "AURA_GUARD_AURA_RPC",
     "AURA_GUARD_BODY_TIMEOUT",

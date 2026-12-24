@@ -108,7 +108,7 @@ var limits = manifestLimits{
 		to("AURA_GUARD_MAX_CALLS", "64"), to("AURA_GUARD_BODY_TIMEOUT", "30s"),
 		to("AURA_GUARD_CHAIN_ID", strings.Repeat("x", 512)), to("AURA_GUARD_SERVICE_TYPE", "a b"),
 		to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("0f", 32)), to("AURA_GUARD_MAX_CALLS", "8191"),
-		to("AURA_GUARD_EPOCH", "0"),
+		to("AURA_GUARD_EPOCH", "0"), to("AURA_CONNECTOR_LIST", connectorList),
 	},
 	RefusedEnvelopes: []envelopeChange{
 		{Name: "AURA_GUARD_CATALOG_VERSION"},
@@ -131,11 +131,12 @@ var limits = manifestLimits{
 		to("AURA_GUARD_UPSTREAM", "localhost:8080"), to("AURA_GUARD_UPSTREAM", "127.0.0.1"),
 		to("AURA_GUARD_UPSTREAM", "[2001:DB8::1]:9090"), to("AURA_GUARD_UPSTREAM", "127.0.0.1:0"),
 		to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("AB", 32)), to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("ab", 31)),
+		to("AURA_CONNECTOR_LIST", ""), to("AURA_CONNECTOR_LIST", "[]"), to("AURA_CONNECTOR_LIST", connectorList+" "),
 		to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("ab", 33)), to("AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("ag", 32)),
 	},
 	NotTheTenants: []string{
 		"AURA_GUARD_FOO", "AURA_GUARD_", "AURA_GUARD_STATE", "AURA_GUARD_AURA", "AURA_GUARD_CHAIN", "AURA_CELL_LEASE",
-		"AURA_CELL_", "KOREA_CALLER_GUARD_TOKEN_FILE",
+		"AURA_CELL_", "KOREA_CALLER_GUARD_TOKEN_FILE", "AURA_CONNECTOR_", "AURA_CONNECTOR_OTHER",
 	},
 	Images: []string{
 		pinned("localhost:5000/a", digestA), pinned("ghcr.io/a/b-c/d.e__f", digestA), pinned("localhost/a", digestA),
@@ -259,6 +260,7 @@ type manifestOrder struct {
 	Port        uint32            `json:"port"`
 	Environment [][2]string       `json:"environment"`
 	Auditor     string            `json:"auditor"`
+	Connector   bool              `json:"connector"`
 	Attributes  map[string]string `json:"attributes"`
 	MostPrice   int64             `json:"most_per_block"`
 }
@@ -266,6 +268,8 @@ type manifestOrder struct {
 const (
 	manifestImage   = "ghcr.io/mania/echo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	manifestAuditor = "akash1365yvmc4s7awdyj3n2sav7xfx76adc6dnmlx63"
+
+	connectorList = `[{"methods":["/aura.xs3.v1.Bucket/GetObject"],"name":"files","resource":7,"service":12,"target":"aura/xs3"}]`
 )
 
 var manifestOrders = []manifestCase{
@@ -298,6 +302,19 @@ var manifestOrders = []manifestCase{
 		Auditor:    manifestAuditor,
 		Attributes: map[string]string{"zone": "a", "chain-rpc": "https://rpc.example:26657", "region": "eu"},
 		MostPrice:  9_000_000,
+	}},
+	{Name: "a service with a connection", Order: manifestOrder{
+		Image: manifestImage, Class: "s-0.25vcpu-256mb", Port: 8091,
+		Environment: [][2]string{
+			{"A", "1"}, {"AURA_CONNECTOR_LIST", connectorList},
+			{"AURA_GUARD_UPSTREAM", "127.0.0.1:8091"}, {"AURA_GUARD_EPOCH", "1"},
+			{"AURA_GUARD_CATALOG_VERSION", "1"}, {"AURA_GUARD_CHAIN_ID", "mirrorboards-localnet"},
+			{"AURA_GUARD_CHECKPOINT_HASH", strings.Repeat("ab", 32)}, {"AURA_GUARD_CHECKPOINT_HEIGHT", "7"},
+			{"AURA_GUARD_INSTALLATION", "aura-localnet"}, {"AURA_GUARD_SENDER", strings.Repeat("cd", 32)},
+			{"AURA_GUARD_SERVICE_IDENTITY", "mania/echo"}, {"AURA_GUARD_SERVICE_TYPE", "xboards.echo.v1.Echo"},
+			{"AURA_GUARD_WORKLOAD_DIGEST", strings.Repeat("5e", 32)},
+		},
+		Auditor: manifestAuditor, Connector: true, Attributes: map[string]string{"region": "localnet"}, MostPrice: 2114,
 	}},
 }
 
@@ -332,6 +349,9 @@ func groupOf(t *testing.T, order manifestOrder) dtypes.GroupSpec {
 	t.Helper()
 
 	attributes := attrv1.Attributes{{Key: "tee/type", Value: "cpu"}}
+	if order.Connector {
+		attributes = append(attributes, attrv1.Attribute{Key: cell.ConnectorAttribute, Value: cell.ConnectorOrdered})
+	}
 	for key, value := range order.Attributes {
 		attributes = append(attributes, attrv1.Attribute{Key: key, Value: value})
 	}

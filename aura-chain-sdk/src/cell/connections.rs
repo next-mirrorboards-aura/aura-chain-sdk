@@ -4,6 +4,9 @@
 //! połączenia z listy), usługa kluczy (daje klucze tylko do zasobów z listy) i provider (otwiera
 //! sieć tylko do usług z listy).
 //!
+//! Usługa bez połączeń nie ma tej zmiennej wcale i nie ma łącznika (AF-Q335): zmienna jest dokładnie
+//! wtedy, gdy jest łącznik, więc pusta lista to odmowa.
+//!
 //! Zapis jest jeden: JSON bez odstępów, pola rosnąco po nazwie, połączenia rosnąco po `name`,
 //! metody rosnąco po bajtach, `resource` tylko wtedy, gdy połączenie dotyczy zasobu. Inny zapis tej
 //! samej treści to odmowa. Te same reguły ma pakiet Go `aura/cell/connections`; oba czytają
@@ -13,7 +16,7 @@ use mirrorboards_chain_sdk::names;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// Zmienna koperty z listą połączeń; pusta lista to `[]`.
+/// Zmienna koperty z listą połączeń; usługa bez połączeń jej nie ma.
 pub const CONNECTOR_LIST: &str = "AURA_CONNECTOR_LIST";
 
 /// Najwięcej połączeń usługi.
@@ -42,8 +45,8 @@ pub struct Connection {
     pub target: String,
 }
 
-/// Lista połączeń usługi, sprawdzona.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Lista połączeń usługi, sprawdzona: od jednego do [`MOST_CONNECTIONS`].
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Connections(Vec<Connection>);
 
 /// Powód, dla którego lista połączeń nie jest poprawna.
@@ -55,6 +58,10 @@ pub enum ConnectionsError {
     Shape,
     #[error("the list of connections is not written in its one form")]
     Form,
+    #[error(
+        "the list of connections is empty: a service without connections has no {CONNECTOR_LIST}"
+    )]
+    Empty,
     #[error("the service has {0} connections, more than {MOST_CONNECTIONS}")]
     TooMany(usize),
     #[error("connection {0:?}: {1}")]
@@ -62,7 +69,7 @@ pub enum ConnectionsError {
 }
 
 impl Connections {
-    /// Lista z `connections` w dowolnej kolejności; metody i połączenia układa sama.
+    /// Lista z `connections` w dowolnej kolejności, co najmniej jednego; metody i połączenia układa sama.
     pub fn new(mut connections: Vec<Connection>) -> Result<Self, ConnectionsError> {
         connections.sort_by(|a, b| a.name.cmp(&b.name));
         for connection in &mut connections {
@@ -100,10 +107,6 @@ impl Connections {
         self.0.iter()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
     /// Połączenie `name`, jeśli pozwala na metodę `method` (pełna ścieżka).
     pub fn allows(&self, name: &str, method: &str) -> Option<&Connection> {
         self.0.iter().find(|connection| {
@@ -112,6 +115,9 @@ impl Connections {
     }
 
     fn check(&self) -> Result<(), ConnectionsError> {
+        if self.0.is_empty() {
+            return Err(ConnectionsError::Empty);
+        }
         if self.0.len() > MOST_CONNECTIONS {
             return Err(ConnectionsError::TooMany(self.0.len()));
         }

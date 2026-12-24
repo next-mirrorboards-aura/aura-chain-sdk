@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use curve25519_dalek::edwards::CompressedEdwardsY;
 
-use super::guard_config::GuardConfig;
+use super::connections::{CONNECTOR_LIST, Connections, MOST_LIST_BYTES};
+use super::guard_config::{GuardConfig, GuardOf};
 
 /// Atrybut providera z adresem gRPC węzła aury.
 pub const AURA_ATTRIBUTE: &str = "aura-guard/aura";
@@ -39,9 +40,10 @@ pub fn is_envelope_name(name: &str) -> bool {
     name.starts_with(PREFIX) || name.starts_with(CONNECTOR_PREFIX)
 }
 
-/// Zmienne koperty strażnika, rosnąco: tylko te przyjmuje strażnik, operator i provider. Trzy
+/// Zmienne koperty strażnika i łącznika, rosnąco: tylko te przyjmuje strażnik, operator i provider. Trzy
 /// punkty łańcuchów ([`ENDPOINTS`]) wpisuje provider, pozostałe najemca.
-pub const NAMES: [&str; 23] = [
+pub const NAMES: [&str; 24] = [
+    CONNECTOR_LIST,
     "AURA_GUARD_AURA",
     "AURA_GUARD_AURA_RPC",
     "AURA_GUARD_BODY_TIMEOUT",
@@ -89,8 +91,23 @@ pub const TENANT_REQUIRED: [&str; 11] = [
     "AURA_GUARD_WORKLOAD_DIGEST",
 ];
 
-/// Najdłuższa wartość zmiennej koperty (`GuardValueLength`).
+/// Najdłuższa wartość zmiennej koperty (`GuardValueLength`) poza listą połączeń.
 pub const MOST_VALUE_BYTES: usize = 512;
+
+/// Najdłuższa wartość zmiennej koperty `name`: lista połączeń ma własny limit, [`MOST_LIST_BYTES`].
+fn most_value_bytes(name: &str) -> usize {
+    if name == CONNECTOR_LIST {
+        MOST_LIST_BYTES
+    } else {
+        MOST_VALUE_BYTES
+    }
+}
+
+/// Czy usługa o zmiennych `environment` ma łącznik: zmienna z listą połączeń jest dokładnie wtedy, gdy
+/// jest łącznik (AF-Q335). Z tego samego pytania `x` bierze [`crate::manifest::Order::connector`].
+pub fn has_connector(environment: &[(String, String)]) -> bool {
+    environment.iter().any(|(name, _)| name == CONNECTOR_LIST)
+}
 
 /// Najwyższy limit wywołań w locie strażnika (`AURA_GUARD_MAX_CALLS`, `GuardMostCalls`): okna
 /// HTTP/2 wszystkich wywołań mieszczą się w jednym połączeniu z usługą (8191 × 256 KiB ≤ 2³¹ − 1,
@@ -146,6 +163,10 @@ fn form(name: &str) -> (String, fn(&str) -> bool) {
         format!("a decimal number from {least} to {most} without a sign or a leading zero")
     }
     match name {
+        CONNECTOR_LIST => (
+            "the one form of a list of at least one connection".to_owned(),
+            |value| Connections::decode(value).is_ok(),
+        ),
         "AURA_GUARD_AURA" | "AURA_GUARD_AURA_RPC" | "AURA_GUARD_CHAIN" | UPSTREAM => (
             "an address IP:port in its canonical form".to_owned(),
             |value| address(value).is_some(),
@@ -250,8 +271,8 @@ fn is_digest(value: &str) -> bool {
 /// Wartości koperty strażnika `pairs` (nazwa, wartość surowa, bez przycinania) mają swój jedyny
 /// zapis, a przydział wywołań tożsamości nie przekracza limitu strażnika: te same reguły co
 /// `CheckGuard` w Go (provider, operator), wspólne wektory testdata/cell/guard-values.json. Każda
-/// wartość niepusta, nie dłuższa niż [`MOST_VALUE_BYTES`], bez NUL i `$`. Zmiennych spoza
-/// przedrostka [`PREFIX`] nie czyta; nazwy, powtórzenia i komplet sprawdza wołający.
+/// wartość niepusta, nie dłuższa niż [`MOST_VALUE_BYTES`] (lista połączeń: [`MOST_LIST_BYTES`]), bez NUL
+/// i `$`. Zmiennych spoza koperty ([`is_envelope_name`]) nie czyta; nazwy, powtórzenia i komplet sprawdza wołający.
 ///
 /// Woła ją `x` przed transakcją (przez [`check_tenant`]) i strażnik przy starcie, zanim odczyta
 /// kopertę: jedna wartość ma jeden zapis, więc jeden skrót konfiguracji.
@@ -265,12 +286,13 @@ pub fn check_values<'a>(
     let mut max_calls = DEFAULT_MAX_CALLS;
     let mut calls_per_identity = DEFAULT_CALLS_PER_IDENTITY;
     for (name, value) in pairs {
-        if !name.starts_with(PREFIX) {
+        if !is_envelope_name(name) {
             continue;
         }
         let (what, takes) = form(name);
-        let fits =
-            !value.is_empty() && value.len() <= MOST_VALUE_BYTES && !value.contains(['\0', '$']);
+        let fits = !value.is_empty()
+            && value.len() <= most_value_bytes(name)
+            && !value.contains(['\0', '$']);
         if !fits || !takes(value) {
             let form =
                 if let Some(one) = one_duration(value).filter(|_| fits && is_duration_name(name)) {
@@ -278,7 +300,10 @@ pub fn check_values<'a>(
                 } else if fits {
                     what
                 } else {
-                    format!("a value of 1 to {MOST_VALUE_BYTES} bytes without NUL or $, {what}")
+                    format!(
+                        "a value of 1 to {} bytes without NUL or $, {what}",
+                        most_value_bytes(name)
+                    )
                 };
             return Err(NotItsForm {
                 name: name.to_owned(),
@@ -313,7 +338,7 @@ pub fn check_values<'a>(
 pub fn check_tenant(environment: &[(String, String)], port: u16) -> Result<(), String> {
     let envelope: Vec<_> = environment
         .iter()
-        .filter(|(name, _)| name.starts_with(PREFIX))
+        .filter(|(name, _)| is_envelope_name(name))
         .collect();
     if envelope.is_empty() {
         return Ok(());
@@ -477,7 +502,7 @@ impl Endpoints {
             .iter()
             .filter(|(name, _)| is_envelope_name(name))
             .cloned();
-        GuardConfig::from_pairs(envelope.chain(endpoints).chain(constants))
+        GuardConfig::from_pairs(GuardOf::Cell, envelope.chain(endpoints).chain(constants))
             .expect("every variable of the envelope and every constant is in the hash")
             .hash()
     }
@@ -539,28 +564,31 @@ mod tests {
     /// the constants, and nothing the service has for itself.
     #[test]
     fn the_hash_is_of_the_whole_configuration_of_the_guard() {
-        let expected = GuardConfig::from_pairs([
-            ("AURA_GUARD_AURA", "198.51.100.7:9090"),
-            ("AURA_GUARD_AURA_RPC", "198.51.100.7:26657"),
-            ("AURA_GUARD_CATALOG_VERSION", "3"),
-            ("AURA_GUARD_CHAIN", "[2001:db8::8]:9190"),
-            ("AURA_GUARD_CHAIN_ID", "mirrorboards-localnet"),
-            ("AURA_GUARD_CHECKPOINT_HASH", &"ab".repeat(32)),
-            ("AURA_GUARD_CHECKPOINT_HEIGHT", "7"),
-            ("AURA_GUARD_EPOCH", "1"),
-            ("AURA_GUARD_INSTALLATION", "aura-localnet"),
-            ("AURA_GUARD_SENDER", &"cd".repeat(32)),
-            ("AURA_GUARD_SERVICE_IDENTITY", "mania/echo"),
-            ("AURA_GUARD_SERVICE_TYPE", "xboards.echo.v1.Echo"),
-            ("AURA_GUARD_STATE", "/var/lib/aura-guard"),
-            ("AURA_GUARD_UPSTREAM", "127.0.0.1:8080"),
-            ("AURA_GUARD_WORKLOAD_DIGEST", &"5e".repeat(32)),
-            (
-                "KOREA_CALLER_GUARD_TOKEN_FILE",
-                "/run/aura-guard/guard/token",
-            ),
-            ("KOREA_SERVER_LISTEN", "[::]:791"),
-        ])
+        let expected = GuardConfig::from_pairs(
+            GuardOf::Cell,
+            [
+                ("AURA_GUARD_AURA", "198.51.100.7:9090"),
+                ("AURA_GUARD_AURA_RPC", "198.51.100.7:26657"),
+                ("AURA_GUARD_CATALOG_VERSION", "3"),
+                ("AURA_GUARD_CHAIN", "[2001:db8::8]:9190"),
+                ("AURA_GUARD_CHAIN_ID", "mirrorboards-localnet"),
+                ("AURA_GUARD_CHECKPOINT_HASH", &"ab".repeat(32)),
+                ("AURA_GUARD_CHECKPOINT_HEIGHT", "7"),
+                ("AURA_GUARD_EPOCH", "1"),
+                ("AURA_GUARD_INSTALLATION", "aura-localnet"),
+                ("AURA_GUARD_SENDER", &"cd".repeat(32)),
+                ("AURA_GUARD_SERVICE_IDENTITY", "mania/echo"),
+                ("AURA_GUARD_SERVICE_TYPE", "xboards.echo.v1.Echo"),
+                ("AURA_GUARD_STATE", "/var/lib/aura-guard"),
+                ("AURA_GUARD_UPSTREAM", "127.0.0.1:8080"),
+                ("AURA_GUARD_WORKLOAD_DIGEST", &"5e".repeat(32)),
+                (
+                    "KOREA_CALLER_GUARD_TOKEN_FILE",
+                    "/run/aura-guard/guard/token",
+                ),
+                ("KOREA_SERVER_LISTEN", "[::]:791"),
+            ],
+        )
         .unwrap()
         .hash();
         let endpoints = Endpoints::of(&attributes()).unwrap();
@@ -650,6 +678,13 @@ mod tests {
                 "an optional variable of the envelope",
                 pair("AURA_GUARD_MAX_CALLS", "64"),
             ),
+            (
+                "a list of connections",
+                pair(
+                    CONNECTOR_LIST,
+                    r#"[{"methods":["/aura.xs3.v1.Bucket/GetObject"],"name":"files","service":12,"target":"aura/xs3"}]"#,
+                ),
+            ),
             ("the envelope in lower case", pair("aura_guard_epoch", "2")),
             ("the envelope in mixed case", pair("Aura_Guard_Epoch", "2")),
             (
@@ -677,7 +712,7 @@ mod tests {
             "AURA_GUARD_AURA",
             "AURA_CELL_LEASE",
             "AURA_CELL_",
-            "AURA_CONNECTOR_LIST",
+            "AURA_CONNECTOR_",
             "AURA_CONNECTOR_OTHER",
             "KOREA_CALLER_GUARD_TOKEN_FILE",
         ] {
@@ -848,11 +883,7 @@ mod tests {
         let tenant: BTreeSet<String> = TENANT_REQUIRED.map(str::to_owned).into();
         assert_eq!(tenant, &names("required") - &endpoints);
         assert!(TENANT_REQUIRED.is_sorted());
-        assert!(
-            names("envelope")
-                .iter()
-                .all(|name| name.starts_with(PREFIX))
-        );
+        assert!(names("envelope").iter().all(|name| is_envelope_name(name)));
         assert!(names("addresses").contains(UPSTREAM));
 
         let set: BTreeMap<&str, &str> = ["operator", "cell"]

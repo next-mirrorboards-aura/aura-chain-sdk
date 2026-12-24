@@ -28,10 +28,22 @@ message ConnectorSecrets {
   uint64 expires_at = 6;
 }
 
-// ConnectorFrame to jedyna wiadomość od kontenera komórki do łącznika.
+// ConnectorFrame to jedyna wiadomość od kontenera komórki do łącznika. Każda następna zastępuje całą
+// poprzednią. Poza `secrets` i `issued_at` wszystko pochodzi z koperty i najmu tej komórki, nigdy z pakietu ani od
+// strażnika: łącznik porównuje z tym delegację z `secrets` i każdą odpowiedź strażnika.
 message ConnectorFrame {
-  // Sekret `connector` z pakietu: bajty ConnectorSecrets; puste, gdy usługa nie ma połączeń.
+  // Sekret `connector` z pakietu: bajty ConnectorSecrets.
   bytes secrets = 1;
-  // Lista połączeń z koperty tej komórki, nigdy z pakietu.
+  // Lista połączeń, wartość AURA_CONNECTOR_LIST.
   bytes connections = 2;
+  // Chwila podpisu pakietu w sekundach Unix, od której liczy się termin części.
+  uint64 issued_at = 3;
+  // Instalacja aury (chain-id łańcucha aury).
+  string installation = 4;
+  // Chain-id łańcucha Mirrorboards, z którego jest tożsamość usługi.
+  string chain_id = 5;
+  // Pełna nazwa tożsamości usługi. Jej numer jest w delegacji z `secrets`.
+  string service = 6;
+  // Najem komórki (`owner/dseq/gseq/oseq/provider`).
+  string lease = 7;
 }

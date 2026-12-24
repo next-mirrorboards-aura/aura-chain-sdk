@@ -515,7 +515,9 @@ trzyma też `testdata/cell/delivery.json`, który czyta aura-cell.
 
 `cell::connections` i pakiet Go `aura/cell/connections` to lista połączeń usługi (FW-182): jeden zapis JSON w zmiennej
 `AURA_CONNECTOR_LIST`, limity i pytanie, czy połączenie pozwala na metodę. Oba czytają `testdata/cell/connections.json`
-z niezależnego generatora `testdata/gen/connections.py`.
+z niezależnego generatora `testdata/gen/connections.py`. Usługa bez połączeń nie ma tej zmiennej i nie ma łącznika
+(AF-Q335), więc pusta lista to odmowa. Zamówienie usługi z łącznikiem ma atrybut `aura/connector` = `true`
+(`manifest::Order::connector`, `v1alpha1.OrdersConnector`): provider poznaje z niego narzut i cenę, zanim zobaczy manifest.
 
 `cell::connector` (cecha `secrets`) to część łącznika z pakietu sekretów komórki: sekret `connector` z bajtami
 `aura.cell.v1.ConnectorSecrets`, czyli delegacja, klucz podpisu, klucze zasobów z listy połączeń, powody przy zasobach bez
@@ -525,7 +527,8 @@ klucze po 32 bajty, zasoby i epoki rosnąco, termin najwyżej 7 dni po podpisie 
 Pod komórki poufnej ma od operatora dwa natywne sidecary z jednego obrazu: `aura-cell` i strażnika
 (`aura-guard`). Ich nazwy, polecenia, użytkownika strażnika, porty, ścieżki sond i wolumen z ich
 gniazdem trzyma `testdata/cell/containers.json`, z którym zgadzają się `aura/cell/v1alpha1`
-i aura-cell. Zasoby obu, czyli narzut ponad klasą, ma `aura/class`.
+i aura-cell. Narzut ponad klasą, razem z łącznikiem usługi z połączeniami, ma `aura/class` (`OverheadOf`)
+i `class::overhead`.
 
 Nadawca wchodzi do bramy własnym podpisem (`aura/cell/v1alpha1/sender_request.go`, FW-316): kluczem,
 który wskazuje koperta strażnika usługi, podpisuje łańcuch, najem, usługę, trasę, cel, skrót ciała

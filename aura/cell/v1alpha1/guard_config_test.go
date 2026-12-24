@@ -20,16 +20,20 @@ func TestTheHashOfTheConfigurationOfTheGuardIsThatOfTheVectors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	type result struct {
+		Hash    string `json:"hash"`
+		Refused string `json:"refused"`
+	}
 	var vectors struct {
-		Outside []struct {
+		Outside map[v1alpha1.GuardOf][]struct {
 			Name string `json:"name"`
 			Why  string `json:"why"`
 		} `json:"outside"`
 		Cases []struct {
 			Name      string      `json:"name"`
 			Variables [][2]string `json:"variables"`
-			Hash      string      `json:"hash"`
-			Refused   string      `json:"refused"`
+			Cell      result      `json:"cell"`
+			Shared    result      `json:"shared"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(data, &vectors); err != nil || len(vectors.Cases) == 0 {
@@ -40,24 +44,29 @@ func TestTheHashOfTheConfigurationOfTheGuardIsThatOfTheVectors(t *testing.T) {
 		for _, pair := range c.Variables {
 			variables = append(variables, v1alpha1.GuardVar{Name: pair[0], Value: pair[1]})
 		}
-		hash, err := v1alpha1.GuardConfigHash(variables)
-		if c.Refused != "" {
-			if !errors.Is(err, v1alpha1.ErrNotInTheHash) || !strings.HasPrefix(err.Error(), c.Refused+" ") {
-				t.Errorf("%s: %x %v, want a refusal of %s", c.Name, hash, err, c.Refused)
+		for guard, want := range map[v1alpha1.GuardOf]result{v1alpha1.GuardOfCell: c.Cell, v1alpha1.GuardOfShared: c.Shared} {
+			hash, err := v1alpha1.GuardConfigHash(guard, variables)
+			if want.Refused != "" {
+				if !errors.Is(err, v1alpha1.ErrNotInTheHash) || !strings.HasPrefix(err.Error(), want.Refused+" ") {
+					t.Errorf("%s of a %s: %x %v, want a refusal of %s", c.Name, guard, hash, err, want.Refused)
+				}
+
+				continue
 			}
-
-			continue
-		}
-		if got := hex.EncodeToString(hash[:]); err != nil || got != c.Hash {
-			t.Errorf("%s: %s %v, want %s", c.Name, got, err, c.Hash)
+			if got := hex.EncodeToString(hash[:]); err != nil || got != want.Hash {
+				t.Errorf("%s of a %s: %s %v, want %s", c.Name, guard, got, err, want.Hash)
+			}
 		}
 	}
 
-	outside := map[string]string{}
-	for _, variable := range vectors.Outside {
-		outside[variable.Name] = variable.Why
+	outside := map[v1alpha1.GuardOf]map[string]string{}
+	for guard, variables := range vectors.Outside {
+		outside[guard] = map[string]string{}
+		for _, variable := range variables {
+			outside[guard][variable.Name] = variable.Why
+		}
 	}
-	if !maps.Equal(outside, v1alpha1.OutsideTheHash) {
+	if !maps.EqualFunc(outside, v1alpha1.OutsideTheHash, maps.Equal[map[string]string, map[string]string]) {
 		t.Errorf("outside the hash: %v, want %v", v1alpha1.OutsideTheHash, outside)
 	}
 }
@@ -80,7 +89,7 @@ func TestTheConfigHashOfAServiceTakesItsEnvelopeTheEndpointsAndTheConstants(t *t
 		variables = append(variables, v1alpha1.GuardVar{Name: endpoint.Name, Value: endpoints[endpoint.Name]})
 	}
 	variables = append(append(variables, v1alpha1.GuardConstants()...), v1alpha1.GuardListen)
-	want := of(v1alpha1.GuardConfigHash(variables))
+	want := of(v1alpha1.GuardConfigHash(v1alpha1.GuardOfCell, variables))
 	if of(guard.ConfigHash(endpoints)) != want || of(v1alpha1.CellGuardConfigHash(guard.Envelope(), endpoints)) != want {
 		t.Fatal("the hash of the service is not that of its variables")
 	}
@@ -88,7 +97,7 @@ func TestTheConfigHashOfAServiceTakesItsEnvelopeTheEndpointsAndTheConstants(t *t
 	if of(guard.ConfigHash(other)) == want {
 		t.Fatal("another endpoint gives the same hash")
 	}
-	connected := append(guard.Envelope(), v1alpha1.GuardVar{Name: "AURA_CONNECTOR_LIST", Value: "[]"})
+	connected := append(guard.Envelope(), v1alpha1.GuardVar{Name: "AURA_CONNECTOR_LIST", Value: `[{"methods":["/aura.xs3.v1.Bucket/GetObject"],"name":"files","service":12,"target":"aura/xs3"}]`})
 	if of(v1alpha1.CellGuardConfigHash(connected, endpoints)) == want {
 		t.Fatal("a list of connections gives the same hash")
 	}

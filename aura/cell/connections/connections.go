@@ -4,6 +4,9 @@
 // The provider opens the network only to the services it names. The one form of the list and its
 // rules are aura_chain_sdk::cell::connections in Rust; both read testdata/cell/connections.json from
 // an independent generator.
+//
+// A service without connections has no Variable at all and no connector (AF-Q335), so an empty list is
+// refused: the variable is there exactly when the connector is.
 package connections
 
 import (
@@ -17,7 +20,7 @@ import (
 	"strings"
 )
 
-// Variable is the variable of the envelope that holds the list; an empty list is "[]".
+// Variable is the variable of the envelope that holds the list; a service without connections has none.
 const Variable = "AURA_CONNECTOR_LIST"
 
 const (
@@ -109,6 +112,9 @@ func Services(list []Connection) []uint64 {
 }
 
 func check(list []Connection) error {
+	if len(list) == 0 {
+		return fmt.Errorf("%w: it is empty, and a service without connections has no %s", ErrRules, Variable)
+	}
 	if len(list) > MostConnections {
 		return fmt.Errorf("%w: it has %d connections, more than %d", ErrRules, len(list), MostConnections)
 	}
