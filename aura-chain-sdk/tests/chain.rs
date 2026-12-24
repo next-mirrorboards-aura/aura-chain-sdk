@@ -1198,7 +1198,7 @@ async fn the_outcomes_of_a_block_come_over_grpc_and_every_refusal_is_named() {
 }
 
 /// Dowód z najwyżej `proof::MAX_DEPTH` operacjami przechodzi, o jedną więcej jest poza granicą
-/// odczytu, a błąd węzła zostaje błędem wywołania.
+/// odczytu, a błąd węzła zostaje błędem wywołania; tak samo przy wpisie bez dowodu.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_proof_of_more_operations_than_any_path_is_refused_before_decoding() {
     use mirrorboards_chain_sdk::proof::MAX_DEPTH;
@@ -1256,6 +1256,35 @@ async fn a_proof_of_more_operations_than_any_path_is_refused_before_decoding() {
                     ))
                 ),
                 "{proven:?}"
+            );
+        }
+
+        // Wpis bez dowodu idzie przez tę samą granicę odpowiedzi.
+        let latest = chain.latest_stored("catalog", &[1]).await;
+        if readable {
+            assert_eq!(latest.unwrap().height, 12);
+        } else if ops == 0 {
+            assert!(
+                matches!(
+                    latest,
+                    Err(ChainError::Node(
+                        mirrorboards_chain_sdk::chain::ChainError::Call(_)
+                    ))
+                ),
+                "{latest:?}"
+            );
+        } else {
+            assert!(
+                matches!(
+                    latest,
+                    Err(ChainError::Node(
+                        mirrorboards_chain_sdk::chain::ChainError::Bound(wire::Exceeded::Entries {
+                            number: 1,
+                            ..
+                        })
+                    ))
+                ),
+                "{latest:?}"
             );
         }
 
