@@ -486,8 +486,9 @@ func (m *Withheld) GetReason() string {
 }
 
 // Zasób z listy połączeń, do którego komórka ma dostęp bez klucza zasobu: typ z wpisu katalogu,
-// który usługa kluczy przeczytała z dowodem, nie daje klucza komórce, bo zasób nie ma klucza
-// (`KEY_HOLDER_NONE`) albo klucz trzyma usługa zasobu (`KEY_HOLDER_SERVICE`). To nie jest odmowa,
+// który usługa kluczy przeczytała z dowodem, nie daje klucza komórce: zasób nie ma klucza albo
+// klucz trzyma usługa zasobu. Mówi to typ w katalogu: dziś opcja kitu `keyed`, a po zmianie kitu
+// pole `key_holder` (`KEY_HOLDER_NONE`, `KEY_HOLDER_SERVICE`). To nie jest odmowa,
 // więc łącznik przepuszcza wywołania do takiego zasobu. Typ, którego klucz trzyma komórka
 // (`KEY_HOLDER_CELL`), nigdy tu nie trafia, także bez koperty; nieczytelny wpis katalogu i zasób
 // innej organizacji to `Withheld`.
