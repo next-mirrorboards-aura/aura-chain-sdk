@@ -143,7 +143,7 @@ def vectors():
         "tags": TAGS,
         "refusals": ["sender", "expired", "rate"],
         "ends": {"code": 1000, "reasons": ["renew", "guard_changed"]},
-        "limits": {"ahead_seconds": 60, "skew_seconds": 30, "guard_answer_bytes": 32768, "cells_message_bytes": 4096, "cells_seconds": 300},
+        "limits": {"ahead_seconds": 60, "skew_seconds": 30, "guard_answer_bytes": 32768, "cells_message_bytes": 4096, "cell_answer_bytes": 65536, "cells_seconds": 300},
         "cases": [
             {
                 "name": name,

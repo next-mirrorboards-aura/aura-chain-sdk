@@ -210,6 +210,20 @@ fn the_sender_refuses_the_requests_of_the_vectors() {
     }
 }
 
+#[test]
+fn the_vectors_come_from_the_generator() {
+    let sdk = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+    let status = std::process::Command::new("python3")
+        .args(["-B", "testdata/gen/sender_request.py", "--check"])
+        .current_dir(sdk)
+        .status()
+        .expect("python3 uruchamia generator wektorów");
+    assert!(
+        status.success(),
+        "testdata/cell/sender-request.json różni się od generatora"
+    );
+}
+
 /// The names and limits the gateway shares with the sender are those of the file.
 #[test]
 fn the_names_and_limits_of_the_gateway_are_those_of_the_file() {
