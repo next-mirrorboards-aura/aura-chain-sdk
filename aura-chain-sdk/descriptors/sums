@@ -66,7 +66,7 @@ e0b84132c784a1297916402449b0ea09482b128331c2026cc4620aeacded5d59 core/aura/aura-
 6215f89e4b370af1a3473fe52bf6b5866de4c0fb7760faf9c424eb1ad3abe59e core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/query.proto
 8fbb120035eca2d29b6e17c817634aa52320a48e305f6cef130fce779ebe75f9 core/aura/aura-chain/aura-chain-sdk/proto aura/catalog/v1/tx.proto
 f1eb418ae9ad21039053627c78db74e66749fd5562fa588e4cc78f8c095404bf core/aura/aura-chain/aura-chain-sdk/proto aura/cell/v1/checkpoint.proto
-7eac4f408801a5c1edc7cbb00b990e905c84377d67c848a7f43cb741c0f88a88 core/aura/aura-chain/aura-chain-sdk/proto aura/keys/v1/keys.proto
+02bee5cf762c479421f9deae5a750df5abf76c069240525dbfdf86925cd470b9 core/aura/aura-chain/aura-chain-sdk/proto aura/keys/v1/keys.proto
 c811257e5756f391e76465aef6b13acdf7eb4f54f712b445e3f68974c623972b core/aura/aura-chain/aura-chain-sdk/proto aura/cell/v1/connector.proto
 a88b01cd3ae9ee159666ec893cef027cd7f46bc3bc8c7793b6632dac85636ec6 core/aura/aura-chain/aura-chain-sdk/proto aura/deploy/v1/deploy.proto
 3dd4ce00487591763493c4a2ba318a60e04f135543e38d4ad1874b4605e83404 core/aura/aura-chain/aura-chain-sdk/proto aura/guard/v1/guard.proto
