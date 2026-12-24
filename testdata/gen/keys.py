@@ -11,8 +11,9 @@ the repository root:
 The seed s_e of one epoch gives, by HKDF-SHA256 with no salt and ikm s_e:
 - sk_e = HKDF(info "aura/resource/open-key/v1" || 0x00 || aura chain-id), pk_e = X25519(sk_e, 9);
 - K_n = HKDF(info "aura/xs3/names-key/v1" || 0x00 || aura chain-id || bucket u64 BE);
-- w_e = HKDF(info "aura/xs3/write-key/v1" || 0x00 || aura chain-id || bucket u64 BE), the seed of
-  an Ed25519 key; vk_e is its public key, and the vector signs WRITE_MESSAGE with it.
+- w_e = HKDF(info "aura/xs3/write-key/v1" || 0x00 || aura chain-id), the seed of an Ed25519 key,
+  without the bucket, so a description of a new resource carries vk_1 before its number exists;
+  vk_e is its public key, and the vector signs WRITE_MESSAGE with it.
 
 A public X25519 key from outside is taken when it has 32 bytes, its u is below p (so the top bit is
 clear), it is a point of the curve and not of its twist (u^3 + A u^2 + u is a nonzero square) and 8
@@ -166,13 +167,9 @@ ORDER_8 = 3256062509165574317959836263561106312940081157278488055600233871679272
 
 def bucket_case(seed, chain, bucket):
     place = chain.encode() + bucket.to_bytes(8, "big")
-    write = hkdf(seed, b"aura/xs3/write-key/v1\x00" + place)
     return {
         "bucket": bucket,
         "names_key": hkdf(seed, b"aura/xs3/names-key/v1\x00" + place).hex(),
-        "write_key": write.hex(),
-        "write_public": ed25519_public(write).hex(),
-        "write_signature": ed25519_sign(write, WRITE_MESSAGE).hex(),
     }
 
 
@@ -180,11 +177,15 @@ def derive_cases():
     for seed in SEEDS:
         for chain in CHAINS:
             sk = hkdf(seed, b"aura/resource/open-key/v1\x00" + chain.encode())
+            write = hkdf(seed, b"aura/xs3/write-key/v1\x00" + chain.encode())
             yield {
                 "seed": seed.hex(),
                 "aura_chain_id": chain,
                 "open_key": sk.hex(),
                 "public_key": public(sk).hex(),
+                "write_key": write.hex(),
+                "write_public": ed25519_public(write).hex(),
+                "write_signature": ed25519_sign(write, WRITE_MESSAGE).hex(),
                 "buckets": [bucket_case(seed, chain, bucket) for bucket in BUCKETS],
             }
 
@@ -232,7 +233,7 @@ def vectors():
         cases.append(case)
     return {
         "description": "Keys of a resource from the seed of one epoch, HKDF-SHA256 with no salt: sk_e from aura/resource/open-key/v1 || 0x00 || chain-id, "
-        "pk_e = X25519(sk_e, 9), K_n from aura/xs3/names-key/v1 || 0x00 || chain-id || bucket u64 BE, the Ed25519 seed w_e from aura/xs3/write-key/v1 || 0x00 || chain-id || bucket u64 BE with its public key vk_e and its signature of 'aura xs3 write key vector'; "
+        "pk_e = X25519(sk_e, 9), K_n from aura/xs3/names-key/v1 || 0x00 || chain-id || bucket u64 BE, the Ed25519 seed w_e from aura/xs3/write-key/v1 || 0x00 || chain-id (no bucket) with its public key vk_e and its signature of 'aura xs3 write key vector'; "
         "and which X25519 public keys from outside are taken (32 bytes, u < p, a point of the curve, not p - 1, not of small order). "
         "Written by testdata/gen/keys.py from the standard library of Python only.",
         "derive": list(derive_cases()),

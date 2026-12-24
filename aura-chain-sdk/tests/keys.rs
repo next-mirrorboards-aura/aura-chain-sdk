@@ -52,6 +52,9 @@ struct DeriveCase {
     aura_chain_id: String,
     open_key: String,
     public_key: String,
+    write_key: String,
+    write_public: String,
+    write_signature: String,
     buckets: Vec<BucketCase>,
 }
 
@@ -60,9 +63,6 @@ struct DeriveCase {
 struct BucketCase {
     bucket: u64,
     names_key: String,
-    write_key: String,
-    write_public: String,
-    write_signature: String,
 }
 
 #[derive(Deserialize)]
@@ -91,19 +91,46 @@ fn the_keys_of_a_seed_are_the_ones_of_the_generator() {
             hex::encode(seed.public_key(&case.aura_chain_id)),
             case.public_key
         );
+        let write = seed.write_key(&case.aura_chain_id);
+        assert_eq!(hex::encode(write.expose()), case.write_key);
+        assert_eq!(hex::encode(write.public()), case.write_public);
+        assert_eq!(hex::encode(write.sign(WRITE_MESSAGE)), case.write_signature);
+        let again = WriteKey::of(write.expose());
+        assert_eq!(again.public(), write.public());
         for bucket in &case.buckets {
             let names = seed.names_key(&case.aura_chain_id, bucket.bucket);
-            let write = seed.write_key(&case.aura_chain_id, bucket.bucket);
             assert_eq!(hex::encode(names.expose()), bucket.names_key);
-            assert_eq!(hex::encode(write.expose()), bucket.write_key);
-            assert_eq!(hex::encode(write.public()), bucket.write_public);
-            assert_eq!(
-                hex::encode(write.sign(WRITE_MESSAGE)),
-                bucket.write_signature
-            );
-            let again = WriteKey::of(write.expose());
-            assert_eq!(again.public(), write.public());
         }
+    }
+}
+
+/// `w_e` jednej epoki nie zależy od numeru schowka (opis nowego zasobu niesie `vk_1` przed
+/// numerem), ale zależy od chain-id aury; `K_n` zależy od obu.
+#[test]
+fn the_write_key_follows_the_chain_and_not_the_bucket() {
+    let derived = derived();
+    for case in &derived.derive {
+        let others = derived
+            .derive
+            .iter()
+            .filter(|other| other.seed == case.seed && other.aura_chain_id != case.aura_chain_id);
+        let mut compared = false;
+        for other in others {
+            compared = true;
+            assert_ne!(other.write_public, case.write_public);
+            assert_ne!(other.public_key, case.public_key);
+            for (one, two) in case.buckets.iter().zip(&other.buckets) {
+                assert_eq!(one.bucket, two.bucket);
+                assert_ne!(one.names_key, two.names_key);
+            }
+        }
+        assert!(compared, "each seed is derived on at least two chains");
+        let names: std::collections::BTreeSet<_> = case
+            .buckets
+            .iter()
+            .map(|bucket| &bucket.names_key)
+            .collect();
+        assert_eq!(names.len(), case.buckets.len());
     }
 }
 
@@ -165,10 +192,10 @@ fn a_lent_seed_gives_the_same_keys() {
         owned.names_key(CHAIN, 3).expose()
     );
     assert_eq!(
-        lent.write_key(CHAIN, 3).expose(),
-        owned.write_key(CHAIN, 3).expose()
+        lent.write_key(CHAIN).expose(),
+        owned.write_key(CHAIN).expose()
     );
-    let write = owned.write_key(CHAIN, 3);
+    let write = owned.write_key(CHAIN);
     let shown = format!("{write:?}");
     assert!(!shown.contains(&hex::encode(write.expose())), "{shown}");
     assert!(shown.contains(&hex::encode(write.public())), "{shown}");
@@ -177,14 +204,14 @@ fn a_lent_seed_gives_the_same_keys() {
 
 #[test]
 fn every_key_of_a_seed_differs_by_its_domain_its_chain_and_its_bucket() {
+    // `w_e` nie ma numeru schowka (`the_write_key_follows_the_chain_and_not_the_bucket`).
     let seed = Seed::copy_of(&[7; 32]);
     let other = Seed::copy_of(&[8; 32]);
     let all = [
         *seed.open_secret(CHAIN).expose().expose(),
         *seed.names_key(CHAIN, 1).expose(),
-        *seed.write_key(CHAIN, 1).expose(),
-        *seed.write_key(CHAIN, 2).expose(),
-        *seed.write_key("aura-1", 1).expose(),
+        *seed.write_key(CHAIN).expose(),
+        *seed.write_key("aura-1").expose(),
         *seed.names_key(CHAIN, 2).expose(),
         *seed.names_key("aura-1", 1).expose(),
         *seed.open_secret("aura-1").expose().expose(),

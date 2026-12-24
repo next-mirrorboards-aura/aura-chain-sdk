@@ -8,11 +8,13 @@
 //! |---|---|
 //! | `sk_e` (X25519, [`OpenSecret`]), `pk_e` = jego klucz publiczny | [`OPEN_DOMAIN`] ‖ 0x00 ‖ chain-id aury |
 //! | `K_n^e`, klucz nazw schowka | [`NAMES_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (numer jego zasobu, u64 BE) |
-//! | ziarno Ed25519 klucza zapisu `w_e` schowka ([`WriteKey`]), `vk_e` = jego klucz publiczny | [`WRITE_DOMAIN`] ‖ 0x00 ‖ chain-id aury ‖ schowek (numer jego zasobu, u64 BE) |
+//! | ziarno Ed25519 klucza zapisu `w_e` ([`WriteKey`]), `vk_e` = jego klucz publiczny | [`WRITE_DOMAIN`] ‖ 0x00 ‖ chain-id aury |
 //!
 //! `w_e` podpisuje wersje plików schowka (zestaw 1 FW-209: Ed25519, sprawdzany według ZIP-215).
 //! Ma go tylko rola do zapisu i tylko w bieżącej epoce; `vk_e` każdej epoki jest jawne, w opisie
 //! zasobu (`Key.write_keys`), więc podpis sprawdzi każdy, kto ma opis ze skrótem z wpisu.
+//! `w_e`, jak `pk_e`, nie zależy od numeru zasobu: opis nowego zasobu niesie `vk_1`, zanim numer
+//! powstanie. Numer schowka wiąże z podpisem pole podpisanej wiadomości, nie klucz.
 //!
 //! Domena kończy się bajtem 0x00 (jak `info` w formacie skarbca), chain-id go nie ma, a po chain-id idzie
 //! najwyżej pole stałej długości, więc różne wejścia dają różne `info`. Napisy domen kluczy różnią się od
@@ -97,7 +99,7 @@ pub const BUCKET_TYPE: &str = "aura.xs3.v1.Bucket";
 /// Domena klucza nazw schowka XS3 (`K_n^e`), z bajtem 0x00 na końcu.
 pub const NAMES_DOMAIN: &[u8] = b"aura/xs3/names-key/v1\0";
 
-/// Domena klucza znacznika wersji schowka XS3 (`K_a^e`), z bajtem 0x00 na końcu.
+/// Domena klucza zapisu XS3 (`w_e`), z bajtem 0x00 na końcu.
 pub const WRITE_DOMAIN: &[u8] = b"aura/xs3/write-key/v1\0";
 
 /// `info` HPKE zawiniętego klucza wersji pliku.
@@ -230,9 +232,9 @@ impl Seed {
         self.lent().names_key(aura_chain_id, bucket)
     }
 
-    /// `w_e`: klucz zapisu schowka `bucket` na aurze `aura_chain_id`.
-    pub fn write_key(&self, aura_chain_id: &str, bucket: u64) -> WriteKey {
-        self.lent().write_key(aura_chain_id, bucket)
+    /// `w_e`: klucz zapisu tej epoki na aurze `aura_chain_id`.
+    pub fn write_key(&self, aura_chain_id: &str) -> WriteKey {
+        self.lent().write_key(aura_chain_id)
     }
 }
 
@@ -282,14 +284,10 @@ impl<'a> SeedRef<'a> {
         })
     }
 
-    /// `w_e`: klucz zapisu schowka `bucket` na aurze `aura_chain_id`.
-    pub fn write_key(self, aura_chain_id: &str, bucket: u64) -> WriteKey {
+    /// `w_e`: klucz zapisu tej epoki na aurze `aura_chain_id`.
+    pub fn write_key(self, aura_chain_id: &str) -> WriteKey {
         burned(|| {
-            let seed = self.expand(&[
-                WRITE_DOMAIN,
-                aura_chain_id.as_bytes(),
-                &bucket.to_be_bytes(),
-            ]);
+            let seed = self.expand(&[WRITE_DOMAIN, aura_chain_id.as_bytes()]);
             WriteKey::build(seed)
         })
     }
