@@ -1,5 +1,5 @@
 {
-  "description": "The two containers the operator adds to the pod of a confidential cell, both of the image of aura-cell: their names and commands, the user of the guard, the path of the volume with the socket between them, the ports aura-cell holds and the paths of the probes of the kubelet on the probe port. Go (aura/cell/v1alpha1) and aura-cell check their constants against it.",
+  "description": "The containers the operator adds to the pod of a confidential cell, all of the image of aura-cell; the connector only when the service has connections. Their names and commands, the users of the guard, the connector and the program, the path of the volume with the sockets between them, the sockets of the connector, the ports aura-cell holds and the paths of the probes of the kubelet on the probe port. Go (aura/cell/v1alpha1) and aura-cell check their constants against it.",
   "cell": {
     "name": "aura-cell",
     "command": [
@@ -13,12 +13,24 @@
       "guard"
     ]
   },
+  "connector": {
+    "name": "aura-connector",
+    "command": [
+      "/usr/local/bin/aura-cell",
+      "connector"
+    ]
+  },
   "guard_user": 64792,
+  "connector_user": 64791,
+  "program_user": 64793,
   "link_path": "/run/aura-cell",
+  "connector_keys_socket": "/run/aura-cell/keys.sock",
+  "connector_socket": "/run/aura-connector/connector.sock",
   "cell_port": 8790,
   "guard_port": 791,
   "probe_port": 792,
   "started": "/started",
   "guarded": "/guarded",
+  "connected": "/connected",
   "ready": "/ready"
 }

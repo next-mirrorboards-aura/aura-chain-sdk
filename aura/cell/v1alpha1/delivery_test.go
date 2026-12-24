@@ -1,6 +1,7 @@
 package v1alpha1_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"slices"
@@ -16,9 +17,10 @@ func TestTheRefusalsAndThePackageLimitAreThoseOfTheSharedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var file struct {
-		MostPackageBytes int                   `json:"most_package_bytes"`
-		GuardStages      []v1alpha1.GuardStage `json:"guard_stages"`
-		Refusals         map[string]string     `json:"refusals"`
+		MostPackageBytes int                       `json:"most_package_bytes"`
+		GuardStages      []v1alpha1.GuardStage     `json:"guard_stages"`
+		ConnectorStages  []v1alpha1.ConnectorStage `json:"connector_stages"`
+		Refusals         map[string]string         `json:"refusals"`
 	}
 	if err := json.Unmarshal(data, &file); err != nil {
 		t.Fatal(err)
@@ -32,6 +34,9 @@ func TestTheRefusalsAndThePackageLimitAreThoseOfTheSharedFile(t *testing.T) {
 	}
 	if !slices.Equal(file.GuardStages, v1alpha1.GuardStages) {
 		t.Fatalf("the file has the stages %v, Go %v", file.GuardStages, v1alpha1.GuardStages)
+	}
+	if !slices.Equal(file.ConnectorStages, v1alpha1.ConnectorStages) {
+		t.Fatalf("the file has the stages of the connector %v, Go %v", file.ConnectorStages, v1alpha1.ConnectorStages)
 	}
 	if len(file.Refusals) != len(v1alpha1.Refusals) {
 		t.Fatalf("the file has %d refusals, Go %d", len(file.Refusals), len(v1alpha1.Refusals))
@@ -102,6 +107,43 @@ func TestOnlyACellWhoseGuardAwaitsItsKeyTakesOne(t *testing.T) {
 	}
 	if v1alpha1.GuardStageOf("unbound") != v1alpha1.GuardUnbound || v1alpha1.GuardStageOf("other") != v1alpha1.GuardUnknown || v1alpha1.GuardStageOf("") != v1alpha1.GuardUnknown {
 		t.Error("a name outside /info is not unknown")
+	}
+}
+
+// Zdarzenia pliku, które czyta też nadawca, mają w Go ten sam zapis, a prośba o raport ten sam wynik.
+func TestTheEventsOfTheStreamOfCellsAreThoseOfTheFile(t *testing.T) {
+	data, err := os.ReadFile("../../../testdata/cell/sender-request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Events []struct {
+			Name      string          `json:"name"`
+			Message   json.RawMessage `json:"message"`
+			AwaitsKey bool            `json:"awaits_key"`
+		} `json:"events"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil || len(file.Events) == 0 {
+		t.Fatalf("%d events, %v", len(file.Events), err)
+	}
+	for _, event := range file.Events {
+		decoder := json.NewDecoder(bytes.NewReader(event.Message))
+		decoder.DisallowUnknownFields()
+		var message v1alpha1.CellsMessage
+		if err := decoder.Decode(&message); err != nil || !message.Valid() {
+			t.Errorf("%s: %+v %v", event.Name, message, err)
+			continue
+		}
+		var want bytes.Buffer
+		if err := json.Compact(&want, event.Message); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := json.Marshal(message); err != nil || string(got) != want.String() {
+			t.Errorf("%s: %s %v, want %s", event.Name, got, err, want.String())
+		}
+		if message.Cell.AwaitsKey() != event.AwaitsKey {
+			t.Errorf("%s: asks for a report: %v", event.Name, message.Cell.AwaitsKey())
+		}
 	}
 }
 

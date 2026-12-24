@@ -83,14 +83,16 @@ type CellEvent struct {
 	Ready bool `json:"ready"`
 	// Guard to stan strażnika, który brama czyta z aura-cell przy każdej zmianie poda.
 	Guard GuardStage `json:"guard"`
+	// Connector to stan łącznika z tego samego odczytu co Guard; komórka bez łącznika pola nie ma.
+	Connector ConnectorState `json:"connector,omitzero"`
 	// Gone: pod zniknął; pozostałe pola jak przy ostatniej zmianie.
 	Gone bool `json:"gone"`
 }
 
-// AwaitsKey mówi, czy tej komórce brama może teraz dostarczyć klucz stanu, a strażnik go nie ma. Tylko
-// wtedy nadawca prosi o raport.
+// AwaitsKey mówi, czy tej komórce brama może teraz dostarczyć pakiet, a brakuje jej klucza stanu strażnika
+// albo kluczy łącznika. Poza odświeżeniem kluczy łącznika (FW-333) tylko wtedy nadawca prosi o raport.
 func (e CellEvent) AwaitsKey() bool {
-	return e.Started && !e.Gone && e.Guard == GuardAwaitingSecrets
+	return e.Started && !e.Gone && (e.Guard == GuardAwaitingSecrets || e.Connector.awaits(e.Guard))
 }
 
 // GuardStage to stan strażnika komórki, pod nazwą z `/info` aura-cell. Zbiór jest zamknięty: każdą inną

@@ -534,7 +534,11 @@ Nadawca wchodzi do bramy własnym podpisem (`aura/cell/v1alpha1/sender_request.g
 który wskazuje koperta strażnika usługi, podpisuje łańcuch, najem, usługę, trasę, cel, skrót ciała
 i termin. Trasy są cztery: koperta strażnika, strumień stanu komórek, raport w domenie sekretów
 i dostawa pakietu. Podpisywane bajty przypina `testdata/cell/sender-request.json` z niezależnego
-generatora `testdata/gen/sender_request.py`.
+generatora `testdata/gen/sender_request.py`; ten sam plik ma zdarzenia strumienia i to, przy których
+nadawca prosi o raport.
+
+Kontenery komórki, ich użytkowników i gniazda ma `testdata/cell/containers.json`; czytają go Go
+(`guard.go`, `connector.go`) i aura-cell.
 
 Otwarty pakiet (`Delivered`) niesie sekrety, warunki (`Terms`: epoka i skrót konfiguracji są te
 z odbiorcy, czas i wysokość z pakietu) i odbiorcę (`OpenedFor`: najem, usługa, nadawca), dla

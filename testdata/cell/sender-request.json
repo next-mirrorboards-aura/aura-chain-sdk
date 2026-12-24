@@ -1,5 +1,5 @@
 {
-  "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) checks them, and Rust (secrets::PACKAGE_TAG) the tags.",
+  "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) checks them and the events of the stream of cells, and Rust (secrets::PACKAGE_TAG) the tags.",
   "tags": [
     "aura-cell/v1/secrets-package",
     "aura-cell/v1/sender-request"
@@ -119,6 +119,252 @@
       "method": "POST",
       "target": "/sender/lease/akash1owner/7/1/1/sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss/quote?pod=ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp&run=00112233445566778899aabbccddeeff",
       "signed": "617572612d63656c6c2f76312f73656e6465722d72657175657374886d617572612d6c6f63616c6e65747820616b617368316f776e65722f372f312f312f616b6173683170726f7669646572783f7373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373737373736571756f746578fd7070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707070707078203030313132323333343435353636373738383939616162626363646465656666582044136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a1a69495e80"
+    }
+  ],
+  "events": [
+    {
+      "name": "without a connector, the guard serves",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "serving",
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
+      "name": "without a connector, the guard awaits its key",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "awaiting_secrets",
+          "gone": false
+        }
+      },
+      "awaits_key": true
+    },
+    {
+      "name": "the connector is not read yet",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "unknown",
+          "connector": {
+            "state": "unknown"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
+      "name": "both await",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "awaiting_secrets",
+          "connector": {
+            "state": "awaiting"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": true
+    },
+    {
+      "name": "the connector alone awaits",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "serving",
+          "connector": {
+            "state": "awaiting"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": true
+    },
+    {
+      "name": "the connector awaits and the guard starts",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "starting",
+          "connector": {
+            "state": "awaiting"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": true
+    },
+    {
+      "name": "the binding names another lease",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "unbound",
+          "connector": {
+            "state": "awaiting"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
+      "name": "the guard refuses",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "refusing",
+          "connector": {
+            "state": "awaiting"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
+      "name": "the cell has the keys and the connector does not yet",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "serving",
+          "connector": {
+            "state": "held",
+            "expires_at": 1767020800
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
+      "name": "the connector has the keys",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "serving",
+          "connector": {
+            "state": "held",
+            "issued_at": 1766416000,
+            "expires_at": 1767020800
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
+      "name": "the keys of the connector expired",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "serving",
+          "connector": {
+            "state": "expired"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": true
+    },
+    {
+      "name": "the cell has not started",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": false,
+          "ready": false,
+          "guard": "serving",
+          "connector": {
+            "state": "expired"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
+      "name": "the pod is gone",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "uid-0",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "serving",
+          "connector": {
+            "state": "expired"
+          },
+          "gone": true
+        }
+      },
+      "awaits_key": false
     }
   ]
 }

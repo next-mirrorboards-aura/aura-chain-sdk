@@ -32,6 +32,9 @@ func TestTheProbesOfAuraCellAreHTTPOnTheProbePort(t *testing.T) {
 		"startup of the guard": {v1alpha1.GuardStartupProbe(), &corev1.Probe{
 			ProbeHandler: get("/guarded"), TimeoutSeconds: 2, PeriodSeconds: 1, SuccessThreshold: 1, FailureThreshold: 60,
 		}},
+		"startup of the connector": {v1alpha1.ConnectorStartupProbe(), &corev1.Probe{
+			ProbeHandler: get("/connected"), TimeoutSeconds: 2, PeriodSeconds: 1, SuccessThreshold: 1, FailureThreshold: 60,
+		}},
 		"readiness": {v1alpha1.CellReadinessProbe(), &corev1.Probe{
 			ProbeHandler: get("/ready"), TimeoutSeconds: 2, PeriodSeconds: 2, SuccessThreshold: 2, FailureThreshold: 2,
 		}},
@@ -58,17 +61,23 @@ func TestTheContainersOfACellAreThoseOfTheFile(t *testing.T) {
 		Command []string `json:"command"`
 	}
 	type containers struct {
-		Description string    `json:"description"`
-		Cell        container `json:"cell"`
-		Guard       container `json:"guard"`
-		GuardUser   int64     `json:"guard_user"`
-		LinkPath    string    `json:"link_path"`
-		CellPort    int32     `json:"cell_port"`
-		GuardPort   int32     `json:"guard_port"`
-		ProbePort   int32     `json:"probe_port"`
-		Started     string    `json:"started"`
-		Guarded     string    `json:"guarded"`
-		Ready       string    `json:"ready"`
+		Description   string    `json:"description"`
+		Cell          container `json:"cell"`
+		Guard         container `json:"guard"`
+		Connector     container `json:"connector"`
+		GuardUser     int64     `json:"guard_user"`
+		ConnectorUser int64     `json:"connector_user"`
+		ProgramUser   int64     `json:"program_user"`
+		LinkPath      string    `json:"link_path"`
+		KeysSocket    string    `json:"connector_keys_socket"`
+		Socket        string    `json:"connector_socket"`
+		CellPort      int32     `json:"cell_port"`
+		GuardPort     int32     `json:"guard_port"`
+		ProbePort     int32     `json:"probe_port"`
+		Started       string    `json:"started"`
+		Guarded       string    `json:"guarded"`
+		Connected     string    `json:"connected"`
+		Ready         string    `json:"ready"`
 	}
 
 	var file containers
@@ -79,17 +88,23 @@ func TestTheContainersOfACellAreThoseOfTheFile(t *testing.T) {
 	}
 
 	want := containers{
-		Description: file.Description,
-		Cell:        container{v1alpha1.CellName, []string{v1alpha1.CellBinary}},
-		Guard:       container{v1alpha1.GuardName, v1alpha1.GuardCommand()},
-		GuardUser:   v1alpha1.GuardUser,
-		LinkPath:    v1alpha1.CellLinkPath,
-		CellPort:    v1alpha1.CellPort,
-		GuardPort:   v1alpha1.GuardPort,
-		ProbePort:   v1alpha1.ProbePort,
-		Started:     v1alpha1.ProbeStartedPath,
-		Guarded:     v1alpha1.ProbeGuardedPath,
-		Ready:       v1alpha1.ProbeReadyPath,
+		Description:   file.Description,
+		Cell:          container{v1alpha1.CellName, []string{v1alpha1.CellBinary}},
+		Guard:         container{v1alpha1.GuardName, v1alpha1.GuardCommand()},
+		Connector:     container{v1alpha1.ConnectorName, v1alpha1.ConnectorCommand()},
+		GuardUser:     v1alpha1.GuardUser,
+		ConnectorUser: v1alpha1.ConnectorUser,
+		ProgramUser:   v1alpha1.ProgramUser,
+		LinkPath:      v1alpha1.CellLinkPath,
+		KeysSocket:    v1alpha1.ConnectorKeysSocket,
+		Socket:        v1alpha1.ConnectorSocket,
+		CellPort:      v1alpha1.CellPort,
+		GuardPort:     v1alpha1.GuardPort,
+		ProbePort:     v1alpha1.ProbePort,
+		Started:       v1alpha1.ProbeStartedPath,
+		Guarded:       v1alpha1.ProbeGuardedPath,
+		Connected:     v1alpha1.ProbeConnectedPath,
+		Ready:         v1alpha1.ProbeReadyPath,
 	}
 	if !reflect.DeepEqual(file, want) {
 		t.Errorf("the file %+v, want %+v", file, want)
@@ -99,7 +114,8 @@ func TestTheContainersOfACellAreThoseOfTheFile(t *testing.T) {
 // Each call gives a new probe: a caller that changes the one it got changes no other.
 func TestEachCallGivesANewProbe(t *testing.T) {
 	for name, probe := range map[string]func() *corev1.Probe{
-		"startup": v1alpha1.CellStartupProbe, "startup of the guard": v1alpha1.GuardStartupProbe, "readiness": v1alpha1.CellReadinessProbe,
+		"startup": v1alpha1.CellStartupProbe, "startup of the guard": v1alpha1.GuardStartupProbe,
+		"startup of the connector": v1alpha1.ConnectorStartupProbe, "readiness": v1alpha1.CellReadinessProbe,
 	} {
 		first := probe()
 		first.HTTPGet.Path = "/other"

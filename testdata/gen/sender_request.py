@@ -11,7 +11,8 @@ repository root:
 The signed bytes are TAG and the CBOR array [chain id, lease, service, route, pod, run, SHA-256 of
 the body, Unix seconds the request expires at]: six text strings, a byte string and an unsigned
 integer, each with the shortest head. The file also has the method and the target of each request,
-every tag the key of the sender signs, and the names and limits both sides of the gateway share.
+every tag the key of the sender signs, the names and limits both sides of the gateway share, and
+messages of the stream of cells with whether the sender then asks for a report.
 """
 
 import hashlib
@@ -68,6 +69,32 @@ CASES = [
 ]
 
 
+def event(guard, connector=None, started=True, gone=False):
+    out = {"service": "cell", "pod": "cell-0", "uid": "uid-0", "run": RUN, "started": started, "ready": False, "guard": guard}
+    return out | ({"connector": connector} if connector else {}) | {"gone": gone}
+
+
+ISSUED, EXPIRES = 1766416000, 1766416000 + 7 * 24 * 3600
+
+# Whether the sender asks for a report: the cell runs and lacks the state key, or the keys of its
+# connector while its guard serves or starts.
+EVENTS = [
+    ("without a connector, the guard serves", event("serving"), False),
+    ("without a connector, the guard awaits its key", event("awaiting_secrets"), True),
+    ("the connector is not read yet", event("unknown", {"state": "unknown"}), False),
+    ("both await", event("awaiting_secrets", {"state": "awaiting"}), True),
+    ("the connector alone awaits", event("serving", {"state": "awaiting"}), True),
+    ("the connector awaits and the guard starts", event("starting", {"state": "awaiting"}), True),
+    ("the binding names another lease", event("unbound", {"state": "awaiting"}), False),
+    ("the guard refuses", event("refusing", {"state": "awaiting"}), False),
+    ("the cell has the keys and the connector does not yet", event("serving", {"state": "held", "expires_at": EXPIRES}), False),
+    ("the connector has the keys", event("serving", {"state": "held", "issued_at": ISSUED, "expires_at": EXPIRES}), False),
+    ("the keys of the connector expired", event("serving", {"state": "expired"}), True),
+    ("the cell has not started", event("serving", {"state": "expired"}, started=False), False),
+    ("the pod is gone", event("serving", {"state": "expired"}, gone=True), False),
+]
+
+
 def target(request):
     path = "/sender/lease/" + request["lease"].rpartition("/")[0] + "/" + request["service"] + "/" + request["route"]
     return path + (f"?pod={request['pod']}&run={request['run']}" if request["pod"] else "")
@@ -75,7 +102,7 @@ def target(request):
 
 def vectors():
     return {
-        "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) checks them, and Rust (secrets::PACKAGE_TAG) the tags.",
+        "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) checks them and the events of the stream of cells, and Rust (secrets::PACKAGE_TAG) the tags.",
         "tags": TAGS,
         "refusals": ["sender", "expired", "rate"],
         "ends": {"code": 1000, "reasons": ["renew", "guard_changed"]},
@@ -90,6 +117,7 @@ def vectors():
             }
             for name, case in CASES
         ],
+        "events": [{"name": name, "message": {"cell": cell}, "awaits_key": awaits} for name, cell, awaits in EVENTS],
     }
 
 
