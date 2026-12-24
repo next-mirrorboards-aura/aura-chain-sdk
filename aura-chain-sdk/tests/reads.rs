@@ -2,11 +2,16 @@
 //! dekoduje, a rekord więcej albo wpis pola ponad granicę to odmowa przed dekodowaniem.
 
 use aura_chain_sdk::chain::{
-    PAGE_OF_POLICIES_RECORDS, PIN_ANSWER_RECORDS, POLICIES_PER_PAGE, POLICY_ANSWER_RECORDS,
-    POLICY_HEAD_ANSWER_RECORDS, PageOfPolicies, PinAnswer, PolicyAnswer, PolicyHeadAnswer,
+    LATEST_ROOT_ANSWER_RECORDS, LatestRootAnswer, PAGE_OF_POLICIES_RECORDS, PIN_ANSWER_RECORDS,
+    POLICIES_PER_PAGE, POLICY_ANSWER_RECORDS, POLICY_HEAD_ANSWER_RECORDS, PageOfPolicies,
+    PinAnswer, PolicyAnswer, PolicyHeadAnswer,
 };
 use aura_chain_sdk::proto::aura::catalog::v1::__buffa::view::QueryPinResponseView;
 use aura_chain_sdk::proto::aura::catalog::v1::{Pin, QueryPinResponse};
+use aura_chain_sdk::proto::aura::mirrorlink::v1::__buffa::view::QueryLatestResponseView;
+use aura_chain_sdk::proto::aura::mirrorlink::v1::{
+    Params, QueryLatestResponse, Root, TrustedState,
+};
 use aura_chain_sdk::proto::aura::policy::v1::__buffa::view::{
     QueryPoliciesResponseView, QueryPolicyHeadResponseView, QueryPolicyResponseView,
 };
@@ -180,6 +185,60 @@ fn a_page_of_policies_has_a_bound() {
         wire::count(&twice, &PageOfPolicies::BOUND),
         Err(Exceeded::Entries {
             number: 2,
+            most: 1,
+            read: 3,
+        })
+    );
+}
+
+#[test]
+fn a_latest_root_answer_has_a_bound() {
+    let answer = QueryLatestResponse {
+        root: Root {
+            revision_number: u64::MAX,
+            revision_height: u64::MAX,
+            timestamp: u64::MAX,
+            root: vec![7; 32],
+            ..Default::default()
+        }
+        .into(),
+        params: Params {
+            client_id: "07-tendermint-0".to_owned(),
+            chain_id: "mirrorboards-1".to_owned(),
+            trusted: TrustedState {
+                revision_number: u64::MAX,
+                revision_height: u64::MAX,
+                timestamp: u64::MAX,
+                root: vec![7; 32],
+                next_validators_hash: vec![7; 32],
+                ..Default::default()
+            }
+            .into(),
+            max_age_seconds: u64::MAX,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    assert_eq!(LATEST_ROOT_ANSWER_RECORDS, 30);
+    holds::<QueryLatestResponseView<'static>, LatestRootAnswer>(&answer, 15);
+    for number in [1, 2] {
+        let twice = [field(number, &[]), field(number, &[])].concat();
+        assert_eq!(
+            wire::count(&twice, &LatestRootAnswer::BOUND),
+            Err(Exceeded::Entries {
+                number,
+                most: 1,
+                read: 2,
+            })
+        );
+    }
+    let trusted_twice = field(2, &[field(3, &[]), field(3, &[])].concat());
+    assert_eq!(
+        wire::count(&trusted_twice, &LatestRootAnswer::BOUND),
+        Err(Exceeded::Entries {
+            number: 3,
             most: 1,
             read: 3,
         })

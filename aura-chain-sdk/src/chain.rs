@@ -35,7 +35,8 @@ use crate::proto::aura::catalog::v1::{
     Pin, QUERY_BINDINGS_SPEC, QUERY_PIN_SPEC, QueryBindingsRequest, QueryPinRequest,
 };
 use crate::proto::aura::mirrorlink::v1::{
-    Params, QueryClient as MirrorlinkClient, QueryLatestRequest as QueryLatestRootRequest, Root,
+    __buffa::view::QueryLatestResponseView, Params, QUERY_LATEST_SPEC,
+    QueryLatestRequest as QueryLatestRootRequest, Root,
 };
 use crate::proto::aura::policy::v1::{
     __buffa::view::{
@@ -271,6 +272,43 @@ impl Bounded for PageOfPolicies {
     };
 }
 
+/// Pola z granicą odpowiedzi o bieżący korzeń: korzeń (pole 1) i przypięcie (pole 2) raz.
+const LATEST_ROOT_ANSWER: Shape = Shape::new(&[
+    Field {
+        number: 1,
+        most: 1,
+        kind: Kind::Message(&FLAT),
+    },
+    Field {
+        number: 2,
+        most: 1,
+        kind: Kind::Message(&MIRRORLINK_PARAMS),
+    },
+]);
+
+/// Pola z granicą przypięcia mirrorlink: zaufany stan (pole 3) raz.
+const MIRRORLINK_PARAMS: Shape = Shape::new(&[Field {
+    number: 3,
+    most: 1,
+    kind: Kind::Message(&FLAT),
+}]);
+
+/// Najwięcej rekordów odpowiedzi o bieżący korzeń: korzeń z 4 polami i przypięcie z 4 polami,
+/// w tym zaufany stan z 5; granica to dwa razy tyle.
+pub const LATEST_ROOT_ANSWER_RECORDS: usize = 2 * ((1 + 4) + (1 + 4 + 5));
+
+/// Granica odpowiedzi o bieżący korzeń ([`Chain::mirrorboards_root`],
+/// [`Chain::mirrorboards_root_at`]).
+#[derive(Debug)]
+pub struct LatestRootAnswer;
+
+impl Bounded for LatestRootAnswer {
+    const BOUND: Bound = Bound {
+        shape: &LATEST_ROOT_ANSWER,
+        records: LATEST_ROOT_ANSWER_RECORDS,
+    };
+}
+
 /// Pola z granicą strony wiązań: najwyżej [`MAX_BINDINGS_PER_PAGE`] wpisów (pole 1) i raz
 /// strona (pole 2).
 const PAGE_OF_BINDINGS: Shape = Shape::new(&[
@@ -327,7 +365,6 @@ pub struct Chain<T> {
     config: ClientConfig,
     deployment: DeploymentClient<T>,
     market: MarketClient<T>,
-    mirrorlink: MirrorlinkClient<T>,
     node: Node<T>,
     results: ResultsClient<T>,
     transactions: Transactions<T>,
@@ -423,7 +460,6 @@ where
         Self {
             deployment: DeploymentClient::new(transport.clone(), config.clone()),
             market: MarketClient::new(transport.clone(), config.clone()),
-            mirrorlink: MirrorlinkClient::new(transport.clone(), config.clone()),
             node: Node::new(transport.clone(), config.clone()),
             // Jedyna odpowiedź węzła ograniczona protokołem ponad CATALOG_MESSAGE_LIMIT.
             results: ResultsClient::new(
@@ -453,22 +489,11 @@ where
 
     /// Korzeń najnowszego nagłówka Mirrorboards z przypiętego klienta, z przypięciem. Węzeł
     /// odmawia, gdy przypięcia nie ma, klient nie jest przypiętym klientem Mirrorboards albo
-    /// nagłówek jest starszy niż limit wieku względem czasu bloku aury.
+    /// nagłówek jest starszy niż limit wieku względem czasu bloku aury. Odpowiedź ma granicę
+    /// [`LatestRootAnswer`], sprawdzaną przed dekodowaniem.
     pub async fn mirrorboards_root(&self) -> Result<PinnedRoot, ChainError> {
-        let response = self
-            .mirrorlink
-            .latest(QueryLatestRootRequest::default())
-            .await?
-            .into_owned();
-        let root = response
-            .root
-            .into_option()
-            .ok_or(ChainError::Unreadable("a latest answer without a root"))?;
-        let params = response
-            .params
-            .into_option()
-            .ok_or(ChainError::Unreadable("a latest answer without the pin"))?;
-        Ok(PinnedRoot { root, params })
+        let (_, root) = self.latest_root(CallOptions::default()).await?;
+        Ok(root)
     }
 
     /// Korzeń najnowszego nagłówka Mirrorboards z przypięciem, jak [`Self::mirrorboards_root`],
@@ -476,12 +501,8 @@ where
     /// nie mówi, że pochodzi z tego stanu, to odpowiedź nie do przeczytania.
     pub async fn mirrorboards_root_at(&self, height: i64) -> Result<PinnedRoot, ChainError> {
         let options = CallOptions::default().with_header(HEIGHT_HEADER, height.to_string());
-        let response = self
-            .mirrorlink
-            .latest_with_options(QueryLatestRootRequest::default(), options)
-            .await?;
-        let answered = response
-            .headers()
+        let (headers, root) = self.latest_root(options).await?;
+        let answered = headers
             .get(HEIGHT_HEADER)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.parse::<i64>().ok());
@@ -490,7 +511,23 @@ where
                 "a latest root of another state than asked",
             ));
         }
-        let response = response.into_owned();
+        Ok(root)
+    }
+
+    /// Bieżący korzeń z przypięciem i nagłówki odpowiedzi, w granicy [`LatestRootAnswer`].
+    async fn latest_root(
+        &self,
+        options: CallOptions,
+    ) -> Result<(connectrpc::http::HeaderMap, PinnedRoot), ChainError> {
+        let answer = wire::call::<_, _, QueryLatestResponseView<'static>, LatestRootAnswer>(
+            &self.transport,
+            &self.config,
+            QUERY_LATEST_SPEC.with_origin(connectrpc::SpecOrigin::Client),
+            QueryLatestRootRequest::default(),
+            options,
+        )
+        .await?;
+        let response = answer.view.to_owned_message();
         let root = response
             .root
             .into_option()
@@ -499,7 +536,7 @@ where
             .params
             .into_option()
             .ok_or(ChainError::Unreadable("a latest answer without the pin"))?;
-        Ok(PinnedRoot { root, params })
+        Ok((answer.headers, PinnedRoot { root, params }))
     }
 
     /// Jedna próba dowodu tożsamości usługi `service` do przypięcia (FW-282): wpis tożsamości
