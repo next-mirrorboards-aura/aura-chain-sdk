@@ -676,6 +676,78 @@ fn each_refusal_of_the_shape_of_a_name_entry_has_its_name() {
     }
 }
 
+/// Wpis pliku z [`entry`] w epoce `epoch` o numerze `revision`.
+fn numbered(epoch: u64, revision: u64) -> pb::NameEntry {
+    pb::NameEntry {
+        revision,
+        ..entry(epoch)
+    }
+}
+
+#[test]
+fn the_first_entry_of_a_file_has_the_number_1() {
+    xs3::check_name_successor(None, &numbered(2, 1)).unwrap();
+    for revision in [0, 2, u64::MAX] {
+        assert_eq!(
+            xs3::check_name_successor(None, &numbered(2, revision)),
+            Err(Xs3Error::NameRevision { current: 0 }),
+            "{revision}"
+        );
+    }
+}
+
+#[test]
+fn an_entry_has_the_next_number_in_every_epoch() {
+    let current = numbered(2, 4);
+    for epoch in [2, 3, 16] {
+        xs3::check_name_successor(Some(&current), &numbered(epoch, 5)).unwrap();
+        for revision in [0, 1, 3, 4, 6, u64::MAX] {
+            let refused = xs3::check_name_successor(Some(&current), &numbered(epoch, revision));
+            assert_eq!(
+                refused,
+                Err(Xs3Error::NameRevision { current: 4 }),
+                "{epoch} {revision}"
+            );
+            assert_eq!(refused.unwrap_err().code(), "name_revision");
+        }
+    }
+}
+
+#[test]
+fn nothing_follows_the_largest_number() {
+    let last = numbered(2, u64::MAX);
+    let refused = Err(Xs3Error::NameRevision { current: u64::MAX });
+    for revision in [0, 1, u64::MAX] {
+        assert_eq!(
+            xs3::check_name_successor(Some(&last), &numbered(3, revision)),
+            refused,
+            "{revision}"
+        );
+    }
+    assert_eq!(xs3::next_name_revision(u64::MAX), refused.map(|()| 0));
+    assert_eq!(xs3::next_name_revision(u64::MAX - 1), Ok(u64::MAX));
+    let before = numbered(2, u64::MAX - 1);
+    xs3::check_name_successor(Some(&before), &last).unwrap();
+}
+
+#[test]
+fn an_entry_follows_only_an_entry_of_its_bucket_file_and_no_later_epoch() {
+    let current = numbered(2, 4);
+    let changes: [(EntryChange, &str); 3] = [
+        (|e| e.bucket += 1, "bucket"),
+        (|e| e.id = vec![2; 32], "id"),
+        (|e| e.epoch = 1, "epoch"),
+    ];
+    for (change, field) in changes {
+        let mut next = numbered(2, 5);
+        change(&mut next);
+        assert_eq!(
+            xs3::check_name_successor(Some(&current), &next),
+            Err(Xs3Error::NameEntry(field))
+        );
+    }
+}
+
 #[test]
 fn the_number_of_parts_follows_the_size() {
     assert_eq!(xs3::parts(0), Some(1));

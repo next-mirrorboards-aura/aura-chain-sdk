@@ -133,6 +133,12 @@ pub enum Xs3Error {
     /// Pole wpisu nazwy poza swoim kształtem albo podpis (`signature`), który nie przechodzi.
     #[error("the field {0} of the name entry is out of its shape or does not verify")]
     NameEntry(&'static str),
+    /// Numer wpisu nazwy inny niż następny po numerze bieżącego wpisu tego pliku.
+    #[error("the name entry does not have the next number after {current}")]
+    NameRevision {
+        /// Numer bieżącego wpisu; 0, gdy pliku nie ma. Po `u64::MAX` nie ma następnego.
+        current: u64,
+    },
 }
 
 impl Xs3Error {
@@ -151,6 +157,7 @@ impl Xs3Error {
             Self::VersionPlace => "version_place",
             Self::VersionSignature => "version_signature",
             Self::NameEntry(_) => "name_entry",
+            Self::NameRevision { .. } => "name_revision",
         }
     }
 }
@@ -310,6 +317,39 @@ pub fn check_name_entry(entry: &pb::NameEntry) -> Result<(), Xs3Error> {
         return Err(shape("signature"));
     }
     signed_size(entry, &entry.signature)
+}
+
+/// Numer wpisu nazwy, który staje po wpisie o numerze `current` (0, gdy plik nie ma wpisu).
+pub fn next_name_revision(current: u64) -> Result<u64, Xs3Error> {
+    current
+        .checked_add(1)
+        .ok_or(Xs3Error::NameRevision { current })
+}
+
+/// Czy wpis `next` staje po `current`, bieżącym wpisie pliku (`None`, gdy go nie ma): ten sam
+/// schowek i plik, epoka nie niższa i numer z [`next_name_revision`]. Licznik jest jeden na plik
+/// przez wszystkie epoki. Kształtu ani podpisu żadnego z wpisów nie sprawdza.
+pub fn check_name_successor(
+    current: Option<&pb::NameEntry>,
+    next: &pb::NameEntry,
+) -> Result<(), Xs3Error> {
+    let mut number = 0;
+    if let Some(current) = current {
+        if next.bucket != current.bucket {
+            return Err(Xs3Error::NameEntry("bucket"));
+        }
+        if next.id != current.id {
+            return Err(Xs3Error::NameEntry("id"));
+        }
+        if next.epoch < current.epoch {
+            return Err(Xs3Error::NameEntry("epoch"));
+        }
+        number = current.revision;
+    }
+    if next.revision != next_name_revision(number)? {
+        return Err(Xs3Error::NameRevision { current: number });
+    }
+    Ok(())
 }
 
 /// Bajty, które podpisuje klucz zapisu: [`XS3_VERSION_DOMAIN`] ‖ chain-id aury ‖ 0x00 ‖
