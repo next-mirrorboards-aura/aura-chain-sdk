@@ -924,8 +924,8 @@ async fn the_latest_stored_entry_comes_with_its_height() {
 enum Answer {
     /// Wyniki uczciwego węzła z bloku testu.
     Honest,
-    /// Uczciwe wyniki z danymi pierwszego wyniku tak długimi, że odpowiedź przekracza limit.
-    Large,
+    /// Uczciwe wyniki z danymi pierwszego wyniku tak długimi, że odpowiedź ma tyle bajtów.
+    Sized(usize),
     /// Największy uczciwy blok: [`light::BLOCK_MAX_TXS`] liści i tyle samo wyników.
     Full,
     /// Liście bez bajtów, o jeden więcej niż [`light::BLOCK_MAX_TXS`].
@@ -960,6 +960,8 @@ impl ResultsQuery for FakeResults {
         _: RequestContext,
         request: ServiceRequest<'_, QueryOutcomesRequest>,
     ) -> ServiceResult<QueryOutcomesResponse> {
+        use buffa::Message as _;
+
         self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let answer = self
             .answers
@@ -970,8 +972,13 @@ impl ResultsQuery for FakeResults {
         let mut response = honest(request.height, &self.outcomes, &request.indices);
         match answer {
             Answer::Honest => {}
-            Answer::Large => {
-                response.outcomes[0].data = vec![0; light::OUTCOMES_LIMIT];
+            Answer::Sized(bytes) => {
+                // Długości pól mają po cztery bajty przy połowie i przy całej odpowiedzi, więc bajt
+                // danych to bajt odpowiedzi.
+                response.outcomes[0].data = vec![0; bytes / 2];
+                let data = bytes / 2 + bytes - response.encode_to_vec().len();
+                response.outcomes[0].data = vec![0; data];
+                assert_eq!(response.encode_to_vec().len(), bytes);
             }
             Answer::Full => {
                 response.result_leaves = vec![vec![1; 32]; light::BLOCK_MAX_TXS];
@@ -1144,12 +1151,15 @@ async fn the_outcomes_of_a_block_come_over_grpc_and_every_refusal_is_named() {
         other => panic!("internal: {other:?}"),
     }
 
-    // Odpowiedź ponad limit bajtów klient gRPC odrzuca przy czytaniu: porażka transportu.
-    results.answering([Answer::Large]);
+    // Odpowiedź długości limitu przechodzi, a o bajt dłuższą klient gRPC odrzuca przy czytaniu:
+    // porażka transportu.
+    results.answering([Answer::Sized(light::OUTCOMES_LIMIT)]);
+    assert!(chain.outcomes(2, &[1]).await.is_ok());
+    results.answering([Answer::Sized(light::OUTCOMES_LIMIT + 1)]);
     match source.in_block(&next, &tx, &chain).await.unwrap_err() {
         CometError::Fetch { path: got, reason }
             if got == path && reason.contains("exceeds limit 10720011") => {}
-        other => panic!("large: {other:?}"),
+        other => panic!("one byte over: {other:?}"),
     }
     assert_eq!(results.asked(), 1);
 
