@@ -581,7 +581,7 @@ fn a_node_without_the_data_is_unavailable_never_a_proof() {
     // transport (także odpowiedź ponad limit) to porażka transportu; odrzucone dobre pytanie to
     // odpowiedź nie do przyjęcia. Nigdy dowód i nigdy `/block_results`.
     let path = "aura.results.v1.Query/Outcomes?height=2";
-    let cases: [(OutcomesError, &str); 5] = [
+    let cases: [(OutcomesError, &str); 6] = [
         (
             OutcomesError::Unimplemented("unknown service aura.results.v1.Query".to_owned()),
             "the node does not serve the results of blocks (aura.results.v1)",
@@ -592,7 +592,14 @@ fn a_node_without_the_data_is_unavailable_never_a_proof() {
         ),
         (
             OutcomesError::Exhausted("busy\u{1b}[31m".to_owned()),
-            "the node is busy or its answer is too large: busy[31m",
+            "the node is busy: busy[31m",
+        ),
+        (
+            OutcomesError::Bound(mirrorboards_chain_sdk::wire::Exceeded::Records {
+                most: 3,
+                read: 4,
+            }),
+            "the node gave results over the bound of their read: more than 3 records (read 4)",
         ),
         (
             OutcomesError::Refused("index 9 beyond the results".to_owned()),
@@ -609,7 +616,7 @@ fn a_node_without_the_data_is_unavailable_never_a_proof() {
         let error =
             block_on(Source::new(&node).prove(&Linked::from(&top), 2, &tx, &node)).unwrap_err();
         let expected = match refusal {
-            OutcomesError::Refused(_) => CometError::Invalid {
+            OutcomesError::Refused(_) | OutcomesError::Bound(_) => CometError::Invalid {
                 path: path.to_owned(),
                 reason: text.to_owned(),
             },

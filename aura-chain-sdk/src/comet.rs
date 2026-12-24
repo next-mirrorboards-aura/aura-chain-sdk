@@ -119,12 +119,15 @@ pub enum OutcomesError {
     /// Węzeł nie ma wyników tej wysokości: blok przyszły, przycięty albo wyniki odrzucone.
     #[error("{0}")]
     NotFound(String),
-    /// Węzeł czyta już najwięcej bloków naraz („busy”) albo jego odpowiedź ma więcej elementów,
-    /// niż klient gRPC przyjmuje (transport mówi o obu tym samym kodem). Odpowiedź dłuższą niż
-    /// [`crate::light::OUTCOMES_LIMIT`] bajtów klient gRPC odrzuca przy czytaniu jako porażkę transportu
-    /// ([`Self::Failed`]).
+    /// Węzeł czyta już najwięcej bloków naraz („busy”). Odpowiedź dłuższą niż
+    /// [`crate::light::OUTCOMES_LIMIT`] bajtów klient gRPC odrzuca przy czytaniu jako porażkę
+    /// transportu ([`Self::Failed`]).
     #[error("{0}")]
     Exhausted(String),
+    /// Odpowiedź poza granicą swojego odczytu (`crate::chain::OutcomesAnswer`), sprawdzaną przed
+    /// dekodowaniem: węzeł, który się myli.
+    #[error("an answer over the bound of its read: {0}")]
+    Bound(mirrorboards_chain_sdk::wire::Exceeded),
     /// Węzeł odrzucił pytanie jako złe; pytanie [`Source`] jest zawsze dobre (pozycje z bloku),
     /// więc to węzeł, który się myli.
     #[error("{0}")]
@@ -624,10 +627,13 @@ fn outcomes_error(path: &str, height: u64, error: OutcomesError) -> CometError {
             "the node has no results of block {height}: {}",
             clean(&reason)
         )),
-        OutcomesError::Exhausted(reason) => unavailable(format!(
-            "the node is busy or its answer is too large: {}",
-            clean(&reason)
-        )),
+        OutcomesError::Exhausted(reason) => {
+            unavailable(format!("the node is busy: {}", clean(&reason)))
+        }
+        OutcomesError::Bound(exceeded) => invalid(
+            path,
+            format!("the node gave results over the bound of their read: {exceeded}"),
+        ),
         OutcomesError::Refused(reason) => invalid(
             path,
             format!(

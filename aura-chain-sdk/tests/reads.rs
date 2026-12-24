@@ -2,10 +2,11 @@
 //! dekoduje, a rekord więcej albo wpis pola ponad granicę to odmowa przed dekodowaniem.
 
 use aura_chain_sdk::chain::{
-    LATEST_ROOT_ANSWER_RECORDS, LatestRootAnswer, PAGE_OF_POLICIES_RECORDS, PIN_ANSWER_RECORDS,
-    POLICIES_PER_PAGE, POLICY_ANSWER_RECORDS, POLICY_HEAD_ANSWER_RECORDS, PageOfPolicies,
-    PinAnswer, PolicyAnswer, PolicyHeadAnswer,
+    LATEST_ROOT_ANSWER_RECORDS, LatestRootAnswer, OUTCOMES_ANSWER_RECORDS, OutcomesAnswer,
+    PAGE_OF_POLICIES_RECORDS, PIN_ANSWER_RECORDS, POLICIES_PER_PAGE, POLICY_ANSWER_RECORDS,
+    POLICY_HEAD_ANSWER_RECORDS, PageOfPolicies, PinAnswer, PolicyAnswer, PolicyHeadAnswer,
 };
+use aura_chain_sdk::light::BLOCK_MAX_TXS;
 use aura_chain_sdk::proto::aura::catalog::v1::__buffa::view::QueryPinResponseView;
 use aura_chain_sdk::proto::aura::catalog::v1::{Pin, QueryPinResponse};
 use aura_chain_sdk::proto::aura::mirrorlink::v1::__buffa::view::QueryLatestResponseView;
@@ -18,6 +19,8 @@ use aura_chain_sdk::proto::aura::policy::v1::__buffa::view::{
 use aura_chain_sdk::proto::aura::policy::v1::{
     PolicyEntry, PolicyHead, QueryPoliciesResponse, QueryPolicyHeadResponse, QueryPolicyResponse,
 };
+use aura_chain_sdk::proto::aura::results::v1::__buffa::view::QueryOutcomesResponseView;
+use aura_chain_sdk::proto::aura::results::v1::{Outcome, QueryOutcomesResponse};
 use aura_chain_sdk::proto::cosmos::base::query::v1beta1::PageResponse;
 use buffa::Message as _;
 use mirrorboards_chain_sdk::wire::{self, Bounded, Exceeded, Refusal};
@@ -243,4 +246,36 @@ fn a_latest_root_answer_has_a_bound() {
             read: 3,
         })
     );
+}
+
+#[test]
+fn an_outcomes_answer_has_a_bound() {
+    let outcome = Outcome {
+        code: u32::MAX,
+        data: vec![7; 8],
+        gas_wanted: i64::MAX,
+        gas_used: i64::MAX,
+        ..Default::default()
+    };
+    let answer = QueryOutcomesResponse {
+        height: u64::MAX,
+        result_leaves: vec![vec![7; 32]; BLOCK_MAX_TXS],
+        outcomes: vec![outcome; BLOCK_MAX_TXS],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let records = 1 + BLOCK_MAX_TXS * 6;
+    assert_eq!(OUTCOMES_ANSWER_RECORDS, 2 * records);
+    holds::<QueryOutcomesResponseView<'static>, OutcomesAnswer>(&answer, records);
+    for number in [2, 3] {
+        let over = field(number, &[]).repeat(BLOCK_MAX_TXS + 1);
+        assert_eq!(
+            wire::count(&over, &OutcomesAnswer::BOUND),
+            Err(Exceeded::Entries {
+                number,
+                most: BLOCK_MAX_TXS,
+                read: BLOCK_MAX_TXS + 1,
+            })
+        );
+    }
 }

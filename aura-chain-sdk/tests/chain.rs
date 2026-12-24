@@ -928,8 +928,7 @@ enum Answer {
     Large,
     /// Największy uczciwy blok: [`light::BLOCK_MAX_TXS`] liści i tyle samo wyników.
     Full,
-    /// Liście bez bajtów, o jeden ponad [`chain::OUTCOMES_ELEMENT_MEMORY`] przy najmniejszym
-    /// rozmiarze elementu (16 B widoku), a mniej niż domyślny budżet buffa (32 MiB).
+    /// Liście bez bajtów, o jeden więcej niż [`light::BLOCK_MAX_TXS`].
     Empties,
     /// Odmowa z kodem gRPC.
     Refused(ConnectError),
@@ -979,7 +978,7 @@ impl ResultsQuery for FakeResults {
                 response.outcomes = vec![raw(&self.outcomes[1]); light::BLOCK_MAX_TXS];
             }
             Answer::Empties => {
-                response.result_leaves = vec![Vec::new(); chain::OUTCOMES_ELEMENT_MEMORY / 16 + 1];
+                response.result_leaves = vec![Vec::new(); light::BLOCK_MAX_TXS + 1];
                 response.outcomes.clear();
             }
             Answer::Refused(error) => return Err(error),
@@ -1105,10 +1104,7 @@ async fn the_outcomes_of_a_block_come_over_grpc_and_every_refusal_is_named() {
     results.answering([busy(), busy(), busy(), busy(), busy()]);
     assert_eq!(
         source.in_block(&next, &tx, &chain).await.unwrap_err(),
-        unavailable(
-            "the node is busy or its answer is too large: busy: the node reads the results of 2 \
-             blocks at once"
-        ),
+        unavailable("the node is busy: busy: the node reads the results of 2 blocks at once"),
     );
     assert_eq!(results.asked(), 4);
 
@@ -1157,21 +1153,20 @@ async fn the_outcomes_of_a_block_come_over_grpc_and_every_refusal_is_named() {
     }
     assert_eq!(results.asked(), 1);
 
-    // Największy uczciwy blok mieści się w limicie bajtów i pamięci elementów, a miliony pustych
-    // liści w limicie bajtów nie mieszczą się w limicie pamięci: odmowa przy czytaniu, nie
-    // alokacja. Transport mówi o niej kodem węzła zajętego, więc klient pyta jeszcze kilka razy.
+    // Największy uczciwy blok mieści się w limicie bajtów i w granicy odczytu, a liść więcej niż
+    // ma blok jest poza granicą: odmowa przed dekodowaniem, bez kolejnych prób.
     results.answering([Answer::Full]);
     let full = chain.outcomes(2, &[1]).await.unwrap();
     assert_eq!(
         (full.result_leaves.len(), full.outcomes.len()),
         (light::BLOCK_MAX_TXS, light::BLOCK_MAX_TXS)
     );
-    results.answering(vec![Answer::Empties; 4]);
+    results.answering([Answer::Empties]);
     match chain.outcomes(2, &[1]).await {
-        Err(OutcomesError::Exhausted(reason)) => assert!(reason.contains("element"), "{reason}"),
+        Err(OutcomesError::Bound(wire::Exceeded::Entries { number: 2, .. })) => {}
         other => panic!("empties: {other:?}"),
     }
-    assert_eq!(results.asked(), 4);
+    assert_eq!(results.asked(), 1);
 
     // Zerwane połączenie: węzeł zniknął.
     stop.send(()).unwrap();

@@ -46,7 +46,8 @@ use crate::proto::aura::policy::v1::{
     QueryPoliciesRequest, QueryPolicyHeadRequest, QueryPolicyRequest,
 };
 use crate::proto::aura::results::v1::{
-    Outcome, QueryClient as ResultsClient, QueryOutcomesRequest, QueryOutcomesResponse,
+    __buffa::view::QueryOutcomesResponseView, QUERY_OUTCOMES_SPEC, QueryOutcomesRequest,
+    QueryOutcomesResponse,
 };
 use crate::proto::cosmos::base::query::v1beta1::PageRequest;
 
@@ -56,7 +57,8 @@ where
     <T::ResponseBody as http_body::Body>::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
     /// Wyniki bloku z usługi `aura.results.v1` na porcie gRPC węzła (plan A′), z odpowiedzią
-    /// najwyżej [`OUTCOMES_LIMIT`] bajtów i [`OUTCOMES_ELEMENT_MEMORY`] bajtów elementów. Węzeł
+    /// najwyżej [`OUTCOMES_LIMIT`] bajtów i z granicą [`OutcomesAnswer`], sprawdzaną przed
+    /// dekodowaniem. Węzeł
     /// zajęty dostaje jeszcze jedną próbę po każdej przerwie z [`OUTCOMES_BUSY_PAUSES`] (z losowym
     /// rozrzutem, żeby klienci nie wracali naraz); termin wywołania daje wołający.
     async fn outcomes(
@@ -71,9 +73,21 @@ where
                 indices: indices.to_vec(),
                 ..Default::default()
             };
-            let error = match self.results.outcomes(request).await {
-                Ok(response) => return Ok(response.into_owned()),
-                Err(error) => outcomes_error(error),
+            let answer = wire::call::<_, _, QueryOutcomesResponseView<'static>, OutcomesAnswer>(
+                &self.transport,
+                &self.outcomes_config,
+                QUERY_OUTCOMES_SPEC.with_origin(connectrpc::SpecOrigin::Client),
+                request,
+                CallOptions::default(),
+            )
+            .await;
+            let error = match answer {
+                Ok(answer) => return Ok(answer.view.to_owned_message()),
+                Err(Refusal::Call(error)) => outcomes_error(error),
+                Err(Refusal::Bound(exceeded)) => OutcomesError::Bound(exceeded),
+                Err(Refusal::Decode(_)) => {
+                    OutcomesError::Failed("an answer that cannot be decoded".to_owned())
+                }
             };
             match (&error, pauses.next()) {
                 (OutcomesError::Exhausted(_), Some(pause)) => {
@@ -93,13 +107,35 @@ pub const OUTCOMES_BUSY_PAUSES: [Duration; 3] = [
     Duration::from_secs(2),
 ];
 
-/// Najwięcej pamięci elementów (liści i wyników) jednej odpowiedzi `Outcomes`, ponad bajty,
-/// które ogranicza [`OUTCOMES_LIMIT`]: buffa liczy na element jego rozmiar w pamięci, a pusty
-/// element na drucie to 2 bajty, więc bez tej granicy odpowiedź w limicie bajtów niosłaby
-/// miliony elementów. Uczciwy blok ma najwyżej [`BLOCK_MAX_TXS`] liści i tyle samo wyników;
-/// granica to dwa razy tyle (zapas na widok i kopię własną).
-pub const OUTCOMES_ELEMENT_MEMORY: usize =
-    2 * BLOCK_MAX_TXS * (size_of::<Vec<u8>>() + size_of::<Outcome>());
+/// Pola z granicą odpowiedzi `Outcomes`: najwyżej [`BLOCK_MAX_TXS`] liści (pole 2) i tyle samo
+/// wyników (pole 3).
+const OUTCOMES_ANSWER: Shape = Shape::new(&[
+    Field {
+        number: 2,
+        most: BLOCK_MAX_TXS,
+        kind: Kind::Bytes,
+    },
+    Field {
+        number: 3,
+        most: BLOCK_MAX_TXS,
+        kind: Kind::Message(&FLAT),
+    },
+]);
+
+/// Najwięcej rekordów odpowiedzi `Outcomes`: wysokość, [`BLOCK_MAX_TXS`] liści i tyle samo wyników
+/// po 5 rekordów (wynik i 4 pola); granica to dwa razy tyle.
+pub const OUTCOMES_ANSWER_RECORDS: usize = 2 * (1 + BLOCK_MAX_TXS * (1 + 5));
+
+/// Granica odpowiedzi o wyniki bloku ([`Outcomes::outcomes`] klienta [`Chain`]).
+#[derive(Debug)]
+pub struct OutcomesAnswer;
+
+impl Bounded for OutcomesAnswer {
+    const BOUND: Bound = Bound {
+        shape: &OUTCOMES_ANSWER,
+        records: OUTCOMES_ANSWER_RECORDS,
+    };
+}
 
 /// Przerwa `pause` z losowym rozrzutem w [½, 1½) `pause`. Rozrzut nie jest tajny: wystarcza
 /// losowe ziarno `RandomState`.
@@ -366,7 +402,7 @@ pub struct Chain<T> {
     deployment: DeploymentClient<T>,
     market: MarketClient<T>,
     node: Node<T>,
-    results: ResultsClient<T>,
+    outcomes_config: ClientConfig,
     transactions: Transactions<T>,
 }
 
@@ -462,13 +498,7 @@ where
             market: MarketClient::new(transport.clone(), config.clone()),
             node: Node::new(transport.clone(), config.clone()),
             // Jedyna odpowiedź węzła ograniczona protokołem ponad CATALOG_MESSAGE_LIMIT.
-            results: ResultsClient::new(
-                transport.clone(),
-                config
-                    .clone()
-                    .with_default_max_message_size(OUTCOMES_LIMIT)
-                    .with_default_element_memory_limit(OUTCOMES_ELEMENT_MEMORY),
-            ),
+            outcomes_config: config.clone().with_default_max_message_size(OUTCOMES_LIMIT),
             transactions: Transactions::new(transport.clone(), config.clone()),
             transport,
             config,
