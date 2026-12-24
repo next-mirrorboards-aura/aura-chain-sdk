@@ -8,6 +8,11 @@
 //!   odmowa (FW-249, FW-252). Obudzenie wymaga zgody na `wake` i na wołaną akcję naraz (FW-247).
 //!   Nazwy w żądaniu muszą mieć składnię z FW-277, inaczej żądania nie da się zbudować.
 //!
+//! - [`pinned`] prowadzi od udowodnionych bajtów aury (wpis katalogu, przypięcie, głowa i treść
+//!   polityki) do polityki gotowej do oceny albo do powodu, dla którego jej nie ma, i ocenia na
+//!   niej wywołanie metody ([`pinned::admits`]). Strażnik bierze tę drogę stąd, bez kopii, i tak ma ją
+//!   brać `x`.
+//!
 //! Brama i strażnik oceniają politykę tą jedną kratką (FW-256). Wektory decyzji i kształtu leżą
 //! w `testdata/policy/vectors.json`; implementacja Go modułu polityk sprawdza kształt według
 //! tych samych wektorów. Cedar jest wyrocznią testów różnicowych w `aura-policy-cedar-diff`
@@ -31,6 +36,7 @@
 //!   Zakaz dla przestrzeni obejmuje jednych i drugich.
 
 mod decide;
+pub mod pinned;
 mod policy;
 pub mod proto;
 
