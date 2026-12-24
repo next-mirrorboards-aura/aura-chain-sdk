@@ -1,9 +1,13 @@
 //! Granice odczytów węzła aury: największa uczciwa odpowiedź każdego odczytu jest w granicy i się
 //! dekoduje, a rekord więcej albo wpis pola ponad granicę to odmowa przed dekodowaniem.
 
-use aura_chain_sdk::chain::{PIN_ANSWER_RECORDS, PinAnswer};
+use aura_chain_sdk::chain::{
+    PIN_ANSWER_RECORDS, POLICY_HEAD_ANSWER_RECORDS, PinAnswer, PolicyHeadAnswer,
+};
 use aura_chain_sdk::proto::aura::catalog::v1::__buffa::view::QueryPinResponseView;
 use aura_chain_sdk::proto::aura::catalog::v1::{Pin, QueryPinResponse};
+use aura_chain_sdk::proto::aura::policy::v1::__buffa::view::QueryPolicyHeadResponseView;
+use aura_chain_sdk::proto::aura::policy::v1::{PolicyHead, QueryPolicyHeadResponse};
 use buffa::Message as _;
 use mirrorboards_chain_sdk::wire::{self, Bounded, Exceeded, Refusal};
 
@@ -72,6 +76,37 @@ fn a_pin_answer_has_a_bound() {
     let twice = [field(1, &[]), field(1, &[])].concat();
     assert_eq!(
         wire::count(&twice, &PinAnswer::BOUND),
+        Err(Exceeded::Entries {
+            number: 1,
+            most: 1,
+            read: 2,
+        })
+    );
+}
+
+/// Głowa polityki z największymi wartościami pól.
+fn head() -> PolicyHead {
+    PolicyHead {
+        admin: "akash1".repeat(8),
+        owner: u64::MAX,
+        version: u64::MAX,
+        hash: vec![7; 32],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_policy_head_answer_has_a_bound() {
+    let answer = QueryPolicyHeadResponse {
+        head: head().into(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    assert_eq!(POLICY_HEAD_ANSWER_RECORDS, 10);
+    holds::<QueryPolicyHeadResponseView<'static>, PolicyHeadAnswer>(&answer, 5);
+    let twice = [field(1, &[]), field(1, &[])].concat();
+    assert_eq!(
+        wire::count(&twice, &PolicyHeadAnswer::BOUND),
         Err(Exceeded::Entries {
             number: 1,
             most: 1,
