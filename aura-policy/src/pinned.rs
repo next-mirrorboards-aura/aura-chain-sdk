@@ -171,18 +171,41 @@ impl Service<'_> {
     }
 }
 
-/// Dowód, że katalog ma wpis typu i wersji, o które pyta droga: daje go tylko [`read_entry`].
-/// Wpis katalogu się nie zmienia, więc wołający może go zachować i dać [`ready`] przy
-/// następnych odczytach zamiast bajtów ([`Entry::Known`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Cataloged(());
+/// Dowód, że katalog ma wpis typu `type` w wersji `version`: daje go tylko [`read_entry`].
+/// Wpis katalogu się nie zmienia, więc wołający może go zachować, a [`ready`] nie czyta wtedy
+/// bajtów wpisu ([`Source::known`]), jeśli to dowód tego samego typu i tej samej wersji.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cataloged {
+    r#type: String,
+    version: u64,
+}
+
+impl Cataloged {
+    /// Typ usługi wpisu.
+    pub fn r#type(&self) -> &str {
+        &self.r#type
+    }
+
+    /// Wersja wpisu.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// Czy to dowód wpisu typu `type` w wersji `version`.
+    fn of(&self, r#type: &str, version: u64) -> bool {
+        self.r#type == r#type && self.version == version
+    }
+}
 
 /// Wpis katalogu typu `type` w wersji `version` z udowodnionych bajtów: `None` to dowiedziony
 /// brak wpisu.
 pub fn read_entry(bytes: Option<&[u8]>, r#type: &str, version: u64) -> Result<Cataloged, Unready> {
     let bytes = bytes.ok_or(Unready::NoCatalogEntry)?;
     aura_chain_sdk::catalog::decode_entry(bytes, r#type, version)
-        .map(|_| Cataloged(()))
+        .map(|_| Cataloged {
+            r#type: r#type.to_owned(),
+            version,
+        })
         .ok_or(Unready::UnreadableCatalogEntry)
 }
 
@@ -288,15 +311,6 @@ pub struct Asked<'a> {
     pub client_id: &'a str,
 }
 
-/// Wpis katalogu dla [`ready`]: bajty dowiedzione teraz albo dowód z wcześniejszego odczytu.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Entry {
-    /// Bajty spod klucza wpisu z dowodem; `None` to dowiedziony brak.
-    Proven(Option<Vec<u8>>),
-    /// Wpis dowiedziony wcześniej ([`read_entry`]).
-    Known(Cataloged),
-}
-
 /// Treść polityki, o którą pyta droga: polityka `policy` przestrzeni `namespace` usługi
 /// `service` z głowy `head`. Ta sama treść to te same bajty (skrót z głowy).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,8 +337,16 @@ pub trait Source {
     /// Błąd węzła albo dowodu.
     type Error;
 
-    /// Wpis katalogu typu i wersji z [`Asked`].
-    fn entry(&mut self) -> impl Future<Output = Result<Entry, Self::Error>> + Send;
+    /// Zachowany dowód wpisu katalogu typu `type` w wersji `version`, gdy wołający go ma.
+    /// Dowód innego typu albo innej wersji droga pomija i czyta wpis.
+    fn known(&self, r#type: &str, version: u64) -> Option<&Cataloged>;
+
+    /// Wpis katalogu typu `type` w wersji `version` (`aura_chain_sdk::catalog::entry_key`).
+    fn entry(
+        &mut self,
+        r#type: &str,
+        version: u64,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Error>> + Send;
 
     /// Wpis katalogu dowiedziony w tej drodze: wołający może go zachować na następne odczyty.
     fn cataloged(&mut self, cataloged: Cataloged);
@@ -373,12 +395,15 @@ pub async fn ready<S: Source>(
 ) -> Result<Result<Ready, Unready>, S::Error> {
     // Wpis katalogu wersji, którą strażnik obsługuje (FW-311): bez niego nikt nie wie, co znaczą
     // metody.
-    match source.entry().await? {
-        Entry::Known(_) => {}
-        Entry::Proven(bytes) => match read_entry(bytes.as_deref(), asked.r#type, asked.version) {
+    let known = source
+        .known(asked.r#type, asked.version)
+        .is_some_and(|known| known.of(asked.r#type, asked.version));
+    if !known {
+        let entry = source.entry(asked.r#type, asked.version).await?;
+        match read_entry(entry.as_deref(), asked.r#type, asked.version) {
             Ok(cataloged) => source.cataloged(cataloged),
             Err(unready) => return Ok(Err(unready)),
-        },
+        }
     }
     let Some(service) = service else {
         return Ok(Err(Unready::ServiceUnknown));

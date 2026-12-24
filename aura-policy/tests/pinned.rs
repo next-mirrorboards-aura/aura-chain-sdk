@@ -9,7 +9,7 @@ use aura_chain_sdk::proto::aura::policy::v1::PolicyHead;
 use aura_chain_sdk::{catalog, policy};
 use aura_policy::Kind;
 use aura_policy::pinned::{
-    Asked, At, Cataloged, Denied, Entry, Head, Read, Ready, Service, Source, Unready, admits,
+    Asked, At, Cataloged, Denied, Head, Read, Ready, Service, Source, Unready, admits,
     pinned_policy, read_content, read_entry, read_head, read_pin, ready as compose,
 };
 use buffa::Message;
@@ -418,12 +418,14 @@ impl Store {
 impl Source for Store {
     type Error = std::convert::Infallible;
 
-    async fn entry(&mut self) -> Result<Entry, Self::Error> {
+    // Magazyn pamięta jeden dowód wpisu, jakiegokolwiek typu: porównuje go droga.
+    fn known(&self, _type: &str, _version: u64) -> Option<&Cataloged> {
+        self.known.as_ref()
+    }
+
+    async fn entry(&mut self, r#type: &str, version: u64) -> Result<Option<Vec<u8>>, Self::Error> {
         self.asked.push("entry");
-        Ok(match self.known {
-            Some(known) => Entry::Known(known),
-            None => Entry::Proven(self.get(catalog::STORE_KEY, &catalog::entry_key(ECHO, 1))),
-        })
+        Ok(self.get(catalog::STORE_KEY, &catalog::entry_key(r#type, version)))
     }
 
     fn cataloged(&mut self, cataloged: Cataloged) {
@@ -470,7 +472,16 @@ impl Source for Store {
 
 /// Droga na magazynie `store` od razu: odczyty w pamięci nie czekają.
 fn compose_now(store: &mut Store, service: Option<Service<'_>>) -> Result<Ready, Unready> {
-    let future = std::pin::pin!(compose(&ASKED, service, store));
+    compose_asked(store, &ASKED, service)
+}
+
+/// Droga na magazynie `store` od razu dla pytania `asked`.
+fn compose_asked(
+    store: &mut Store,
+    asked: &Asked<'_>,
+    service: Option<Service<'_>>,
+) -> Result<Ready, Unready> {
+    let future = std::pin::pin!(compose(asked, service, store));
     let mut context = std::task::Context::from_waker(std::task::Waker::noop());
     match future.poll(&mut context) {
         std::task::Poll::Ready(Ok(read)) => read,
@@ -505,10 +516,7 @@ fn the_way_reads_in_its_order_and_builds_the_ready_policy() {
     store.asked.clear();
     let again = compose_now(&mut store, Some(service())).unwrap();
     assert_eq!(again, ready);
-    assert_eq!(
-        store.asked,
-        ["entry", "pin", "pin seen", "head", "head seen"]
-    );
+    assert_eq!(store.asked, ["pin", "pin seen", "head", "head seen"]);
     assert_eq!(store.cataloged, 1);
 
     // Numer usługi w polityce gotowej to numer tożsamości, której przypięcie droga czytała.
@@ -519,6 +527,58 @@ fn the_way_reads_in_its_order_and_builds_the_ready_policy() {
         ..service()
     };
     assert_eq!(compose_now(&mut store, Some(nine)).unwrap().service(), 9);
+}
+
+/// Jedno źródło dla usług różnych typów (jak `x`): zachowany dowód wpisu jednego typu albo
+/// wersji nie zastępuje wpisu innego, droga czyta go z dowodem.
+#[test]
+fn a_kept_catalog_entry_counts_only_for_its_type_and_version() {
+    const OTHER: &str = "xboards.other.v1.Other";
+    let other = Asked {
+        r#type: OTHER,
+        ..ASKED
+    };
+    let mut store = Store::pinned(4, 1, content(4, 5, 2, 5));
+    compose_now(&mut store, Some(service())).unwrap();
+    assert_eq!(
+        store
+            .known
+            .as_ref()
+            .map(|known| (known.r#type(), known.version())),
+        Some((ECHO, 1))
+    );
+
+    store.asked.clear();
+    assert_eq!(
+        compose_asked(&mut store, &other, Some(service())),
+        Err(Unready::NoCatalogEntry)
+    );
+    assert_eq!(store.asked, ["entry"]);
+    let second = Asked {
+        version: 2,
+        ..ASKED
+    };
+    assert_eq!(
+        compose_asked(&mut store, &second, Some(service())),
+        Err(Unready::NoCatalogEntry)
+    );
+
+    let entry = CatalogEntry {
+        r#type: OTHER.to_owned(),
+        version: 1,
+        publisher: "akash1publisher".to_owned(),
+        ..Default::default()
+    };
+    store.put(
+        catalog::STORE_KEY,
+        catalog::entry_key(OTHER, 1).to_vec(),
+        entry.encode_to_vec(),
+    );
+    compose_asked(&mut store, &other, Some(service())).unwrap();
+    store.asked.clear();
+    compose_now(&mut store, Some(service())).unwrap();
+    assert_eq!(store.asked[0], "entry");
+    assert_eq!(store.cataloged, 3);
 }
 
 #[test]
