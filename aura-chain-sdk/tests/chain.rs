@@ -1326,6 +1326,21 @@ fn a_page_of_bindings_has_a_bound_checked_before_decoding() {
         wire::decode::<QueryBindingsResponseView<'static>, PageOfBindings>(most.into()),
         Err(Refusal::Bound(refused)) if refused == exceeded
     ));
+    // Dwa razy strona (pole 2) i dwa razy wiązanie w jednym wpisie (pole 2 pola 1).
+    for (twice, read) in [
+        (&[0x12, 0x00, 0x12, 0x00][..], 2),
+        (&[0x0a, 0x04, 0x12, 0x00, 0x12, 0x00][..], 3),
+    ] {
+        assert_eq!(
+            wire::count(twice, &PageOfBindings::BOUND),
+            Err(Exceeded::Entries {
+                number: 2,
+                most: 1,
+                read,
+            }),
+            "{twice:?}"
+        );
+    }
 
     let full = QueryBindingsResponse {
         bindings: (1..=100)

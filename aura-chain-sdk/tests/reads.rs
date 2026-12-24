@@ -195,6 +195,15 @@ fn a_page_of_policies_has_a_bound() {
             read: 3,
         })
     );
+    let paged_twice = [field(2, &[]), field(2, &[])].concat();
+    assert_eq!(
+        wire::count(&paged_twice, &PageOfPolicies::BOUND),
+        Err(Exceeded::Entries {
+            number: 2,
+            most: 1,
+            read: 2,
+        })
+    );
 }
 
 #[test]
