@@ -17,7 +17,9 @@ wiadomości wdrożenia i najmu, które podpisuje osoba w `x deploy`. Węzeł
 - `aura/`: kod Go z proto (gocosmos, `buf.gen.yaml`) i kod obok niego: codec, błędy, reguły.
 - `aura-chain-sdk/`: crate Rust z typami proto aura chaina i klientami connectrpc, generowanymi
   z grafu buf (`build.rs`, FW-225), z tymi samymi stałymi i z klientem węzła (`chain`).
-- `aura-policy/`: crate Rust silnika polityki akcji, jedna kratka dla bramy i strażnika (FW-256).
+- `aura-policy/`: crate Rust silnika polityki akcji, jedna kratka dla bramy i strażnika (FW-256),
+  i drogi do polityki przypiętej usłudze (`pinned`: od udowodnionych bajtów aury do stanu
+  „gotowe” i ocena wywołania), wspólnej dla strażnika i `x`; dlatego zależy od `aura-chain-sdk`.
 - `aura-seal/`: binarka nadawcy sekretów komórki (FW-304): pieczętuje sekrety z stdin funkcją
   `seal_for_cell` i oddaje pakiet na stdout.
 - `aura-policy-cedar-diff/`: testy różnicowe silnika z Cedarem jako wyrocznią (FW-257); poza

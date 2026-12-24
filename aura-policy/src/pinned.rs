@@ -3,14 +3,19 @@
 //! sprawdzać przed zapisem wpisu zasobu, czy strażnik usługi wpuści właściciela: obie strony
 //! oceniają te same fakty tymi samymi krokami, więc nie dochodzą do różnych odpowiedzi.
 //!
-//! Kroki nie mają wejścia ani wyjścia: wołający daje bajty, które dowiódł z jednej wysokości
-//! (`None` to dowiedziony brak wpisu), a dostaje fakt. Fakt udowodniony, który nie daje polityki,
-//! to [`Unready`]; błąd węzła albo dowodu nie jest faktem i zostaje u wołającego.
+//! Drogę składa [`ready`], jedyne miejsce, które buduje [`Ready`]: kolejność kroków, wpis
+//! katalogu przed wszystkim, brak tożsamości usługi jako [`Unready::ServiceUnknown`], przestrzeń
+//! usługi przed przypięciem i klient mirrorlink z korzenia tej samej migawki. Bajty daje
+//! wołający przez [`Source`], z dowodem z jednej wysokości (`None` to dowiedziony brak wpisu);
+//! błąd węzła albo dowodu nie jest faktem i zostaje u wołającego. Kroki ([`read_entry`],
+//! [`read_pin`], [`pinned_policy`], [`read_head`], [`read_content`]) są osobno publiczne, ale
+//! z nich samych [`Ready`] się nie zbuduje.
 //!
 //! Oceniający nie zna ról dzwoniącego w obiektach usługi (do KP6), więc ocenia z rolami
 //! nieznanymi, dolnym oszacowaniem. Jedynym miejscem tego trybu jest `caller` w tym module: KP6
 //! zmienia je jednym cięciem, a test pilnuje, że jest tu jedno takie użycie.
 
+use std::future::Future;
 use std::sync::Arc;
 
 use aura_chain_sdk::proto::aura::catalog::v1::Pin;
@@ -18,25 +23,52 @@ use sha2::{Digest, Sha256};
 
 use crate::decide::{Act, Caller, Decision, Identity, Kind, Policies, Roles, decide};
 
-/// Przypięta polityka usługi, przeczytana z dowodem.
+/// Przypięta polityka usługi, przeczytana z dowodem. Buduje ją tylko [`ready`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ready {
+    service: u64,
+    pin_sequence: u64,
+    policy: u64,
+    version: u64,
+    hash: [u8; 32],
+    policies: Arc<Policies>,
+}
+
+impl Ready {
     /// Numer tożsamości usługi.
-    pub service: u64,
+    pub fn service(&self) -> u64 {
+        self.service
+    }
+
     /// Licznik przypięć usługi z przypięcia.
-    pub pin_sequence: u64,
+    pub fn pin_sequence(&self) -> u64 {
+        self.pin_sequence
+    }
+
     /// Numer przypiętej polityki.
-    pub policy: u64,
+    pub fn policy(&self) -> u64 {
+        self.policy
+    }
+
     /// Wersja treści z głowy.
-    pub version: u64,
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
     /// SHA-256 treści z głowy.
-    pub hash: [u8; 32],
+    pub fn hash(&self) -> [u8; 32] {
+        self.hash
+    }
+
     /// Treść przeczytana silnikiem polityk.
-    pub policies: Arc<Policies>,
+    pub fn policies(&self) -> &Policies {
+        &self.policies
+    }
 }
 
 /// Powód, dla którego usługa nie ma ważnej przypiętej polityki. Opisy są stałe: nie niosą
-/// numerów ani treści polityki, więc mogą iść do dzwoniącego.
+/// numerów ani treści polityki, więc mogą iść do dzwoniącego strażnika. Mówią językiem
+/// strażnika (zapadka, wersja, którą obsługuje); `x` mówi osobie własne zdanie na każdy wariant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Unready {
     /// Łańcuch Mirrorboards nie ma tożsamości usługi.
@@ -139,12 +171,18 @@ impl Service<'_> {
     }
 }
 
+/// Dowód, że katalog ma wpis typu i wersji, o które pyta droga: daje go tylko [`read_entry`].
+/// Wpis katalogu się nie zmienia, więc wołający może go zachować i dać [`ready`] przy
+/// następnych odczytach zamiast bajtów ([`Entry::Known`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cataloged(());
+
 /// Wpis katalogu typu `type` w wersji `version` z udowodnionych bajtów: `None` to dowiedziony
 /// brak wpisu.
-pub fn read_entry(bytes: Option<&[u8]>, r#type: &str, version: u64) -> Result<(), Unready> {
+pub fn read_entry(bytes: Option<&[u8]>, r#type: &str, version: u64) -> Result<Cataloged, Unready> {
     let bytes = bytes.ok_or(Unready::NoCatalogEntry)?;
     aura_chain_sdk::catalog::decode_entry(bytes, r#type, version)
-        .map(drop)
+        .map(|_| Cataloged(()))
         .ok_or(Unready::UnreadableCatalogEntry)
 }
 
@@ -233,6 +271,173 @@ pub fn read_content(
         return Err(Unready::ContentOfAnotherEntry);
     }
     Ok(policies)
+}
+
+/// O co pyta droga: wpis katalogu typu `type` w wersji `version` i przypięcie dowiedzione
+/// z łańcucha Mirrorboards `chain_id` przez klienta mirrorlink `client_id`, czyli klienta
+/// korzenia tej samej migawki, z której są bajty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asked<'a> {
+    /// Typ usługi.
+    pub r#type: &'a str,
+    /// Wersja wpisu katalogu, którą obsługuje strażnik usługi.
+    pub version: u64,
+    /// Łańcuch Mirrorboards.
+    pub chain_id: &'a str,
+    /// Klient mirrorlink korzenia migawki.
+    pub client_id: &'a str,
+}
+
+/// Wpis katalogu dla [`ready`]: bajty dowiedzione teraz albo dowód z wcześniejszego odczytu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    /// Bajty spod klucza wpisu z dowodem; `None` to dowiedziony brak.
+    Proven(Option<Vec<u8>>),
+    /// Wpis dowiedziony wcześniej ([`read_entry`]).
+    Known(Cataloged),
+}
+
+/// Treść polityki, o którą pyta droga: polityka `policy` przestrzeni `namespace` usługi
+/// `service` z głowy `head`. Ta sama treść to te same bajty (skrót z głowy).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct At {
+    /// Numer tożsamości usługi.
+    pub service: u64,
+    /// Przestrzeń usługi.
+    pub namespace: u64,
+    /// Numer przypiętej polityki.
+    pub policy: u64,
+    /// Głowa polityki.
+    pub head: Head,
+}
+
+/// Wynik odczytu treści: polityki albo powód, dla którego nie są gotowe.
+pub type Read = Result<Arc<Policies>, Unready>;
+
+/// Źródło udowodnionych bajtów i stanu wołającego dla [`ready`]. Odczyty idą z dowodem z jednej
+/// wysokości: `Ok(None)` to dowiedziony brak wpisu, a błąd (`Self::Error`) to błąd węzła albo
+/// dowodu, który przerywa drogę. Pozostałe metody to stan wołającego między odczytami: zapadka
+/// (wersja i przypięcie się nie cofają, FW-256) i pamięć treści. Wołający bez zapadki i pamięci
+/// (np. `x` przy jednym pytaniu) przepuszcza każdy znak i niczego nie pamięta.
+pub trait Source {
+    /// Błąd węzła albo dowodu.
+    type Error;
+
+    /// Wpis katalogu typu i wersji z [`Asked`].
+    fn entry(&mut self) -> impl Future<Output = Result<Entry, Self::Error>> + Send;
+
+    /// Wpis katalogu dowiedziony w tej drodze: wołający może go zachować na następne odczyty.
+    fn cataloged(&mut self, cataloged: Cataloged);
+
+    /// Przypięcie usługi `service` (`aura_chain_sdk::catalog::pin_key`).
+    fn pin(
+        &mut self,
+        service: u64,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Error>> + Send;
+
+    /// Zapadka przypięć: przypięcie `pin` usługi `service` po przeczytaniu, przed sprawdzeniem
+    /// łańcucha, klienta i klucza. Odmowa kończy drogę tym powodem.
+    fn pin_seen(&mut self, service: u64, pin: &Pin) -> Result<(), Unready>;
+
+    /// Głowa polityki `policy` (`aura_chain_sdk::policy::head_key`).
+    fn head(
+        &mut self,
+        policy: u64,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Error>> + Send;
+
+    /// Zapadka wersji: głowa `head` polityki `policy` usługi `service` po sprawdzeniu, przed
+    /// treścią. Odmowa kończy drogę tym powodem.
+    fn head_seen(&mut self, service: u64, policy: u64, head: &Head) -> Result<(), Unready>;
+
+    /// Wynik odczytu treści `at` z pamięci wołającego, gdy go ma; inaczej droga czyta treść.
+    fn remembered(&mut self, at: &At) -> Option<Read>;
+
+    /// Treść polityki `policy` (`aura_chain_sdk::policy::content_key`).
+    fn content(
+        &mut self,
+        policy: u64,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Error>> + Send;
+
+    /// Wynik odczytu treści `at` do pamięci wołającego, także odmowa.
+    fn remember(&mut self, at: At, read: &Read);
+}
+
+/// Przypięta polityka usługi `service` (z tego samego korzenia; `None`, gdy łańcuch jej nie ma)
+/// z bajtów źródła `source`: wpis katalogu, tożsamość usługi i jej przestrzeń, przypięcie
+/// i zapadka, polityka przypięcia dla łańcucha i klienta z `asked` i klucza usługi, głowa
+/// i zapadka, treść. Zewnętrzny błąd to błąd źródła; wewnętrzny to fakt udowodniony.
+pub async fn ready<S: Source>(
+    asked: &Asked<'_>,
+    service: Option<Service<'_>>,
+    source: &mut S,
+) -> Result<Result<Ready, Unready>, S::Error> {
+    // Wpis katalogu wersji, którą strażnik obsługuje (FW-311): bez niego nikt nie wie, co znaczą
+    // metody.
+    match source.entry().await? {
+        Entry::Known(_) => {}
+        Entry::Proven(bytes) => match read_entry(bytes.as_deref(), asked.r#type, asked.version) {
+            Ok(cataloged) => source.cataloged(cataloged),
+            Err(unready) => return Ok(Err(unready)),
+        },
+    }
+    let Some(service) = service else {
+        return Ok(Err(Unready::ServiceUnknown));
+    };
+    let namespace = match service.namespace() {
+        Ok(namespace) => namespace,
+        Err(unready) => return Ok(Err(unready)),
+    };
+
+    let pin = source.pin(service.number).await?;
+    let pin = match read_pin(pin.as_deref()) {
+        Ok(pin) => pin,
+        Err(unready) => return Ok(Err(unready)),
+    };
+    if let Err(unready) = source.pin_seen(service.number, &pin) {
+        return Ok(Err(unready));
+    }
+    let policy = match pinned_policy(&pin, &service, asked.chain_id, asked.client_id) {
+        Ok(policy) => policy,
+        Err(unready) => return Ok(Err(unready)),
+    };
+
+    let head = source.head(policy).await?;
+    let head = match read_head(head.as_deref(), namespace) {
+        Ok(head) => head,
+        Err(unready) => return Ok(Err(unready)),
+    };
+    if let Err(unready) = source.head_seen(service.number, policy, &head) {
+        return Ok(Err(unready));
+    }
+
+    let at = At {
+        service: service.number,
+        namespace,
+        policy,
+        head,
+    };
+    let read = match source.remembered(&at) {
+        Some(read) => read,
+        None => {
+            let content = source.content(policy).await?;
+            let read = read_content(content.as_deref(), policy, namespace, &head).map(Arc::new);
+            source.remember(at, &read);
+            read
+        }
+    };
+    let policies = match read {
+        Ok(policies) => policies,
+        Err(unready) => return Ok(Err(unready)),
+    };
+
+    Ok(Ok(Ready {
+        service: service.number,
+        pin_sequence: pin.sequence,
+        policy,
+        version: head.version,
+        hash: head.hash,
+        policies,
+    }))
 }
 
 /// Dzwoniący dla oceny: numer i właściciel z rekordu tożsamości łańcucha, rodzaj z delegacji, role

@@ -1,16 +1,19 @@
 //! Droga do polityki przypiętej usłudze: każdy fakt z udowodnionych bajtów, który nie daje
 //! polityki, ma swój powód, a ocena idzie pełną ścieżką metody, bez normalizacji.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::future::Future as _;
 
-use aura_chain_sdk::proto::aura::catalog::v1::{Entry, Pin};
+use aura_chain_sdk::proto::aura::catalog::v1::{Entry as CatalogEntry, Pin};
 use aura_chain_sdk::proto::aura::policy::v1::PolicyHead;
+use aura_chain_sdk::{catalog, policy};
+use aura_policy::Kind;
 use aura_policy::pinned::{
-    Denied, Head, Ready, Service, Unready, admits, pinned_policy, read_content, read_entry,
-    read_head, read_pin,
+    Asked, At, Cataloged, Denied, Entry, Head, Read, Ready, Service, Source, Unready, admits,
+    pinned_policy, read_content, read_entry, read_head, read_pin, ready as compose,
 };
-use aura_policy::{Kind, Policies};
 use buffa::Message;
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 const KEY: [u8; 33] = [2; 33];
@@ -91,7 +94,7 @@ fn hash(bytes: &[u8]) -> [u8; 32] {
 #[test]
 fn a_catalog_entry_is_proven_present_and_of_the_type_and_version() {
     let entry = |r#type: &str, version| {
-        Entry {
+        CatalogEntry {
             r#type: r#type.to_owned(),
             version,
             publisher: "akash1publisher".to_owned(),
@@ -100,15 +103,18 @@ fn a_catalog_entry_is_proven_present_and_of_the_type_and_version() {
         .encode_to_vec()
     };
     const ECHO: &str = "xboards.echo.v1.Echo";
-    assert_eq!(read_entry(Some(&entry(ECHO, 3)), ECHO, 3), Ok(()));
-    assert_eq!(read_entry(None, ECHO, 3), Err(Unready::NoCatalogEntry));
+    assert_eq!(read_entry(Some(&entry(ECHO, 3)), ECHO, 3).map(drop), Ok(()));
+    assert_eq!(
+        read_entry(None, ECHO, 3).map(drop),
+        Err(Unready::NoCatalogEntry)
+    );
     for bytes in [
         vec![0xff],
         entry(ECHO, 4),
         entry("xboards.other.v1.Other", 3),
     ] {
         assert_eq!(
-            read_entry(Some(&bytes), ECHO, 3),
+            read_entry(Some(&bytes), ECHO, 3).map(drop),
             Err(Unready::UnreadableCatalogEntry)
         );
     }
@@ -247,15 +253,10 @@ fn ready(namespace: u64) -> Ready {
     ready_of(content(4, 5, 2, namespace))
 }
 
+/// Polityka 4 w wersji 2 z treścią `bytes`, przypięta usłudze [`service`], złożona drogą.
 fn ready_of(bytes: Vec<u8>) -> Ready {
-    Ready {
-        service: 7,
-        pin_sequence: 1,
-        policy: 4,
-        version: 2,
-        hash: hash(&bytes),
-        policies: Arc::new(Policies::decode(&[&bytes]).unwrap()),
-    }
+    let mut store = Store::pinned(4, 1, bytes);
+    compose_now(&mut store, Some(service())).unwrap()
 }
 
 #[test]
@@ -344,4 +345,354 @@ fn the_roles_are_unknown_in_one_place() {
     let source = include_str!("../src/pinned.rs");
     let needle = ["Roles", "::Unknown"].concat();
     assert_eq!(source.matches(needle.as_str()).count(), 1);
+}
+
+const ECHO: &str = "xboards.echo.v1.Echo";
+const CHAIN: &str = "mirrorboards-test";
+const CLIENT: &str = "07-tendermint-0";
+
+/// Pytanie testów: wpis katalogu echo w wersji 1 i przypięcie z łańcucha i klienta [`pin`].
+const ASKED: Asked<'static> = Asked {
+    r#type: ECHO,
+    version: 1,
+    chain_id: CHAIN,
+    client_id: CLIENT,
+};
+
+/// Magazyny w pamięci: bajty pod (magazyn, klucz), odpowiedzi zapadki, pamięć treści i ślad
+/// tego, o co droga pytała.
+#[derive(Default)]
+struct Store {
+    entries: HashMap<(&'static str, Vec<u8>), Vec<u8>>,
+    known: Option<Cataloged>,
+    cataloged: usize,
+    pin_seen: Option<Unready>,
+    head_seen: Option<Unready>,
+    remembered: Option<(At, Read)>,
+    asked: Vec<&'static str>,
+}
+
+impl Store {
+    /// Wpis katalogu echo w wersji 1, przypięcie (licznik `sequence`) polityki `policy`
+    /// usługi [`service`] i głowa wersji 2 oraz treść `content` tej polityki.
+    fn pinned(policy: u64, sequence: u64, content: Vec<u8>) -> Self {
+        let mut store = Self::default();
+        let entry = CatalogEntry {
+            r#type: ECHO.to_owned(),
+            version: 1,
+            publisher: "akash1publisher".to_owned(),
+            ..Default::default()
+        };
+        store.put(
+            catalog::STORE_KEY,
+            catalog::entry_key(ECHO, 1).to_vec(),
+            entry.encode_to_vec(),
+        );
+        store.put(
+            catalog::STORE_KEY,
+            catalog::pin_key(7).to_vec(),
+            pin(policy, sequence).encode_to_vec(),
+        );
+        store.put(
+            policy::STORE_KEY,
+            policy::head_key(policy).to_vec(),
+            head(5, 2, hash(&content).to_vec()),
+        );
+        store.put(
+            policy::STORE_KEY,
+            policy::content_key(policy).to_vec(),
+            content,
+        );
+        store
+    }
+
+    fn put(&mut self, store: &'static str, key: Vec<u8>, value: Vec<u8>) {
+        self.entries.insert((store, key), value);
+    }
+
+    fn get(&self, store: &'static str, key: &[u8]) -> Option<Vec<u8>> {
+        self.entries.get(&(store, key.to_vec())).cloned()
+    }
+}
+
+impl Source for Store {
+    type Error = std::convert::Infallible;
+
+    async fn entry(&mut self) -> Result<Entry, Self::Error> {
+        self.asked.push("entry");
+        Ok(match self.known {
+            Some(known) => Entry::Known(known),
+            None => Entry::Proven(self.get(catalog::STORE_KEY, &catalog::entry_key(ECHO, 1))),
+        })
+    }
+
+    fn cataloged(&mut self, cataloged: Cataloged) {
+        self.cataloged += 1;
+        self.known = Some(cataloged);
+    }
+
+    async fn pin(&mut self, service: u64) -> Result<Option<Vec<u8>>, Self::Error> {
+        self.asked.push("pin");
+        Ok(self.get(catalog::STORE_KEY, &catalog::pin_key(service)))
+    }
+
+    fn pin_seen(&mut self, _service: u64, _pin: &Pin) -> Result<(), Unready> {
+        self.asked.push("pin seen");
+        self.pin_seen.map_or(Ok(()), Err)
+    }
+
+    async fn head(&mut self, policy: u64) -> Result<Option<Vec<u8>>, Self::Error> {
+        self.asked.push("head");
+        Ok(self.get(policy::STORE_KEY, &policy::head_key(policy)))
+    }
+
+    fn head_seen(&mut self, _service: u64, _policy: u64, _head: &Head) -> Result<(), Unready> {
+        self.asked.push("head seen");
+        self.head_seen.map_or(Ok(()), Err)
+    }
+
+    fn remembered(&mut self, at: &At) -> Option<Read> {
+        self.remembered
+            .as_ref()
+            .filter(|(seen, _)| seen == at)
+            .map(|(_, read)| read.clone())
+    }
+
+    async fn content(&mut self, policy: u64) -> Result<Option<Vec<u8>>, Self::Error> {
+        self.asked.push("content");
+        Ok(self.get(policy::STORE_KEY, &policy::content_key(policy)))
+    }
+
+    fn remember(&mut self, at: At, read: &Read) {
+        self.remembered = Some((at, read.clone()));
+    }
+}
+
+/// Droga na magazynie `store` od razu: odczyty w pamięci nie czekają.
+fn compose_now(store: &mut Store, service: Option<Service<'_>>) -> Result<Ready, Unready> {
+    let future = std::pin::pin!(compose(&ASKED, service, store));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    match future.poll(&mut context) {
+        std::task::Poll::Ready(Ok(read)) => read,
+        std::task::Poll::Ready(Err(never)) => match never {},
+        std::task::Poll::Pending => panic!("a store in memory does not wait"),
+    }
+}
+
+#[test]
+fn the_way_reads_in_its_order_and_builds_the_ready_policy() {
+    let bytes = content(4, 5, 2, 5);
+    let mut store = Store::pinned(4, 1, bytes.clone());
+    let ready = compose_now(&mut store, Some(service())).unwrap();
+    assert_eq!(
+        (
+            ready.service(),
+            ready.pin_sequence(),
+            ready.policy(),
+            ready.version(),
+            ready.hash()
+        ),
+        (7, 1, 4, 2, hash(&bytes))
+    );
+    assert_eq!(ready.policies().policies().len(), 1);
+    assert_eq!(
+        store.asked,
+        ["entry", "pin", "pin seen", "head", "head seen", "content"]
+    );
+    assert_eq!(store.cataloged, 1);
+
+    // Wpis znany z wcześniejszego dowodu i treść z pamięci: bez nowych odczytów tych dwóch.
+    store.asked.clear();
+    let again = compose_now(&mut store, Some(service())).unwrap();
+    assert_eq!(again, ready);
+    assert_eq!(
+        store.asked,
+        ["entry", "pin", "pin seen", "head", "head seen"]
+    );
+    assert_eq!(store.cataloged, 1);
+
+    // Numer usługi w polityce gotowej to numer tożsamości, której przypięcie droga czytała.
+    let pin = store.get(catalog::STORE_KEY, &catalog::pin_key(7)).unwrap();
+    store.put(catalog::STORE_KEY, catalog::pin_key(9).to_vec(), pin);
+    let nine = Service {
+        number: 9,
+        ..service()
+    };
+    assert_eq!(compose_now(&mut store, Some(nine)).unwrap().service(), 9);
+}
+
+#[test]
+fn the_catalog_entry_comes_before_the_service_and_its_namespace() {
+    let mut store = Store::pinned(4, 1, content(4, 5, 2, 5));
+    store
+        .entries
+        .remove(&(catalog::STORE_KEY, catalog::entry_key(ECHO, 1).to_vec()));
+    assert_eq!(compose_now(&mut store, None), Err(Unready::NoCatalogEntry));
+    assert_eq!(store.cataloged, 0);
+
+    let mut store = Store::pinned(4, 1, content(4, 5, 2, 5));
+    assert_eq!(compose_now(&mut store, None), Err(Unready::ServiceUnknown));
+    assert_eq!(store.asked, ["entry"]);
+
+    let mut store = Store::pinned(4, 1, content(4, 5, 2, 5));
+    let top = Service {
+        owner: 0,
+        ..service()
+    };
+    assert_eq!(
+        compose_now(&mut store, Some(top)),
+        Err(Unready::TopLevelService)
+    );
+    assert_eq!(store.asked, ["entry"]);
+}
+
+#[test]
+fn the_ratchet_judges_a_pin_before_its_chain_and_a_head_before_its_content() {
+    // Przypięcie innego klienta, ale zapadka odmawia pierwsza.
+    let mut store = Store::pinned(4, 1, content(4, 5, 2, 5));
+    let mut other = pin(4, 1);
+    other.client_id = "07-tendermint-1".to_owned();
+    store.put(
+        catalog::STORE_KEY,
+        catalog::pin_key(7).to_vec(),
+        other.encode_to_vec(),
+    );
+    store.pin_seen = Some(Unready::OlderPin);
+    assert_eq!(
+        compose_now(&mut store, Some(service())),
+        Err(Unready::OlderPin)
+    );
+    store.pin_seen = None;
+    assert_eq!(
+        compose_now(&mut store, Some(service())),
+        Err(Unready::PinOfAnotherClient)
+    );
+
+    let mut store = Store::pinned(4, 1, content(4, 5, 2, 5));
+    store.head_seen = Some(Unready::OlderVersion);
+    assert_eq!(
+        compose_now(&mut store, Some(service())),
+        Err(Unready::OlderVersion)
+    );
+    assert_eq!(
+        store.asked,
+        ["entry", "pin", "pin seen", "head", "head seen"]
+    );
+}
+
+#[test]
+fn a_content_that_is_not_ready_is_remembered_too() {
+    let mut store = Store::pinned(4, 1, content(4, 5, 2, 5));
+    store.put(
+        policy::STORE_KEY,
+        policy::content_key(4).to_vec(),
+        content(4, 5, 2, 6),
+    );
+    assert_eq!(
+        compose_now(&mut store, Some(service())),
+        Err(Unready::ContentOfAnotherHash)
+    );
+    store.asked.clear();
+    assert_eq!(
+        compose_now(&mut store, Some(service())),
+        Err(Unready::ContentOfAnotherHash)
+    );
+    assert!(!store.asked.contains(&"content"));
+}
+
+/// Stany aury z wektorów `testdata/mirrorlink/readers.json`, te same, które czyta test bramki
+/// strażnika: usługa 7 (`mania/echo`, przestrzeń 5, klucz 02 07…07) przy rekordzie „current”.
+#[derive(Deserialize)]
+struct Readers {
+    states: Vec<ReaderState>,
+}
+
+#[derive(Deserialize)]
+struct ReaderState {
+    name: String,
+    entries: Vec<GateEntry>,
+}
+
+#[derive(Deserialize)]
+struct GateEntry {
+    store: String,
+    key: String,
+    value: Option<String>,
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap())
+        .collect()
+}
+
+/// Wynik drogi bez zapadki na wpisach bramki stanu `name` z `readers.json`.
+fn of_reader_state(name: &str) -> Result<Ready, Unready> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../testdata/mirrorlink/readers.json"
+    );
+    let readers: Readers = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let state = readers
+        .states
+        .into_iter()
+        .find(|state| state.name == name)
+        .unwrap_or_else(|| panic!("no aura state {name:?}"));
+    let mut store = Store::default();
+    for entry in state.entries {
+        let store_key = match entry.store.as_str() {
+            "catalog" => catalog::STORE_KEY,
+            "policy" => policy::STORE_KEY,
+            other => panic!("a gate entry of store {other}"),
+        };
+        if let Some(value) = entry.value {
+            store.put(store_key, unhex(&entry.key), unhex(&value));
+        }
+    }
+    let key = [[2].as_slice(), &[7; 32]].concat();
+    let service = Service {
+        number: 7,
+        owner: 5,
+        key: &key,
+    };
+    compose_now(&mut store, Some(service))
+}
+
+/// Ten sam wynik, który strażnik ma dla tych stanów z pustą zapadką (test bramki w strażniku
+/// porównuje swój wynik z drogą na tych samych bajtach).
+#[test]
+fn the_way_gives_each_state_of_the_reader_vectors() {
+    let ready = |name| {
+        let ready = of_reader_state(name).unwrap();
+        (
+            ready.service(),
+            ready.pin_sequence(),
+            ready.policy(),
+            ready.version(),
+        )
+    };
+    assert_eq!(of_reader_state("current"), Err(Unready::NotPinned));
+    assert_eq!(ready("pinned"), (7, 1, 1, 1));
+    assert_eq!(ready("pinned version 2"), (7, 1, 1, 2));
+    assert_eq!(ready("repinned"), (7, 2, 2, 1));
+    assert_eq!(
+        of_reader_state("unpinned"),
+        Err(Unready::Unpinned { sequence: 3 })
+    );
+    assert_eq!(
+        of_reader_state("pinned with another key"),
+        Err(Unready::PinOfAnotherKey)
+    );
+    // Bez zapadki starsze przypięcie i starsza wersja to zwykła gotowa polityka.
+    assert_eq!(ready("older pin"), (7, 1, 1, 2));
+    assert_eq!(
+        of_reader_state("content of another hash"),
+        Err(Unready::ContentOfAnotherHash)
+    );
+    assert_eq!(ready("older version"), (7, 6, 1, 2));
+    assert_eq!(
+        of_reader_state("no catalog entry"),
+        Err(Unready::NoCatalogEntry)
+    );
 }
