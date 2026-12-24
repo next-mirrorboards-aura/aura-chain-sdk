@@ -2,6 +2,7 @@
 //! własny pakiet i każdą odmowę nazywa.
 
 use aura_chain_sdk::binding::{self, ManifestService, Serving};
+use aura_chain_sdk::cell::connector::CONNECTOR_SECRET;
 use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::cell::quote::{
     DEV_MAGIC, Isolation, LOCALNET_CHAIN_ID, NONE_MAGIC, Quote, QuoteError,
@@ -651,9 +652,11 @@ fn the_state_key_is_the_only_secret_of_its_package() {
     };
     let point = checkpoint.encode();
     let point = point.as_slice();
-    let key = delivered(&[(STATE_KEY_SECRET, &[0x5e; 32]), (CHECKPOINT_SECRET, point)])
-        .for_guard()
+    let cell = delivered(&[(STATE_KEY_SECRET, &[0x5e; 32]), (CHECKPOINT_SECRET, point)])
+        .for_cell(false)
         .unwrap();
+    assert!(cell.connector.is_none());
+    let key = cell.guard;
     assert_eq!(**key.key, [0x5e; 32]);
     assert_eq!(key.checkpoint, checkpoint);
     assert_eq!(key.terms, TERMS);
@@ -705,11 +708,33 @@ fn the_state_key_is_the_only_secret_of_its_package() {
             vec![CHECKPOINT_SECRET, "other", STATE_KEY_SECRET],
         ),
     ] {
-        let refused = delivered(&pairs).for_guard().unwrap_err();
-        assert_eq!(refused.names, names);
-        let shown = refused.to_string();
-        assert!(!shown.contains("94") && !shown.contains("5e"), "{shown}");
+        for connector in [false, true] {
+            let refused = delivered(&pairs).for_cell(connector).unwrap_err();
+            assert_eq!(refused.names, names);
+            assert_eq!(refused.connector, connector);
+            let shown = refused.to_string();
+            assert!(!shown.contains("94") && !shown.contains("5e"), "{shown}");
+        }
     }
+
+    // Sekret łącznika jest w pakiecie wtedy i tylko wtedy, gdy komórka ma łącznik (FW-338).
+    let two = [
+        (STATE_KEY_SECRET, &[0x5e; 32][..]),
+        (CHECKPOINT_SECRET, point),
+    ];
+    let three = [&two[..], &[(CONNECTOR_SECRET, &[0x5e; 40][..])]].concat();
+    let cell = delivered(&three).for_cell(true).unwrap();
+    assert_eq!(**cell.connector.as_ref().unwrap(), [0x5e; 40]);
+    assert_eq!(**cell.guard.key, [0x5e; 32]);
+    let shown = format!("{cell:?}");
+    assert!(
+        !shown.contains("94, 94") && !shown.contains("5e5e"),
+        "{shown}"
+    );
+    assert!(delivered(&three).for_cell(false).is_err());
+    assert!(delivered(&two).for_cell(true).is_err());
+    let four = [&three[..], &[("other", &[1][..])]].concat();
+    assert!(delivered(&four).for_cell(true).is_err());
 }
 
 /// Nadawca pieczętuje tylko dla najmu, usługi manifestu i konfiguracji strażnika z wiązania usługi

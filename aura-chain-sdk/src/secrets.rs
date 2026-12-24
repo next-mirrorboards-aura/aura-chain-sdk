@@ -63,6 +63,7 @@ use thiserror::Error;
 use zeroize::Zeroizing;
 
 use crate::binding::{ManifestService, Serving};
+use crate::cell::connector::CONNECTOR_SECRET;
 use crate::cell::lease::Lease;
 use crate::cell::quote::{self, Isolation, Quote, QuoteError};
 use crate::cell::report_data::{self, HPKE_KEY_BYTES, Service};
@@ -96,7 +97,7 @@ impl RngCore for SystemRandom {
 impl CryptoRng for SystemRandom {}
 
 /// Nazwa sekretu pakietu z kluczem stanu strażnika (FW-302), dokładnie [`STATE_KEY_BYTES`] bajtów
-/// ([`Delivered::for_guard`]).
+/// ([`Delivered::for_cell`]).
 pub const STATE_KEY_SECRET: &str = "state-key";
 
 /// Długość klucza stanu strażnika.
@@ -603,18 +604,24 @@ pub struct OpenedFor {
 }
 
 impl Delivered {
-    /// Klucz stanu i punkt kontrolny dla strażnika z pakietu, który niesie dokładnie sekrety
-    /// [`STATE_KEY_SECRET`] o [`STATE_KEY_BYTES`] bajtach i [`CHECKPOINT_SECRET`], z warunkami pakietu
-    /// i odbiorcą.
+    /// Sekrety komórki z pakietu: dla strażnika klucz stanu ([`STATE_KEY_SECRET`] o [`STATE_KEY_BYTES`]
+    /// bajtach) i punkt kontrolny ([`CHECKPOINT_SECRET`]) z warunkami pakietu i odbiorcą, a dla łącznika
+    /// [`CONNECTOR_SECRET`]. Pakiet niesie dokładnie te sekrety; łącznika tylko wtedy, gdy komórka go ma
+    /// (`connector`, FW-338). Treść łącznika sprawdza [`crate::cell::connector::ConnectorKeys`].
     ///
     /// # Errors
     ///
     /// [`WrongSecrets`] z nazwami sekretów, nigdy z wartościami.
-    pub fn for_guard(self) -> Result<DeliveredKey, WrongSecrets> {
+    pub fn for_cell(self, connector: bool) -> Result<CellSecrets, WrongSecrets> {
         let wrong = || WrongSecrets {
             names: self.secrets.names().map(str::to_owned).collect(),
+            connector,
         };
-        if self.secrets.len() != 2 {
+        let part = self
+            .secrets
+            .get(CONNECTOR_SECRET)
+            .map(|bytes| Zeroizing::new(bytes.to_vec()));
+        if self.secrets.len() != 2 + usize::from(connector) || part.is_some() != connector {
             return Err(wrong());
         }
         let key = self
@@ -633,12 +640,33 @@ impl Delivered {
             .get(CHECKPOINT_SECRET)
             .and_then(checkpoint::Delivered::decode)
             .ok_or_else(wrong)?;
-        Ok(DeliveredKey {
-            key,
-            checkpoint,
-            terms: self.terms,
-            opened_for: self.opened_for,
+        Ok(CellSecrets {
+            guard: DeliveredKey {
+                key,
+                checkpoint,
+                terms: self.terms,
+                opened_for: self.opened_for,
+            },
+            connector: part,
         })
+    }
+}
+
+/// Sekrety komórki, każdy dla swojego kontenera. `Debug` nie pokazuje wartości.
+pub struct CellSecrets {
+    /// Dla strażnika.
+    pub guard: DeliveredKey,
+    /// Dla łącznika, gdy komórka go ma: bajty `ConnectorSecrets`.
+    pub connector: Option<Zeroizing<Vec<u8>>>,
+}
+
+impl fmt::Debug for CellSecrets {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("CellSecrets")
+            .field("guard", &self.guard)
+            .field("connector", &self.connector.is_some())
+            .finish()
     }
 }
 
@@ -666,14 +694,26 @@ impl fmt::Debug for DeliveredKey {
     }
 }
 
-/// Pakiet nie niesie dokładnie sekretów [`STATE_KEY_SECRET`] i [`CHECKPOINT_SECRET`] w ich postaci.
+/// Trzeci sekret komórki w opisie [`WrongSecrets`].
+fn third(connector: &bool) -> &'static str {
+    if *connector {
+        "and those of the connector"
+    } else {
+        "and none for a connector"
+    }
+}
+
+/// Pakiet nie niesie dokładnie sekretów tej komórki w ich postaci ([`Delivered::for_cell`]).
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error(
-    "the package must hold exactly the secrets {STATE_KEY_SECRET} of {STATE_KEY_BYTES} bytes and {CHECKPOINT_SECRET}, a checkpoint in its one form; it holds {names:?}"
+    "the package must hold exactly the secrets {STATE_KEY_SECRET} of {STATE_KEY_BYTES} bytes and {CHECKPOINT_SECRET}, a checkpoint in its one form, {}; it holds {names:?}",
+    third(.connector)
 )]
 pub struct WrongSecrets {
     /// Nazwy sekretów pakietu.
     pub names: Vec<String>,
+    /// Czy komórka ma łącznik, więc i jego sekret.
+    pub connector: bool,
 }
 
 /// Powód, dla którego komórka nie otwiera pakietu.
