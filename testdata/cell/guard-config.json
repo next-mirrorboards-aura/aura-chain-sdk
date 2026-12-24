@@ -3,6 +3,14 @@
   "outside": {
     "cell": [
       {
+        "name": "AURA_CELL_CONNECTOR_SOCKET",
+        "why": "read only by a build for tests"
+      },
+      {
+        "name": "AURA_CELL_CONNECTOR_USER",
+        "why": "read only by a build for tests"
+      },
+      {
         "name": "AURA_CELL_DEV",
         "why": "where the cell takes its report from: the sender reads it from the report"
       },
@@ -16,6 +24,10 @@
       },
       {
         "name": "AURA_CELL_GUARD_USER",
+        "why": "read only by a build for tests"
+      },
+      {
+        "name": "AURA_CELL_KEYS_SOCKET",
         "why": "read only by a build for tests"
       },
       {
@@ -44,6 +56,10 @@
       },
       {
         "name": "AURA_CELL_PROBE_PORT",
+        "why": "read only by a build for tests"
+      },
+      {
+        "name": "AURA_CELL_PROGRAM_USER",
         "why": "read only by a build for tests"
       },
       {
@@ -238,6 +254,14 @@
           "1"
         ],
         [
+          "AURA_CELL_CONNECTOR_SOCKET",
+          "1"
+        ],
+        [
+          "AURA_CELL_CONNECTOR_USER",
+          "1"
+        ],
+        [
           "AURA_CELL_DEV",
           "1"
         ],
@@ -251,6 +275,10 @@
         ],
         [
           "AURA_CELL_GUARD_USER",
+          "1"
+        ],
+        [
+          "AURA_CELL_KEYS_SOCKET",
           "1"
         ],
         [
@@ -282,6 +310,10 @@
           "1"
         ],
         [
+          "AURA_CELL_PROGRAM_USER",
+          "1"
+        ],
+        [
           "AURA_CELL_RESOLVER",
           "1"
         ],
@@ -294,7 +326,7 @@
         "hash": "6136bad6905c3907357395ad0ab08ed8e7a0bc78691ded6c4a7be225583bc74f"
       },
       "shared": {
-        "refused": "AURA_CELL_DEV"
+        "refused": "AURA_CELL_CONNECTOR_SOCKET"
       }
     },
     {

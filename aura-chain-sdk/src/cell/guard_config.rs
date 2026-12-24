@@ -56,7 +56,9 @@ impl GuardOf {
     }
 }
 
-const OUTSIDE_A_CELL: [(&str, &str); 13] = [
+const OUTSIDE_A_CELL: [(&str, &str); 17] = [
+    ("AURA_CELL_CONNECTOR_SOCKET", "read only by a build for tests"),
+    ("AURA_CELL_CONNECTOR_USER", "read only by a build for tests"),
     (
         "AURA_CELL_DEV",
         "where the cell takes its report from: the sender reads it from the report",
@@ -67,6 +69,7 @@ const OUTSIDE_A_CELL: [(&str, &str); 13] = [
     ),
     ("AURA_CELL_GUARD_PORT", "read only by a build for tests"),
     ("AURA_CELL_GUARD_USER", "read only by a build for tests"),
+    ("AURA_CELL_KEYS_SOCKET", "read only by a build for tests"),
     ("AURA_CELL_LEASE", "the binding names the lease itself"),
     (
         "AURA_CELL_MANIFEST_SERVICE",
@@ -83,6 +86,7 @@ const OUTSIDE_A_CELL: [(&str, &str); 13] = [
     ("AURA_CELL_POD_PROBES", "read only by a build for tests"),
     ("AURA_CELL_PORT", "read only by a build for tests"),
     ("AURA_CELL_PROBE_PORT", "read only by a build for tests"),
+    ("AURA_CELL_PROGRAM_USER", "read only by a build for tests"),
     ("AURA_CELL_RESOLVER", "read only by a build for tests"),
     ("AURA_CELL_SOCKET", "read only by a build for tests"),
 ];

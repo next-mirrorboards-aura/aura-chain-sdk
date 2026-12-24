@@ -36,10 +36,13 @@ const (
 // (cell::guard_config::GuardOf::outside) i w testdata/cell/guard-config.json.
 var OutsideTheHash = map[GuardOf]map[string]string{
 	GuardOfCell: {
+		"AURA_CELL_CONNECTOR_SOCKET": "read only by a build for tests",
+		"AURA_CELL_CONNECTOR_USER":   "read only by a build for tests",
 		"AURA_CELL_DEV":              "where the cell takes its report from: the sender reads it from the report",
 		"AURA_CELL_GUARD_MEMORY":     "the limit of memory the guard plans its own bounds from: a wrong one only stops the guard, which the provider can do anyway",
 		"AURA_CELL_GUARD_PORT":       "read only by a build for tests",
 		"AURA_CELL_GUARD_USER":       "read only by a build for tests",
+		"AURA_CELL_KEYS_SOCKET":      "read only by a build for tests",
 		"AURA_CELL_LEASE":            "the binding names the lease itself",
 		"AURA_CELL_MANIFEST_SERVICE": "the binding names the service of the manifest itself",
 		"AURA_CELL_MOUNT_CONFIGFS":   "only whether the cell mounts the file system the kernel gives the report through: the report itself is signed by the hardware",
@@ -47,6 +50,7 @@ var OutsideTheHash = map[GuardOf]map[string]string{
 		"AURA_CELL_POD_PROBES":       "read only by a build for tests",
 		"AURA_CELL_PORT":             "read only by a build for tests",
 		"AURA_CELL_PROBE_PORT":       "read only by a build for tests",
+		"AURA_CELL_PROGRAM_USER":     "read only by a build for tests",
 		"AURA_CELL_RESOLVER":         "read only by a build for tests",
 		"AURA_CELL_SOCKET":           "read only by a build for tests",
 	},
