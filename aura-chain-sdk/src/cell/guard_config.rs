@@ -56,7 +56,7 @@ impl GuardOf {
     }
 }
 
-const OUTSIDE_A_CELL: [(&str, &str); 11] = [
+const OUTSIDE_A_CELL: [(&str, &str); 13] = [
     (
         "AURA_CELL_DEV",
         "where the cell takes its report from: the sender reads it from the report",
@@ -76,9 +76,14 @@ const OUTSIDE_A_CELL: [(&str, &str); 11] = [
         "AURA_CELL_MOUNT_CONFIGFS",
         "only whether the cell mounts the file system the kernel gives the report through: the report itself is signed by the hardware",
     ),
+    (
+        "AURA_CELL_NODE",
+        "only where the cell checks the network policy of its pod: the network belongs to the provider, who can change it anyway",
+    ),
     ("AURA_CELL_POD_PROBES", "read only by a build for tests"),
     ("AURA_CELL_PORT", "read only by a build for tests"),
     ("AURA_CELL_PROBE_PORT", "read only by a build for tests"),
+    ("AURA_CELL_RESOLVER", "read only by a build for tests"),
     ("AURA_CELL_SOCKET", "read only by a build for tests"),
 ];
 

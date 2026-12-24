@@ -31,6 +31,10 @@
         "why": "only whether the cell mounts the file system the kernel gives the report through: the report itself is signed by the hardware"
       },
       {
+        "name": "AURA_CELL_NODE",
+        "why": "only where the cell checks the network policy of its pod: the network belongs to the provider, who can change it anyway"
+      },
+      {
         "name": "AURA_CELL_POD_PROBES",
         "why": "read only by a build for tests"
       },
@@ -40,6 +44,10 @@
       },
       {
         "name": "AURA_CELL_PROBE_PORT",
+        "why": "read only by a build for tests"
+      },
+      {
+        "name": "AURA_CELL_RESOLVER",
         "why": "read only by a build for tests"
       },
       {
@@ -258,6 +266,10 @@
           "1"
         ],
         [
+          "AURA_CELL_NODE",
+          "1"
+        ],
+        [
           "AURA_CELL_POD_PROBES",
           "1"
         ],
@@ -267,6 +279,10 @@
         ],
         [
           "AURA_CELL_PROBE_PORT",
+          "1"
+        ],
+        [
+          "AURA_CELL_RESOLVER",
           "1"
         ],
         [

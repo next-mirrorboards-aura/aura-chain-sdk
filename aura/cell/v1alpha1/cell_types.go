@@ -30,8 +30,9 @@ const (
 )
 
 // Ścieżki HTTP sond kubeleta aura-cell na ProbePort. Na ProbeStartedPath aura-cell odpowiada 200,
-// gdy jego serwer przyjmuje TLS na porcie komórki; na strażnika nie czeka, bo kubelet uruchamia go
-// dopiero po tej sondzie. Na ProbeGuardedPath odpowiada 200, gdy ma łącze ze strażnikiem, a 503
+// gdy jego serwer przyjmuje TLS na porcie komórki, a polityka sieci poda już działa: pod nie
+// dochodzi ani do serwera nazw, ani do API klastra, ani do kubeleta swojego węzła. Na strażnika nie czeka, bo kubelet uruchamia go dopiero po tej
+// sondzie, więc żaden kontener po aura-cell nie startuje w otwartej sieci. Na ProbeGuardedPath odpowiada 200, gdy ma łącze ze strażnikiem, a 503
 // w przeciwnym razie. Na ProbeReadyPath odpowiada 200 `ok`, gdy do tego strażnik ma klucz stanu
 // i powiedział swój stan, a 503 ze zdaniem, na którym kroku stanął.
 const (

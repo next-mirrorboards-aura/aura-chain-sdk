@@ -43,9 +43,11 @@ var OutsideTheHash = map[GuardOf]map[string]string{
 		"AURA_CELL_LEASE":            "the binding names the lease itself",
 		"AURA_CELL_MANIFEST_SERVICE": "the binding names the service of the manifest itself",
 		"AURA_CELL_MOUNT_CONFIGFS":   "only whether the cell mounts the file system the kernel gives the report through: the report itself is signed by the hardware",
+		"AURA_CELL_NODE":             "only where the cell checks the network policy of its pod: the network belongs to the provider, who can change it anyway",
 		"AURA_CELL_POD_PROBES":       "read only by a build for tests",
 		"AURA_CELL_PORT":             "read only by a build for tests",
 		"AURA_CELL_PROBE_PORT":       "read only by a build for tests",
+		"AURA_CELL_RESOLVER":         "read only by a build for tests",
 		"AURA_CELL_SOCKET":           "read only by a build for tests",
 	},
 	GuardOfShared: {
