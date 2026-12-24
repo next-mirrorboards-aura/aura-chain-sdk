@@ -432,7 +432,9 @@ func (m *ResourceKey) GetPublicKey() []byte {
 type Withheld struct {
 	// Numer zasobu.
 	Resource uint64 `protobuf:"varint,1,opt,name=resource,proto3" json:"resource,omitempty"`
-	// Powód: `closed`, `absent`, `envelope_missing`, `description_missing` albo `role`.
+	// Powód: `closed`, `absent`, `envelope_missing`, `description_missing`, `description_invalid`
+	// albo `role`. Przy zasobie innej organizacji niż właściciel usługi zawsze `role`, więc `role`
+	// nie znaczy samego braku roli.
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 }
 

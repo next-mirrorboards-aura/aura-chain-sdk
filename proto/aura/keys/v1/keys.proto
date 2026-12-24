@@ -87,6 +87,8 @@ message ResourceKey {
 message Withheld {
   // Numer zasobu.
   uint64 resource = 1;
-  // Powód: `closed`, `absent`, `envelope_missing`, `description_missing` albo `role`.
+  // Powód: `closed`, `absent`, `envelope_missing`, `description_missing`, `description_invalid`
+  // albo `role`. Przy zasobie innej organizacji niż właściciel usługi zawsze `role`, więc `role`
+  // nie znaczy samego braku roli.
   string reason = 2;
 }
