@@ -60,17 +60,20 @@ secrets = ["dep:getrandom", "dep:hmac", "dep:hpke", "dep:x25519-dalek", "dep:zer
 # Klucze zasobów (`keys`): ziarno epoki, klucz zapisu, zawinięty klucz wersji pliku i koperta
 # sekretu dla usługi kluczy. Też HPKE, więc też poza przeglądarką.
 keys = ["dep:getrandom", "dep:hkdf", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
+# Połączenie z bramą providera (`gateway`): jedna odpowiedź DNS o jej hoście (`address::Answer`). Na tokio, więc poza
+# przeglądarką.
+gateway = ["dep:tokio"]
 
 [dev-dependencies]
 korea-build = { workspace = true }
-aura-chain-sdk = { workspace = true, features = ["keys", "rpc", "secrets"] }
+aura-chain-sdk = { workspace = true, features = ["gateway", "keys", "rpc", "secrets"] }
 aura-chain-testing = { workspace = true }
 connectrpc = { workspace = true, features = ["client", "server"] }
 http = { workspace = true }
 korea = { workspace = true }
 rand_chacha = { workspace = true }
 tendermint-testgen = { workspace = true }
-tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
 xboards-echo-api = { workspace = true }
 
 [build-dependencies]

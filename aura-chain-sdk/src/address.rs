@@ -1,32 +1,35 @@
-//! Adres providera, z którym łączy się dzwoniący (K18.7 §4): `x` woła usługę pod hostem wejścia jej
-//! najmu, a nadawca sekretów bramę providera; oba biorą host i jego adres tylko przez [`dial`].
-//! Te same reguły ma pakiet Go `aura/address`; oba czytają `testdata/address` z niezależnego
-//! generatora.
+//! Adres providera, z którym łączy się dzwoniący: `x` woła usługę pod hostem wejścia jej najmu,
+//! a nadawca sekretów bramę providera; oba biorą host i jego adres tylko przez [`dial`]. Te same reguły
+//! ma pakiet Go `aura/address`; oba czytają `testdata/address` z niezależnego generatora.
 //!
-//! Pytanie DNS i samo połączenie zostają u wołającego, który:
+//! Wołający:
 //! - bierze [`Reach`] tylko z konfiguracji aury, z którą pracuje, nigdy z hosta, najmu ani węzła;
 //! - sprawdza host URI w zapisie z łańcucha, który jest jedyny (bez kodowania procentowego, bez
-//!   użytkownika, ścieżki i zapytania), i tego samego napisu używa jako nazwy TLS;
-//! - pyta DNS tylko, gdy [`Reach::resolves`], raz na połączenie, o host z kropką na końcu (bez
-//!   domeny wyszukiwania), o adresy obu rodzin, i łączy się z jednym adresem, który da [`dial`],
-//!   nigdy z nazwą ani z innym adresem z odpowiedzi, bez `scope_id` z resolvera: ten adres zależy
-//!   tylko od zbioru adresów odpowiedzi, nie od ich kolejności, którą resolver wołającego układa
-//!   według własnych tras;
+//!   użytkownika, ścieżki i zapytania); nazwą TLS usługi jest ten sam napis, a nazwą TLS bramy providera
+//!   `mtls.` i ten napis;
+//! - pyta DNS tylko, gdy [`Reach::resolves`], raz na odczyt adresu providera z łańcucha, o host z kropką
+//!   na końcu (bez domeny wyszukiwania), o adresy obu rodzin, i każde połączenie zaczyna z jednym adresem,
+//!   który da [`dial`], nigdy z nazwą ani z innym adresem z odpowiedzi, bez `scope_id` z resolvera: ten
+//!   adres zależy tylko od zbioru adresów odpowiedzi, nie od ich kolejności, którą resolver wołającego
+//!   układa według własnych tras. Z cechą `gateway` robi to `Answer`;
 //! - nie wysyła ani bajtu danych przed sprawdzeniem certyfikatu providera w uzgadnianiu: poza
 //!   `aura-localnet` tylko TLS, bez wznowienia sesji, bez 0-RTT;
 //! - nie bierze proxy ze środowiska i nie idzie za przekierowaniem;
-//! - kończy każdą porażkę połączenia (odpowiedź DNS, reguły [`dial`], TCP, TLS) w jednej chwili,
-//!   po stałym czasie od startu połączenia, liczonym przed pytaniem DNS, jedną klasą błędu, a jego
-//!   ponowienia i przerwy po niej nie zależą od tego, co zawiodło: chwila i wynik nieudanego
-//!   połączenia nie mówią providerowi ani człowiekowi nic o sieci wołającego. Kontekst jego
-//!   własnego wołającego, który skończy się wcześniej, kończy połączenie sobą, cokolwiek zawiodło.
-//!   Różnica zostaje najwyżej w jego własnym logu.
+//! - kończy szukanie providera, które się nie udało, po stałym czasie od jego startu i jedną klasą błędu,
+//!   cokolwiek zawiodło (odpowiedź DNS, reguły [`dial`], TCP, TLS); jego ponowienia i przerwy też od tego
+//!   nie zależą, a różnica zostaje najwyżej w jego logu. Samo połączenie kończy się porażką od razu:
+//!   terminu pilnuje ten, kto szuka.
 //!
-//! Żadna tabela nie odróżni wewnętrznego celu z adresem publicznym od publicznego; warunki wyżej
-//! zostawiają z takiego celu ślepe połączenie i ClientHello (open.typ, K18.7 §4).
+//! Żadna tabela nie odróżni wewnętrznego celu z adresem publicznym od publicznego: czy pod adresem jest
+//! provider, mówi dopiero jego certyfikat.
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+#[cfg(feature = "gateway")]
+mod answer;
+#[cfg(feature = "gateway")]
+pub use answer::{Answer, Dns, NoAddress};
 
 /// Gdzie jest provider: wołający podaje to z aury, z którą pracuje, nigdy nie zgaduje z hosta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

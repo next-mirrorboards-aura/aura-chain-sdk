@@ -1,7 +1,7 @@
 """Vectors of the address of a provider a caller connects to: testdata/address/vectors.json.
 
 x calls a service at the ingress host of its lease and the sender of the secrets calls the gateway
-of a provider; both take the host and its address only by these rules (K18.7 section 4). Go
+of a provider; both take the host and its address only by these rules. Go
 (package aura/address) and Rust (aura_chain_sdk::address) take exactly the cases with no refusal.
 Run from the repository root:
 
