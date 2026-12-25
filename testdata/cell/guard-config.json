@@ -190,11 +190,38 @@
       }
     },
     {
-      "name": "a name given twice counts with its last value",
+      "name": "the same envelope with a second value in front",
+      "variables": [
+        [
+          "AURA_GUARD_EPOCH",
+          "2"
+        ],
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "AURA_GUARD_SENDER",
+          "s"
+        ]
+      ],
+      "cell": {
+        "repeated": "AURA_GUARD_EPOCH"
+      },
+      "shared": {
+        "repeated": "AURA_GUARD_EPOCH"
+      }
+    },
+    {
+      "name": "the same envelope with a second value at the end",
       "variables": [
         [
           "AURA_GUARD_EPOCH",
           "1"
+        ],
+        [
+          "AURA_GUARD_SENDER",
+          "s"
         ],
         [
           "AURA_GUARD_EPOCH",
@@ -202,10 +229,125 @@
         ]
       ],
       "cell": {
-        "hash": "73c6c9a4ed1015c6c034e6f6261fcedbd0c7c05870ea19f5d68cd0ed58417737"
+        "repeated": "AURA_GUARD_EPOCH"
       },
       "shared": {
-        "hash": "73c6c9a4ed1015c6c034e6f6261fcedbd0c7c05870ea19f5d68cd0ed58417737"
+        "repeated": "AURA_GUARD_EPOCH"
+      }
+    },
+    {
+      "name": "the same envelope with the same value again",
+      "variables": [
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "AURA_GUARD_SENDER",
+          "s"
+        ],
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ]
+      ],
+      "cell": {
+        "repeated": "AURA_GUARD_EPOCH"
+      },
+      "shared": {
+        "repeated": "AURA_GUARD_EPOCH"
+      }
+    },
+    {
+      "name": "a variable outside the hash of a cell twice",
+      "variables": [
+        [
+          "AURA_CELL_LEASE",
+          "1"
+        ],
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "AURA_CELL_LEASE",
+          "1"
+        ]
+      ],
+      "cell": {
+        "repeated": "AURA_CELL_LEASE"
+      },
+      "shared": {
+        "refused": "AURA_CELL_LEASE"
+      }
+    },
+    {
+      "name": "a variable outside the hash of a shared service twice",
+      "variables": [
+        [
+          "AURA_SHARED_PLACE",
+          "1"
+        ],
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "AURA_SHARED_PLACE",
+          "1"
+        ]
+      ],
+      "cell": {
+        "refused": "AURA_SHARED_PLACE"
+      },
+      "shared": {
+        "repeated": "AURA_SHARED_PLACE"
+      }
+    },
+    {
+      "name": "a variable that is not the guard's twice",
+      "variables": [
+        [
+          "PATH",
+          "/bin"
+        ],
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "PATH",
+          "/usr/bin"
+        ]
+      ],
+      "cell": {
+        "hash": "6136bad6905c3907357395ad0ab08ed8e7a0bc78691ded6c4a7be225583bc74f"
+      },
+      "shared": {
+        "hash": "6136bad6905c3907357395ad0ab08ed8e7a0bc78691ded6c4a7be225583bc74f"
+      }
+    },
+    {
+      "name": "a variable twice before one outside every list",
+      "variables": [
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "AURA_CELL_OTHER",
+          "1"
+        ]
+      ],
+      "cell": {
+        "repeated": "AURA_GUARD_EPOCH"
+      },
+      "shared": {
+        "repeated": "AURA_GUARD_EPOCH"
       }
     },
     {

@@ -11,7 +11,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use super::connections::{CONNECTOR_LIST, Connections, MOST_LIST_BYTES};
-use super::guard_config::{GuardConfig, GuardOf};
+use super::guard_config::{GuardConfig, GuardConfigError, GuardOf};
 use crate::sender_key::SenderKey;
 
 /// Atrybut providera z adresem gRPC węzła aury.
@@ -487,7 +487,16 @@ impl Endpoints {
 
     /// Skrót jawnej konfiguracji strażnika usługi, która w manifeście ma środowisko `environment`,
     /// u providera z tymi adresami.
-    pub fn config_hash(&self, environment: &[(String, String)]) -> [u8; 32] {
+    ///
+    /// # Errors
+    ///
+    /// [`GuardConfigError::Repeated`], gdy środowisko podaje zmienną koperty dwa razy albo podaje taką,
+    /// którą dostaje strażnik poza nim: adres węzła albo katalog stanu. Środowisko, które przyjął
+    /// [`crate::manifest::Service::manifest`], tego nie robi.
+    pub fn config_hash(
+        &self,
+        environment: &[(String, String)],
+    ) -> Result<[u8; 32], GuardConfigError> {
         let addresses = self.attributes();
         let endpoints =
             ENDPOINTS.map(|(name, attribute)| (name.to_owned(), addresses[attribute].clone()));
@@ -499,8 +508,7 @@ impl Endpoints {
             .filter(|(name, _)| is_envelope_name(name))
             .cloned();
         GuardConfig::from_pairs(GuardOf::Cell, envelope.chain(endpoints).chain(constants))
-            .expect("every variable of the envelope and every constant is in the hash")
-            .hash()
+            .map(|config| config.hash())
     }
 }
 
@@ -591,21 +599,45 @@ mod tests {
         assert_eq!(Endpoints::of(&endpoints.attributes()), Ok(endpoints));
         let mut environment = envelope().environment();
         assert!(environment.is_sorted());
-        assert_eq!(endpoints.config_hash(&environment), expected);
+        let hash = |environment: &[(String, String)]| endpoints.config_hash(environment).unwrap();
+        assert_eq!(hash(&environment), expected);
 
         environment.push(("KOREA_SERVER_LISTEN".into(), "127.0.0.1:8080".into()));
-        assert_eq!(endpoints.config_hash(&environment), expected);
+        assert_eq!(hash(&environment), expected);
 
         let connected = |list: &str| {
             let mut environment = environment.clone();
             environment.push(("AURA_CONNECTOR_LIST".into(), list.into()));
-            endpoints.config_hash(&environment)
+            hash(&environment)
         };
         assert_ne!(connected("[]"), expected);
         assert_ne!(connected("[1]"), connected("[]"));
 
         environment[3].1 = "8".into();
-        assert_ne!(endpoints.config_hash(&environment), expected);
+        assert_ne!(hash(&environment), expected);
+    }
+
+    /// An environment that no manifest takes has no hash: a variable of the envelope twice, also
+    /// with the same value, and one that the guard gets from the provider or the operator.
+    #[test]
+    fn an_environment_with_a_variable_twice_has_no_hash() {
+        let endpoints = Endpoints::of(&attributes()).unwrap();
+        for (name, value) in [
+            ("AURA_GUARD_EPOCH", "1"),
+            ("AURA_GUARD_EPOCH", "2"),
+            ("AURA_GUARD_AURA", "198.51.100.7:9090"),
+            ("AURA_GUARD_AURA_RPC", "198.51.100.7:26657"),
+            ("AURA_GUARD_CHAIN", "[2001:db8::8]:9190"),
+            ("AURA_GUARD_STATE", "/var/lib/aura-guard"),
+        ] {
+            let mut environment = envelope().environment();
+            environment.push((name.into(), value.into()));
+            assert_eq!(
+                endpoints.config_hash(&environment),
+                Err(GuardConfigError::Repeated(name.into())),
+                "{name}={value}"
+            );
+        }
     }
 
     #[test]
@@ -660,7 +692,7 @@ mod tests {
             service.manifest().map(|_| {
                 (
                     service.workload_digest().unwrap(),
-                    endpoints.config_hash(environment),
+                    endpoints.config_hash(environment).unwrap(),
                 )
             })
         };

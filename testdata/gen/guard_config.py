@@ -8,9 +8,10 @@ An implementation independent of the Rust code (cell::guard_config) and the Go c
     python3 -B testdata/gen/guard_config.py --check   # fails when the file differs
 
 The hash is SHA-256 of TAG and the CBOR map name -> value of the variables with one of PREFIXES,
-keys and values text strings with the shortest heads, keys in the order of their encoded bytes; a
-name given twice counts with its last value. A variable of FAMILIES that is neither in the hash nor
-on the list OUTSIDE of its kind of guard is refused: a case names it instead of a hash.
+keys and values text strings with the shortest heads, keys in the order of their encoded bytes. The
+first variable of FAMILIES that breaks a rule is refused, and a case names it instead of a hash:
+"refused" is neither in the hash nor on the list OUTSIDE of its kind of guard, "repeated" is known
+and stands a second time, whatever its value.
 """
 
 import hashlib
@@ -74,13 +75,13 @@ def text(value):
 
 
 def config_hash(guard, variables):
-    taken = {}
-    for name, value in variables:
-        if name.startswith(PREFIXES):
-            taken[name] = value
-        elif name.startswith(FAMILIES) and name not in OUTSIDE[guard]:
+    own = [(name, value) for name, value in variables if name.startswith(FAMILIES)]
+    for at, (name, _) in enumerate(own):
+        if not name.startswith(PREFIXES) and name not in OUTSIDE[guard]:
             return {"refused": name}
-    entries = sorted((text(name), text(value)) for name, value in taken.items())
+        if name in [before for before, _ in own[:at]]:
+            return {"repeated": name}
+    entries = sorted((text(name), text(value)) for name, value in own if name.startswith(PREFIXES))
     encoded = head(5, len(entries)) + b"".join(name + value for name, value in entries)
     return {"hash": hashlib.sha256(TAG + encoded).hexdigest()}
 
@@ -109,7 +110,13 @@ CASES = [
         "a name of 24 bytes sorts after a shorter one by its longer head",
         [["AURA_GUARD_ABCDEFGHIJKLM", "a"], ["AURA_GUARD_Z", "b"]],
     ),
-    ("a name given twice counts with its last value", [["AURA_GUARD_EPOCH", "1"], ["AURA_GUARD_EPOCH", "2"]]),
+    ("the same envelope with a second value in front", [["AURA_GUARD_EPOCH", "2"], ["AURA_GUARD_EPOCH", "1"], ["AURA_GUARD_SENDER", "s"]]),
+    ("the same envelope with a second value at the end", [["AURA_GUARD_EPOCH", "1"], ["AURA_GUARD_SENDER", "s"], ["AURA_GUARD_EPOCH", "2"]]),
+    ("the same envelope with the same value again", [["AURA_GUARD_EPOCH", "1"], ["AURA_GUARD_SENDER", "s"], ["AURA_GUARD_EPOCH", "1"]]),
+    ("a variable outside the hash of a cell twice", [["AURA_CELL_LEASE", "1"], ["AURA_GUARD_EPOCH", "1"], ["AURA_CELL_LEASE", "1"]]),
+    ("a variable outside the hash of a shared service twice", [["AURA_SHARED_PLACE", "1"], ["AURA_GUARD_EPOCH", "1"], ["AURA_SHARED_PLACE", "1"]]),
+    ("a variable that is not the guard's twice", [["PATH", "/bin"], ["AURA_GUARD_EPOCH", "1"], ["PATH", "/usr/bin"]]),
+    ("a variable twice before one outside every list", [["AURA_GUARD_EPOCH", "1"], ["AURA_GUARD_EPOCH", "1"], ["AURA_CELL_OTHER", "1"]]),
     ("a connection to one resource", [["AURA_GUARD_EPOCH", "1"], ["AURA_CONNECTOR_LIST", LIST % ""]]),
     ("the same connections and one more resource", [["AURA_GUARD_EPOCH", "1"], ["AURA_CONNECTOR_LIST", LIST % MORE]]),
     ("the variables outside the hash of a cell", [["AURA_GUARD_EPOCH", "1"]] + [[name, "1"] for name in OUTSIDE["cell"]]),

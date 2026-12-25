@@ -10,14 +10,20 @@
 //! mierzony obraz). Strażnik odrzuca każdą zmienną z tymi przedrostkami, której nie zna.
 //!
 //! Skrót niczego nie pomija po cichu: zmienna z rodziny [`OWN_PREFIXES`] jest w skrócie, na liście
-//! swojego strażnika ([`GuardOf::outside`]) z powodem albo jest odmową ([`NotInTheHash`]). Zmiennych bez tych przedrostków
-//! strażnik i łącznik nie czytają. Tę samą listę ma pakiet Go i wspólny wektor.
+//! swojego strażnika ([`GuardOf::outside`]) z powodem albo jest odmową ([`GuardConfigError`]).
+//! Zmiennych bez tych przedrostków strażnik i łącznik nie czytają. Tę samą listę ma pakiet Go i wspólny
+//! wektor.
+//!
+//! Każda stoi w kopercie najwyżej raz: przy dwóch wartościach nie wiadomo, którą czyta strażnik, a którą
+//! ten, kto sprawdza kopertę. Powtórzenia szuka ten, kto ma kopertę jako listę: manifest, nadawca
+//! i provider. Strażnik liczy skrót ze zmiennych swojego procesu, w których każda nazwa ma już jedną
+//! wartość, tę samą, na której działa.
 //!
 //! Skrót: SHA-256([`GUARD_CONFIG_TAG`] ‖ CBOR mapy nazwa → wartość), mapa w kodowaniu
 //! deterministycznym (RFC 8949, 4.2.1): klucze i wartości to teksty, klucze rosnąco po bajtach
 //! kodowania, nagłówki najkrótsze.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sha2::{Digest, Sha256};
 
@@ -118,12 +124,18 @@ const OUTSIDE_A_SHARED_SERVICE: [(&str, &str); 6] = [
     ),
 ];
 
-/// Zmienna, której skrót konfiguracji nie zna: zmieniłaby strażnika albo łącznik, a skrót nie.
+/// Zmienna z rodziny [`OWN_PREFIXES`], z którą skrót nie mówi, na czym działa strażnik.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{0} is neither in the hash of the configuration of the guard nor on the list of variables outside it"
-)]
-pub struct NotInTheHash(pub String);
+pub enum GuardConfigError {
+    /// Skrót jej nie zna: zmieniłaby strażnika albo łącznik, a skrót nie.
+    #[error(
+        "{0} is neither in the hash of the configuration of the guard nor on the list of variables outside it"
+    )]
+    NotInTheHash(String),
+    /// Stoi więcej niż raz, choćby z tą samą wartością.
+    #[error("{0} is given more than once")]
+    Repeated(String),
+}
 
 /// Jawna konfiguracja strażnika: podane zmienne z przedrostkami [`GUARD_CONFIG_PREFIXES`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -137,30 +149,43 @@ impl GuardConfig {
     ///
     /// # Errors
     ///
-    /// [`NotInTheHash`] z nazwą pierwszej zmiennej z rodziny [`OWN_PREFIXES`], której nie ma ani
-    /// w skrócie, ani na liście `guard`.
+    /// [`GuardConfigError`] z nazwą pierwszej zmiennej z rodziny [`OWN_PREFIXES`], której nie ma ani
+    /// w skrócie, ani na liście `guard`, albo która stoi drugi raz.
     pub fn from_pairs<K, V>(
         guard: GuardOf,
         pairs: impl IntoIterator<Item = (K, V)>,
-    ) -> Result<Self, NotInTheHash>
+    ) -> Result<Self, GuardConfigError>
     where
         K: Into<String>,
         V: Into<String>,
     {
         let among =
             |prefixes: &[&str], name: &str| prefixes.iter().any(|prefix| name.starts_with(prefix));
+        let mut seen = BTreeSet::new();
         let mut variables = BTreeMap::new();
         for (name, value) in pairs {
             let name = name.into();
-            if among(&GUARD_CONFIG_PREFIXES, &name) {
+            if !among(&OWN_PREFIXES, &name) {
+                continue;
+            }
+            let hashed = among(&GUARD_CONFIG_PREFIXES, &name);
+            if !hashed && !guard.outside().iter().any(|(known, _)| *known == name) {
+                return Err(GuardConfigError::NotInTheHash(name));
+            }
+            if !seen.insert(name.clone()) {
+                return Err(GuardConfigError::Repeated(name));
+            }
+            if hashed {
                 variables.insert(name, value.into());
-            } else if among(&OWN_PREFIXES, &name)
-                && !guard.outside().iter().any(|(known, _)| *known == name)
-            {
-                return Err(NotInTheHash(name));
             }
         }
         Ok(Self { variables })
+    }
+
+    /// Wartość zmiennej `name`, jeśli obejmuje ją skrót; zmiennej spoza skrótu tu nie ma, także tej
+    /// z listy [`GuardOf::outside`].
+    pub fn get(&self, name: &str) -> Option<&str> {
+        self.variables.get(name).map(String::as_str)
     }
 
     /// Zmienne konfiguracji rosnąco po nazwie.

@@ -13,16 +13,17 @@ import (
 )
 
 // Skrót konfiguracji strażnika w Go to skrót z wektorów niezależnego generatora, które sprawdza
-// też Rust: ten sam skrót, ta sama odmowa zmiennej, której skrót nie zna, i ta sama lista zmiennych
-// poza nim.
+// też Rust: ten sam skrót, ta sama odmowa zmiennej, której skrót nie zna albo która stoi dwa razy,
+// i ta sama lista zmiennych poza nim.
 func TestTheHashOfTheConfigurationOfTheGuardIsThatOfTheVectors(t *testing.T) {
 	data, err := os.ReadFile("../../../testdata/cell/guard-config.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	type result struct {
-		Hash    string `json:"hash"`
-		Refused string `json:"refused"`
+		Hash     string `json:"hash"`
+		Refused  string `json:"refused"`
+		Repeated string `json:"repeated"`
 	}
 	var vectors struct {
 		Outside map[v1alpha1.GuardOf][]struct {
@@ -46,9 +47,13 @@ func TestTheHashOfTheConfigurationOfTheGuardIsThatOfTheVectors(t *testing.T) {
 		}
 		for guard, want := range map[v1alpha1.GuardOf]result{v1alpha1.GuardOfCell: c.Cell, v1alpha1.GuardOfShared: c.Shared} {
 			hash, err := v1alpha1.GuardConfigHash(guard, variables)
-			if want.Refused != "" {
-				if !errors.Is(err, v1alpha1.ErrNotInTheHash) || !strings.HasPrefix(err.Error(), want.Refused+" ") {
-					t.Errorf("%s of a %s: %x %v, want a refusal of %s", c.Name, guard, hash, err, want.Refused)
+			name, refusal := want.Refused, v1alpha1.ErrNotInTheHash
+			if want.Repeated != "" {
+				name, refusal = want.Repeated, v1alpha1.ErrRepeated
+			}
+			if name != "" {
+				if !errors.Is(err, refusal) || !strings.HasPrefix(err.Error(), name+" ") {
+					t.Errorf("%s of a %s: %x %v, want %s is %v", c.Name, guard, hash, err, name, refusal)
 				}
 
 				continue
@@ -104,5 +109,9 @@ func TestTheConfigHashOfAServiceTakesItsEnvelopeTheEndpointsAndTheConstants(t *t
 	unknown := append(guard.Envelope(), v1alpha1.GuardVar{Name: "AURA_OTHER", Value: "1"})
 	if _, err := v1alpha1.CellGuardConfigHash(unknown, endpoints); !errors.Is(err, v1alpha1.ErrNotInTheHash) {
 		t.Fatalf("a variable the hash does not know: %v", err)
+	}
+	again := append(guard.Envelope(), v1alpha1.GuardVar{Name: "AURA_GUARD_AURA", Value: "10.0.2.2:9090"})
+	if _, err := v1alpha1.CellGuardConfigHash(again, endpoints); !errors.Is(err, v1alpha1.ErrRepeated) {
+		t.Fatalf("an endpoint in the envelope: %v", err)
 	}
 }

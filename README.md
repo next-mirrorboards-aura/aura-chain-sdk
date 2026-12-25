@@ -577,8 +577,9 @@ Pakiet wiąże skrót jawnej konfiguracji strażnika komórki (`Terms::config`, 
 SHA-256(`aura-cell/v1/guard-config` ‖ CBOR mapy nazwa → wartość) nad podanymi zmiennymi
 z przedrostkami `AURA_CONNECTOR_`, `AURA_GUARD_`, `KOREA_CALLER_` i `KOREA_SERVER_`, w kodowaniu
 deterministycznym (RFC 8949, 4.2.1). Skrót niczego nie pomija po cichu: zmienna `AURA_*` albo `KOREA_*`, której
-nie obejmuje i której nie ma na liście `OUTSIDE_THE_HASH` z powodem, to odmowa (`NotInTheHash`, w Go
-`ErrNotInTheHash`). Wartości domyślnych w nim nie ma: wiąże je pomiar kodu strażnika, a strażnik
+nie obejmuje i której nie ma na liście `GuardOf::outside` (w Go `OutsideTheHash`) z powodem, to odmowa
+(`GuardConfigError::NotInTheHash`, w Go `ErrNotInTheHash`), tak samo zmienna podana dwa razy, choćby z tą samą
+wartością (`Repeated`, w Go `ErrRepeated`). Wartości domyślnych w nim nie ma: wiąże je pomiar kodu strażnika, a strażnik
 odrzuca każdą nieznaną zmienną z tymi przedrostkami. Każdy, kto zna kopertę z SDL, liczy więc skrót
 bez znajomości pól strażnika. Test `cell` sprawdza go na skrócie policzonym niezależnie.
 

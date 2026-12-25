@@ -68,19 +68,32 @@ var OutsideTheHash = map[GuardOf]map[string]string{
 // a skrót nie.
 var ErrNotInTheHash = errors.New("neither in the hash of the configuration of the guard nor on the list of variables outside it")
 
+// ErrRepeated to zmienna podana więcej niż raz, choćby z tą samą wartością: przy dwóch wartościach nie
+// wiadomo, którą czyta strażnik, a którą ten, kto sprawdza kopertę.
+var ErrRepeated = errors.New("given more than once")
+
 // GuardConfigHash to skrót jawnej konfiguracji strażnika of ze zmiennych variables, ten sam co
 // w Ruście (cell::guard_config::GuardConfig::hash): SHA-256(GuardConfigTag ‖ CBOR mapy nazwa →
 // wartość) w kodowaniu deterministycznym. Zmienna z rodziny ownPrefixes, której nie ma ani
-// w skrócie, ani na liście OutsideTheHash, to ErrNotInTheHash: skrót niczego nie pomija po cichu.
-// Plik testdata/cell/guard-config.json przypina oba. Nazwa podana dwa razy liczy się ostatnią
-// wartością, jak w mapie Rusta.
+// w skrócie, ani na liście OutsideTheHash, to ErrNotInTheHash, a podana drugi raz ErrRepeated:
+// skrót niczego nie pomija po cichu. Plik testdata/cell/guard-config.json przypina oba.
 func GuardConfigHash(of GuardOf, variables []GuardVar) ([32]byte, error) {
 	taken := map[string]string{}
+	seen := map[string]bool{}
 	for _, variable := range variables {
-		if hasPrefix(variable.Name, guardConfigPrefixes) {
-			taken[variable.Name] = variable.Value
-		} else if _, outside := OutsideTheHash[of][variable.Name]; !outside && hasPrefix(variable.Name, ownPrefixes) {
+		if !hasPrefix(variable.Name, ownPrefixes) {
+			continue
+		}
+		hashed := hasPrefix(variable.Name, guardConfigPrefixes)
+		if _, outside := OutsideTheHash[of][variable.Name]; !hashed && !outside {
 			return [32]byte{}, fmt.Errorf("%s is %w", variable.Name, ErrNotInTheHash)
+		}
+		if seen[variable.Name] {
+			return [32]byte{}, fmt.Errorf("%s is %w", variable.Name, ErrRepeated)
+		}
+		seen[variable.Name] = true
+		if hashed {
+			taken[variable.Name] = variable.Value
 		}
 	}
 

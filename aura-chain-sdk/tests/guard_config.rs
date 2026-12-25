@@ -1,7 +1,7 @@
 //! Skrót jawnej konfiguracji strażnika na wektorach `testdata/cell/guard-config.json`
 //! z niezależnego generatora `testdata/gen/guard_config.py`.
 
-use aura_chain_sdk::cell::guard_config::{GuardConfig, GuardOf, NotInTheHash};
+use aura_chain_sdk::cell::guard_config::{GuardConfig, GuardConfigError, GuardOf};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -42,6 +42,7 @@ struct Case {
 enum Outcome {
     Hash(String),
     Refused(String),
+    Repeated(String),
 }
 
 #[test]
@@ -58,7 +59,8 @@ fn the_hash_of_the_configuration_of_the_guard_is_that_of_the_vectors() {
                 .map(|config| hex::encode(config.hash()));
             let want = match want {
                 Outcome::Hash(hash) => Ok(hash),
-                Outcome::Refused(name) => Err(NotInTheHash(name)),
+                Outcome::Refused(name) => Err(GuardConfigError::NotInTheHash(name)),
+                Outcome::Repeated(name) => Err(GuardConfigError::Repeated(name)),
             };
             assert_eq!(got, want, "{} of {guard:?}", case.name);
         }
@@ -74,5 +76,30 @@ fn the_hash_of_the_configuration_of_the_guard_is_that_of_the_vectors() {
             .collect();
         assert_eq!(outside, guard.outside());
         assert!(guard.outside().is_sorted());
+    }
+}
+
+/// Wartość daje tylko zmienna, którą obejmuje skrót: innej nikt nie związał.
+#[test]
+fn a_value_is_given_only_for_a_variable_in_the_hash() {
+    let config = GuardConfig::from_pairs(
+        GuardOf::Cell,
+        [
+            ("AURA_GUARD_EPOCH", "1"),
+            ("KOREA_SERVER_LISTEN", ""),
+            ("AURA_CELL_LEASE", "lease"),
+            ("PATH", "/bin"),
+        ],
+    )
+    .unwrap();
+    for (name, value) in [
+        ("AURA_GUARD_EPOCH", Some("1")),
+        ("KOREA_SERVER_LISTEN", Some("")),
+        ("AURA_GUARD_SENDER", None),
+        ("AURA_CELL_LEASE", None),
+        ("PATH", None),
+        ("aura_guard_epoch", None),
+    ] {
+        assert_eq!(config.get(name), value, "{name}");
     }
 }
