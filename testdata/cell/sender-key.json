@@ -1,0 +1,134 @@
+{
+  "about": "The text of the key of a sender of secrets (FW-205): Bech32 under aurasender. Written by testdata/gen/sender_key.py; Rust (sender_key::SenderKey) and Go (v1alpha1.SenderKey) write the text of each key, and Rust reads it and refuses each text of refused.",
+  "keys": [
+    {
+      "key": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+      "text": "aurasender16adfsqvzky9t042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82ydqfqgscn"
+    },
+    {
+      "key": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+      "text": "aurasender184qp0slggwy44y4hp2n56xm7hjwfstx09mzfdrxqe42lz2h5vcxq904w60"
+    },
+    {
+      "key": "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+      "text": "aurasender1l3gumrnzrzs68rdy0mgqyv8stqypdmgnhges8tzaawg32jyssqjsqluau4"
+    }
+  ],
+  "refused": [
+    {
+      "name": "the digits of the key",
+      "reason": "hexadecimal",
+      "text": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    },
+    {
+      "name": "the digits of the key in capitals",
+      "reason": "hexadecimal",
+      "text": "D75A980182B10AB7D54BFED3C964073A0EE172F3DAA62325AF021A68F707511A"
+    },
+    {
+      "name": "nothing",
+      "reason": "prefix",
+      "text": ""
+    },
+    {
+      "name": "one digit less",
+      "reason": "prefix",
+      "text": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511"
+    },
+    {
+      "name": "an address of an account",
+      "reason": "prefix",
+      "text": "akash16adfsqvzky9t042tlmfujeq88g8wzuhnzu8p97"
+    },
+    {
+      "name": "the key under the prefix of an account",
+      "reason": "prefix",
+      "text": "akash16adfsqvzky9t042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82ydqt0x0hl"
+    },
+    {
+      "name": "capitals",
+      "reason": "prefix",
+      "text": "AURASENDER16ADFSQVZKY9T042TLMFUJEQ88G8WZUHNM2NZXFD0QGDX3AC82YDQFQGSCN"
+    },
+    {
+      "name": "a longer prefix with a checksum of its own",
+      "reason": "prefix",
+      "text": "aurasender1x16adfsqvzky9t042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82ydqj9ey2p"
+    },
+    {
+      "name": "the prefix without its 1",
+      "reason": "prefix",
+      "text": "aurasender"
+    },
+    {
+      "name": "a space before it",
+      "reason": "prefix",
+      "text": " aurasender16adfsqvzky9t042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82ydqfqgscn"
+    },
+    {
+      "name": "the prefix alone",
+      "reason": "checksum",
+      "text": "aurasender1"
+    },
+    {
+      "name": "a space after it",
+      "reason": "checksum",
+      "text": "aurasender16adfsqvzky9t042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82ydqfqgscn "
+    },
+    {
+      "name": "one capital",
+      "reason": "checksum",
+      "text": "aurasender16adfsqvzky9t042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82ydqfqgscN"
+    },
+    {
+      "name": "two characters in the other order",
+      "reason": "checksum",
+      "text": "aurasender16adfsqvzk9yt042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82ydqfqgscn"
+    },
+    {
+      "name": "Bech32m",
+      "reason": "checksum",
+      "text": "aurasender16adfsqvzky9t042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82ydquucua3"
+    },
+    {
+      "name": "another text of the same bytes",
+      "reason": "checksum",
+      "text": "aurasender16adfsqvzky9t042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82ydp5ku99p"
+    },
+    {
+      "name": "no bytes",
+      "reason": "length 0",
+      "text": "aurasender1sucgd4"
+    },
+    {
+      "name": "31 bytes",
+      "reason": "length 31",
+      "text": "aurasender16adfsqvzky9t042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82y2qdpv9"
+    },
+    {
+      "name": "33 bytes",
+      "reason": "length 33",
+      "text": "aurasender16adfsqvzky9t042tlmfujeq88g8wzuhnm2nzxfd0qgdx3ac82ydqqr2qp3w"
+    },
+    {
+      "name": "a q put in before the last p",
+      "reason": "length 33",
+      "text": "aurasender1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq8q5clprqp"
+    },
+    {
+      "name": "the q before the last p taken out",
+      "reason": "length 31",
+      "text": "aurasender1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqd3sk2yvp"
+    },
+    {
+      "name": "not a point of the curve",
+      "reason": "not a point",
+      "text": "aurasender1qgqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqu4jsxy"
+    },
+    {
+      "name": "a point of small order",
+      "reason": "small order",
+      "text": "aurasender1qyqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqkltrpv"
+    }
+  ]
+}

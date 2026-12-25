@@ -541,6 +541,11 @@ nadawca prosi o raport. Stronę nadawcy ma też Rust (`sender`, cecha `secrets`)
 i nagłówek `Aura-Sender`; ten sam plik ma też żądania, których obie strony nie podpisują
 (`refused`), z polem, przez które odpadają.
 
+Klucz nadawcy osoba czyta i przepisuje jako `aurasender1…`: Bech32 jego 32 bajtów, z sumą kontrolną. Tekst piszą Rust
+(`sender_key::SenderKey`, `Display`; bez cechy) i Go (`SenderKey.String`), a czyta tylko Rust (`SenderKey::parse`), z nazwanym powodem odmowy.
+Koperta strażnika (`AURA_GUARD_SENDER`) ma ten klucz szesnastkowo. Oba języki sprawdza `testdata/cell/sender-key.json`
+z niezależnego generatora `testdata/gen/sender_key.py`.
+
 Kontenery komórki, ich użytkowników i gniazda ma `testdata/cell/containers.json`; czytają go Go
 (`guard.go`, `connector.go`) i aura-cell.
 

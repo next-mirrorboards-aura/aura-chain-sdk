@@ -10,10 +10,9 @@ use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
-use curve25519_dalek::edwards::CompressedEdwardsY;
-
 use super::connections::{CONNECTOR_LIST, Connections, MOST_LIST_BYTES};
 use super::guard_config::{GuardConfig, GuardOf};
+use crate::sender_key::SenderKey;
 
 /// Atrybut providera z adresem gRPC węzła aury.
 pub const AURA_ATTRIBUTE: &str = "aura-guard/aura";
@@ -244,15 +243,12 @@ fn is_duration(value: &str) -> bool {
 }
 
 /// Klucz nadawcy w jedynym zapisie: 64 małe cyfry hex punktu edwards25519, którego zapis po
-/// ponownym zakodowaniu jest ten sam (bez y ≥ p i bez -0), spoza małej podgrupy. Tak samo czyta go
-/// `secrets::SenderKey::from_bytes`, którym strażnik bierze klucz przy starcie.
+/// ponownym zakodowaniu jest ten sam (bez y ≥ p i bez -0), spoza małej podgrupy ([`SenderKey::from_bytes`]).
 fn is_sender_key(value: &str) -> bool {
     let mut bytes = [0u8; 32];
     is_digest(value)
         && hex::decode_to_slice(value, &mut bytes).is_ok()
-        && CompressedEdwardsY(bytes)
-            .decompress()
-            .is_some_and(|point| point.compress().0 == bytes && !point.is_small_order())
+        && SenderKey::from_bytes(bytes).is_ok()
 }
 
 /// Tekst bez białych znaków Unicode na brzegach.

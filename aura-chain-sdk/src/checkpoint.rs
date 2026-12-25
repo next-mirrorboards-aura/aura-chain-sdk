@@ -3,12 +3,14 @@
 //! sprawdza go lekkim klientem, a gdy nie ma już od czego, poza localnetem wymaga podpisu operatora
 //! instalacji ([`OperatorKey`], FW-298).
 
+use std::fmt;
+
 use buffa::Message as _;
 use ed25519_consensus::{Signature, SigningKey};
 
 use crate::light::Checkpoint;
 use crate::proto::aura::cell::v1 as proto;
-use crate::secrets::SenderKey;
+use crate::sender_key::SenderKey;
 
 /// Nazwa sekretu pakietu z punktem kontrolnym.
 pub const CHECKPOINT_SECRET: &str = "checkpoint";
@@ -76,8 +78,15 @@ impl Delivered {
 
 /// Klucz operatora instalacji: punkt krzywej w jedynym zapisie, spoza małej podgrupy, jak klucz
 /// nadawcy sekretów.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct OperatorKey(SenderKey);
+
+/// Szesnastkowo: zapis klucza nadawcy mówiłby o innej roli.
+impl fmt::Debug for OperatorKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "OperatorKey({})", hex::encode(self.0.to_bytes()))
+    }
+}
 
 /// Bajty, które nie są kluczem operatora.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

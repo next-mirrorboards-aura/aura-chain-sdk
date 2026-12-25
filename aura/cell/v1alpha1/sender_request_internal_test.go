@@ -267,6 +267,35 @@ func TestAKeyOfASenderIsNoPointOfSmallOrderAndHasLowerDigits(t *testing.T) {
 	}
 }
 
+// Tekst klucza jest ten sam co w Ruście, a zerowa wartość go nie ma.
+func TestTheTextOfAKeyOfASenderIsThatOfTheFile(t *testing.T) {
+	data, err := os.ReadFile("../../../testdata/cell/sender-key.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Keys []struct {
+			Key  string `json:"key"`
+			Text string `json:"text"`
+		} `json:"keys"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil || len(file.Keys) == 0 {
+		t.Fatalf("%d keys, %v", len(file.Keys), err)
+	}
+	for _, c := range file.Keys {
+		key, err := ParseSenderKey(c.Key)
+		if err != nil || key.String() != c.Text {
+			t.Errorf("%s: %q %v, want %q", c.Key, key.String(), err, c.Text)
+		}
+		if _, err := ParseSenderKey(c.Text); !errors.Is(err, ErrSenderKey) {
+			t.Errorf("%s: %v", c.Text, err)
+		}
+	}
+	if text := (SenderKey{}).String(); text != "" {
+		t.Errorf("no key has the text %q", text)
+	}
+}
+
 // signature to podpis message skalarem secret, z punktem jednorazowym przesuniętym o extra.
 func signature(t *testing.T, secret *edwards25519.Scalar, extra *edwards25519.Point, message []byte) (out [ed25519.SignatureSize]byte) {
 	t.Helper()

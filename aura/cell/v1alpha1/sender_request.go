@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"filippo.io/edwards25519"
+	"github.com/cosmos/cosmos-sdk/types/bech32"
 	"github.com/hdevalence/ed25519consensus"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
@@ -284,6 +285,24 @@ func (a SenderAuthorization) Signs(key SenderKey, request SenderRequest) bool {
 //
 // +kubebuilder:object:generate=false
 type SenderKey struct{ key ed25519.PublicKey }
+
+// SenderKeyPrefix to przedrostek tekstu klucza nadawcy, przed `1` (SENDER_KEY_PREFIX w Ruście).
+const SenderKeyPrefix = "aurasender"
+
+// String to tekst klucza z sumą kontrolną, który czyta i przepisuje osoba: Bech32 jego 32 bajtów pod
+// SenderKeyPrefix, 69 znaków. Czyta go tylko Rust (SenderKey::parse); oba języki piszą teksty
+// z testdata/cell/sender-key.json. AURA_GUARD_SENDER ma klucz szesnastkowo. Zerowa wartość nie ma tekstu.
+func (k SenderKey) String() string {
+	if len(k.key) == 0 {
+		return ""
+	}
+	text, err := bech32.ConvertAndEncode(SenderKeyPrefix, k.key)
+	if err != nil {
+		return ""
+	}
+
+	return text
+}
 
 // ParseSenderKey czyta klucz z AURA_GUARD_SENDER: 64 małe cyfry szesnastkowe, punkt krzywej spoza
 // małej podgrupy. Klucz małego rzędu przyjąłby podpis każdego.

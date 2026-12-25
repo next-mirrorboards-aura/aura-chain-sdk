@@ -9,9 +9,8 @@ use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::cell::quote::{DEV_MAGIC, Isolation, LOCALNET_CHAIN_ID, Quote};
 use aura_chain_sdk::cell::report_data::{self, Service};
 use aura_chain_sdk::proto::aura::catalog::v1 as proto;
-use aura_chain_sdk::secrets::{
-    self, Cell, HpkeSecret, Offer, Recipient, Secrets, SenderKey, Terms,
-};
+use aura_chain_sdk::secrets::{self, Cell, HpkeSecret, Offer, Recipient, Secrets, Terms};
+use aura_chain_sdk::sender_key::SenderKey;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use buffa::Message as _;

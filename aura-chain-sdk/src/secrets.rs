@@ -48,8 +48,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use curve25519_dalek::edwards::CompressedEdwardsY;
-use ed25519_consensus::{Signature, SigningKey, VerificationKey};
+use ed25519_consensus::{Signature, SigningKey};
 use hmac::{Hmac, Mac as _};
 use hpke::aead::AesGcm256;
 use hpke::kdf::HkdfSha256;
@@ -68,6 +67,7 @@ use crate::cell::lease::Lease;
 use crate::cell::quote::{self, Isolation, Quote, QuoteError};
 use crate::cell::report_data::{self, HPKE_KEY_BYTES, Service};
 use crate::checkpoint::{self, CHECKPOINT_SECRET};
+use crate::sender_key::SenderKey;
 
 /// Znacznik podpisu nadawcy i `info` HPKE pakietu.
 pub const PACKAGE_TAG: &[u8] = b"aura-cell/v1/secrets-package";
@@ -527,48 +527,6 @@ fn seal_content<R: CryptoRng + RngCore>(
     );
 
     Ok(package)
-}
-
-/// Klucz nadawcy, którego komórka przyjmuje: punkt krzywej spoza małego podgrupowania.
-/// Weryfikacja ZIP-215 przyjmuje klucz małego rzędu, a z nim podpis każdego, więc taki klucz
-/// w konfiguracji komórki otworzyłby ją dla wszystkich.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SenderKey(VerificationKey);
-
-/// Bajty, które nie są kluczem nadawcy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum SenderKeyError {
-    #[error("the sender key is not a point of the curve in its one encoding")]
-    NotAPoint,
-    #[error("the sender key is of small order, which would take the signature of anyone")]
-    SmallOrder,
-}
-
-impl SenderKey {
-    /// Klucz nadawcy z 32 bajtów Ed25519: punkt w jedynym zapisie (bez y ≥ p i bez -0, jak
-    /// `isSenderKey` w Go), spoza małej podgrupy.
-    pub fn from_bytes(bytes: [u8; 32]) -> Result<Self, SenderKeyError> {
-        let point = CompressedEdwardsY(bytes)
-            .decompress()
-            .filter(|point| point.compress().0 == bytes)
-            .ok_or(SenderKeyError::NotAPoint)?;
-        if point.is_small_order() {
-            return Err(SenderKeyError::SmallOrder);
-        }
-        VerificationKey::try_from(bytes)
-            .map(Self)
-            .map_err(|_| SenderKeyError::NotAPoint)
-    }
-
-    /// Bajty klucza.
-    pub fn to_bytes(&self) -> [u8; 32] {
-        self.0.to_bytes()
-    }
-
-    /// Czy `signature` to podpis tego klucza pod `message` (ZIP-215).
-    pub(crate) fn verifies(&self, signature: &Signature, message: &[u8]) -> bool {
-        self.0.verify(signature, message).is_ok()
-    }
 }
 
 /// Komórka, która otwiera: jej najem i usługa, bieżąca epoka, skrót jej jawnej konfiguracji
@@ -1068,52 +1026,6 @@ mod tests {
             assert_eq!(refused.error, OpenError::Content, "{content:?}");
             assert_eq!(refused.hpke.public(), &offer.hpke_key);
         }
-    }
-
-    #[test]
-    fn a_sender_key_of_small_order_is_refused() {
-        // Punkt neutralny i punkt rzędu 2 (y = -1); kodowania niekanoniczne (y = p + 1, czyli
-        // punkt neutralny, i -0) i bajty, które nie są punktem, to nie punkt w jedynym zapisie.
-        let mut minus_one = [0xff; 32];
-        minus_one[0] = 0xec;
-        minus_one[31] = 0x7f;
-        let mut identity = [0; 32];
-        identity[0] = 1;
-        let mut noncanonical_identity = [0xff; 32];
-        noncanonical_identity[0] = 0xee;
-        noncanonical_identity[31] = 0x7f;
-        for small in [identity, minus_one] {
-            assert_eq!(
-                SenderKey::from_bytes(small),
-                Err(SenderKeyError::SmallOrder),
-                "{small:?}"
-            );
-        }
-        let mut not_a_point = [0; 32];
-        not_a_point[0] = 2;
-        let mut minus_zero = identity;
-        minus_zero[31] = 0x80;
-        // y = p + 3: the point with y = 3 is of a large order, written a second way.
-        let mut noncanonical_large = [0xff; 32];
-        noncanonical_large[0] = 0xf0;
-        noncanonical_large[31] = 0x7f;
-        for not_one in [
-            not_a_point,
-            noncanonical_identity,
-            minus_zero,
-            noncanonical_large,
-        ] {
-            assert_eq!(
-                SenderKey::from_bytes(not_one),
-                Err(SenderKeyError::NotAPoint),
-                "{not_one:?}"
-            );
-        }
-        let good = SigningKey::from([9; 32]).verification_key().to_bytes();
-        assert_eq!(
-            SenderKey::from_bytes(good).map(|key| key.to_bytes()),
-            Ok(good)
-        );
     }
 
     #[test]

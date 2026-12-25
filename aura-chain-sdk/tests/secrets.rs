@@ -15,9 +15,10 @@ use std::cell::RefCell;
 
 use aura_chain_sdk::secrets::{
     self, Cell, Delivered, FORMAT, HpkeSecret, MOST_SECRETS, MOST_VALUE_BYTES, Offer, OpenError,
-    OpenedFor, PACKAGE_TAG, Recipient, STATE_KEY_SECRET, SealError, Secrets, SenderKey, Terms,
-    held_proof, verify_held,
+    OpenedFor, PACKAGE_TAG, Recipient, STATE_KEY_SECRET, SealError, Secrets, Terms, held_proof,
+    verify_held,
 };
+use aura_chain_sdk::sender_key::SenderKey;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ed25519_consensus::SigningKey;
