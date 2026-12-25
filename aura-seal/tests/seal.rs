@@ -1,8 +1,8 @@
 //! `aura-seal` jako proces: pakiet na stdout otwiera komórka, sekret nie wycieka do wyjść,
 //! a każdy zły argument albo zła linia stdin kończy się nazwanym błędem bez wartości.
 
-use std::io::Write;
-use std::process::{Command, Output, Stdio};
+use std::io::{ErrorKind, Write};
+use std::process::{Child, Command, Output, Stdio};
 
 use aura_chain_sdk::cell::lease::Lease;
 use aura_chain_sdk::cell::quote::DEV_MAGIC;
@@ -134,8 +134,17 @@ fn seal(fixture: &Fixture, extra: &[(&str, &str)], stdin: &[u8]) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(stdin).unwrap();
+    give(&mut child, stdin);
     child.wait_with_output().unwrap()
+}
+
+/// Daje programowi `stdin` i zamyka je. Program, który odmówił po samych argumentach, mógł się już
+/// skończyć: wtedy rozstrzyga jego wynik, a nie zapis.
+fn give(child: &mut Child, stdin: &[u8]) {
+    match child.stdin.take().unwrap().write_all(stdin) {
+        Err(error) if error.kind() == ErrorKind::BrokenPipe => {}
+        written => written.unwrap(),
+    }
 }
 
 fn line(name: &str, value: &[u8]) -> Vec<u8> {
@@ -400,7 +409,7 @@ fn held(hpke: &[u8; 32], proof: &[u8], stdin: &[u8]) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(stdin).unwrap();
+    give(&mut child, stdin);
     child.wait_with_output().unwrap()
 }
 
