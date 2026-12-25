@@ -1,31 +1,36 @@
-// Package address holds the rules of the address of a provider a caller connects to (K18.7 §4):
-// x calls a service at the ingress host of its lease and sends a manifest to the gateway of a
-// provider, the sender of the secrets calls that gateway, and all of them take the host and its
-// address only through Dial. The same rules are aura_chain_sdk::address in Rust; both read
-// testdata/address from an independent generator.
+// Package address holds the rules of the address of a provider a caller connects to: the name of its
+// host, the one address of the answer of DNS, and the form of host:port. The functions here and
+// aura_chain_sdk::address in Rust give the same results; both read testdata/address from an
+// independent generator.
 //
-// Asking DNS and connecting stay with the caller, which:
+// Asking DNS and connecting stay with the caller. In both languages it:
 //   - takes Reach only from the configuration of the aura it works with, never from a host, a
 //     lease or a node;
-//   - checks the host of the URI as it is written on the chain, which is in its one form (no
-//     percent-encoding, no user, path or query), and uses that string for the name of TLS;
-//   - asks DNS only when Reach.Resolves, once a connection, for the host with a dot at its end (no
-//     search domain), for addresses of both families, and connects to the one address Dial gives,
-//     never to the name and never to another address of the answer: that address depends only on
-//     the set of addresses in the answer, not on their order, which the resolver of the caller
-//     sorts by its own routes;
+//   - checks the host of the URI as it is written on the chain and takes it only in its one form
+//     (no percent-encoding, no user, path or query);
+//   - asks DNS only when Reach.Resolves, for the host with a dot at its end (no search domain), for
+//     addresses of both families, and connects to the one address Dial gives, never to the name and
+//     never to another address of the answer: that address depends only on the set of addresses in
+//     the answer, not on their order, which the resolver of the caller sorts by its own routes;
 //   - sends no byte of data before it checks the certificate of the provider in the handshake: TLS
 //     only outside aura-localnet, no resumption of a session, no 0-RTT;
-//   - takes no proxy of the environment and follows no redirect;
-//   - ends every failure of a connection (the answer of DNS, the rules of Dial, TCP, TLS) at one
-//     moment, a fixed time after the connection starts, before it asks DNS, with one class of
-//     error, and makes its retries and waits after it independent of what failed: the moment and
-//     the outcome of a failed connection tell the provider and the person nothing of the network
-//     of the caller. A context of its own caller that ends first ends the connection with that
-//     context, whatever failed. The difference stays at most in its own log.
+//   - takes no proxy of the environment and follows no redirect.
 //
-// No table tells an internal target with a public address from a public one; the conditions
-// above leave of such a target a blind connection and a ClientHello (open.typ, K18.7 §4).
+// The caller in Go is the SenderGateway of aura/provider/client. It differs from the gateway of Rust
+// (aura_chain_sdk::gateway) in four things:
+//   - the certificate comes from the chain in the handshake, by the number of the one the gateway
+//     shows, whose signature it checks, and counts at the clock of the caller; Rust takes only the
+//     bytes of a certificate the caller read before, which counts at the time of the header over
+//     its proof;
+//   - the name of TLS is the host itself; Rust puts mtls. before it;
+//   - DNS is asked once a connection; Rust asks once a read of the address from the chain;
+//   - every failure of a connection comes at one moment, a fixed time after the connection starts,
+//     with one class of error, so it tells the provider and the person nothing of the network of the
+//     caller; a context of the caller that ends first ends the connection with that context. In Rust
+//     a connection fails at once, and only a search that found nothing ends at a fixed time.
+//
+// No table tells an internal target with a public address from a public one; the conditions above
+// leave of such a target a blind connection and a ClientHello.
 package address
 
 import (

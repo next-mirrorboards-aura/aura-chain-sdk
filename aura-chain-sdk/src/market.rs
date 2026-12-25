@@ -386,13 +386,17 @@ pub fn attributes_key(provider: &str, auditor: &str) -> Result<Vec<u8>, MarketEr
     Ok(key)
 }
 
+/// Czy `serial` to numer certyfikatu, jaki ma klucz na łańcuchu: 1–40 bajtów, bez zer na początku.
+pub(crate) fn is_serial(serial: &[u8]) -> bool {
+    serial.len() <= MOST_SERIAL_BYTES && serial.first().is_some_and(|first| *first != 0)
+}
+
 /// Klucz ważnego certyfikatu `serial` konta `owner` w [`CERTIFICATE_STORE`]; `serial` to bajty
 /// liczby od najstarszego, bez zer na początku. Odwołany leży pod innym kluczem.
 pub fn certificate_key(owner: &str, serial: &[u8]) -> Result<Vec<u8>, MarketError> {
     let length = u8::try_from(serial.len())
         .ok()
-        .filter(|length| usize::from(*length) <= MOST_SERIAL_BYTES)
-        .filter(|_| serial.first().is_some_and(|first| *first != 0))
+        .filter(|_| is_serial(serial))
         .ok_or(MarketError::NotASerial)?;
     let mut key = vec![0x11, 0x01];
     account_bytes(&mut key, owner)?;

@@ -1,10 +1,10 @@
 //! Adres providera, z którym łączy się dzwoniący: `x` woła usługę pod hostem wejścia jej najmu,
-//! a nadawca sekretów bramę providera; oba biorą host i jego adres tylko przez [`dial`]. Te same reguły
-//! ma pakiet Go `aura/address`; oba czytają `testdata/address` z niezależnego generatora.
+//! a nadawca sekretów bramę providera; oba biorą host i jego adres tylko przez [`dial`]. Te same wyniki
+//! daje pakiet Go `aura/address`; oba czytają `testdata/address` z niezależnego generatora.
 //!
 //! Wołający:
 //! - bierze [`Reach`] tylko z konfiguracji aury, z którą pracuje, nigdy z hosta, najmu ani węzła;
-//! - sprawdza host URI w zapisie z łańcucha, który jest jedyny (bez kodowania procentowego, bez
+//! - sprawdza host URI w zapisie z łańcucha i bierze tylko jedyny zapis (bez kodowania procentowego, bez
 //!   użytkownika, ścieżki i zapytania); nazwą TLS usługi jest ten sam napis, a nazwą TLS bramy providera
 //!   `mtls.` i ten napis;
 //! - pyta DNS tylko, gdy [`Reach::resolves`], raz na odczyt adresu providera z łańcucha, o host z kropką
@@ -108,13 +108,12 @@ impl Endpoint {
     pub fn parse(text: &str) -> Result<Self, NotAnEndpoint> {
         let refused = || NotAnEndpoint(text.to_owned());
         let (host, port) = text.split_once(':').ok_or_else(refused)?;
-        // Pierwsza cyfra od 1 odrzuca znak i zero wiodące; `parse` każdy inny znak.
-        if !is_name(host) || !port.starts_with(|first| matches!(first, '1'..='9')) {
+        if !is_name(host) {
             return Err(refused());
         }
         Ok(Self {
             host: host.to_owned(),
-            port: port.parse().map_err(|_| refused())?,
+            port: self::port(port).ok_or_else(refused)?,
         })
     }
 
@@ -134,6 +133,13 @@ impl std::fmt::Display for Endpoint {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "{}:{}", self.host, self.port)
     }
+}
+
+/// Port od 1 do 65535 zapisany dziesiętnie bez zera na początku.
+pub(crate) fn port(text: &str) -> Option<u16> {
+    // Pierwsza cyfra od 1 odrzuca znak i zero wiodące; `parse` każdy inny znak.
+    text.starts_with(|first| matches!(first, '1'..='9'))
+        .then(|| text.parse().ok())?
 }
 
 /// Najwięcej różnych adresów hosta, każdy w zapisie do połączenia: odpowiedź DNS z większą liczbą

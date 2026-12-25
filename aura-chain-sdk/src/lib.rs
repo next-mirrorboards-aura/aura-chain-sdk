@@ -6,7 +6,7 @@
 //! rozstrzygnięcie ([`settlement`]), klasy najmów
 //! ([`class`]), opłatę transakcji z ceny gazu ([`fee`]) i jedyny kształt grantu opłat, który
 //! podpisuje skarbiec ([`grant`]), odmowy strażnika komórki ([`guard`]), rejestr zasobów wspólnych usług ([`resource`]), składnię chain-id aury ([`chain_id`]), postać kanoniczną pól zasobu programu ([`deploy`]), token do providera ([`provider_token`]) oraz najem, `report_data` i sprawdzenie raportu komórki ([`cell`]) z pakietem jej sekretów (`secrets`,
-//! cecha `secrets`) i podpisanym żądaniem nadawcy do bramy providera (`sender`, cecha `secrets`), klucz publiczny nadawcy z jego tekstem dla osoby ([`sender_key`]) oraz klucze zasobów z kopertą dla usługi kluczy (`keys`, cecha `keys`) i format zapisu schowka XS3 z podpisem klucza zapisu (`xs3`, cecha `keys`). Te same reguły ma pakiet Go w tym repozytorium (opłatę sprawdza
+//! cecha `secrets`) i podpisanym żądaniem nadawcy do bramy providera (`sender`, cecha `secrets`), połączenie z tą bramą przypięte do jej certyfikatu z łańcucha (`gateway`, cecha `gateway`), klucz publiczny nadawcy z jego tekstem dla osoby ([`sender_key`]) oraz klucze zasobów z kopertą dla usługi kluczy (`keys`, cecha `keys`) i format zapisu schowka XS3 z podpisem klucza zapisu (`xs3`, cecha `keys`). Te same reguły ma pakiet Go w tym repozytorium (opłatę sprawdza
 //! tylko na wektorach, grantu nie ma, z formatu schowka XS3 ma same typy, bez podpisu i sprawdzenia), a obie
 //! implementacje czytają wektory tych wspólnych reguł z `testdata/`.
 
@@ -25,6 +25,8 @@ pub mod comet;
 pub mod deploy;
 pub mod deployment;
 pub mod fee;
+#[cfg(feature = "gateway")]
+pub mod gateway;
 pub mod grant;
 pub mod guard;
 #[cfg(feature = "keys")]

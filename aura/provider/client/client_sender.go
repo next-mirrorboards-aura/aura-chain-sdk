@@ -98,7 +98,7 @@ func NewSenderGateway(provider sdk.AccAddress, gateway string, certs atls.Certif
 	}
 	// The one form: the URI is the scheme and the host as they are written, so no percent-encoding,
 	// user, path, query or fragment, and a port from 1 without a leading zero after a colon.
-	if uri.Scheme != schemeHTTPS || (gateway != schemeHTTPS+"://"+uri.Host && gateway != schemeHTTPS+"://"+uri.Host+"/") || !onePort(uri) {
+	if uri.Scheme != schemeHTTPS || gateway != schemeHTTPS+"://"+uri.Host || !onePort(uri) {
 		return nil, fmt.Errorf("the gateway %q: want https://<host>[:<port>]", gateway)
 	}
 	switch {

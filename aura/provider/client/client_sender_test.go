@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -344,6 +345,44 @@ func localGateway(server *httptest.Server) string {
 	return "https://localhost" + server.URL[strings.LastIndex(server.URL, ":"):]
 }
 
+// Go takes the host URI of a provider in the same one form as Rust: the gateways of the shared file,
+// whose reasons only Rust names.
+func TestTheGatewaysAreThoseOfTheFile(t *testing.T) {
+	data, err := os.ReadFile("../../../testdata/address/vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Gateways []struct {
+			URI       string  `json:"uri"`
+			Reach     string  `json:"reach"`
+			Refused   *string `json:"refused"`
+			Authority *string `json:"authority"`
+		} `json:"gateways"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil || len(file.Gateways) == 0 {
+		t.Fatalf("%d gateways, %v", len(file.Gateways), err)
+	}
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range file.Gateways {
+		reach, chainID := address.Public, "aura-mainnet"
+		if c.Reach == "localnet" {
+			reach, chainID = address.Localnet, LocalnetChainID
+		}
+		gateway, err := NewSenderGateway(account(1), c.URI, onChain{}, chainID, reach, key)
+		if (err == nil) != (c.Refused == nil) {
+			t.Errorf("%q: %v, want a refusal: %v", c.URI, err, c.Refused != nil)
+			continue
+		}
+		if err == nil && !strings.HasPrefix(*c.Authority, gateway.host.Host) {
+			t.Errorf("%q: %q, want %q", c.URI, gateway.host.Host, *c.Authority)
+		}
+	}
+}
+
 // Outside the localnet the sender calls no address the rules of an address refuse (package
 // address), whatever the provider wrote: every address of the host from DNS is public, or none is
 // called, and the error names none; the host URI is a name in its one form; only https gateways
@@ -391,7 +430,7 @@ func TestTheSenderCallsNoPrivateAddressAndNoProxy(t *testing.T) {
 	}
 
 	for _, url := range []string{
-		"http://gateway.example", "https://", "https://user@gateway.example", "https://gateway.example/path",
+		"http://gateway.example", "https://", "https://user@gateway.example", "https://gateway.example/", "https://gateway.example/path",
 		"https://gateway.example?q=1", "https://gateway.example#f", "https://provid%65r.example",
 		"https://Gateway.example", "https://gateway.example.", "https://gateway", "https://127.0.0.1",
 		"https://[::1]", "https://localhost", "https://gateway.example:0", "https://gateway.example:0443",
@@ -401,7 +440,7 @@ func TestTheSenderCallsNoPrivateAddressAndNoProxy(t *testing.T) {
 			t.Errorf("the gateway %q", url)
 		}
 	}
-	for _, url := range []string{"https://gateway.example", "https://gateway.example:443/", "https://gw-1.provider.example:65535"} {
+	for _, url := range []string{"https://gateway.example", "https://gateway.example:443", "https://gw-1.provider.example:65535"} {
 		if _, err := NewSenderGateway(provider, url, chain, "aura-mainnet", address.Public, key); err != nil {
 			t.Errorf("the gateway %q: %v", url, err)
 		}

@@ -24,7 +24,10 @@ order of the answer. A refusal names host, no_address (DNS gave none), resolved 
 aura-localnet), address (the first address that is not public) or too_many (more than 16 distinct
 addresses), the first of them that holds in this order. An endpoint, the address of the guard of a
 shared service in its binding, is host:port: a host by the rule of the name, whatever its reach, and
-a port from 1 to 65535 in decimal without a leading zero.
+a port from 1 to 65535 in decimal without a leading zero. A gateway, the host URI of a provider on the
+chain, is https:// in small letters, a host at its reach and, after a colon, such a port, or 443 with
+no colon. The chain takes more forms of it; a refusal names shape (not https:// with only a host and a
+port after it), port or host, the first of them that holds in this order.
 """
 
 import ipaddress
@@ -148,6 +151,18 @@ def is_endpoint(text):
         return False
     # A name is a host of the localnet or of every other aura, or one label alone.
     return is_host(host, LOCALNET) or is_host(host, PUBLIC) or is_host(host + ".example", PUBLIC) and re.fullmatch(r"[a-z][a-z0-9-]*", host) is not None
+
+
+def gateway(uri, reach):
+    """The rule of the docstring for a gateway: (refusal, None) or (None, host:port), by a pattern
+    apart from the code it checks."""
+    found = re.fullmatch(r"https://(\[[^\]]*\]|[^:/?#@]*)(:[^/?#@]*)?", uri)
+    if not found:
+        return "shape", None
+    host, port = found[1], ":443" if found[2] is None else found[2]
+    if not re.fullmatch(r":[1-9][0-9]{0,4}", port, re.ASCII) or int(port[1:]) > 65535:
+        return "port", None
+    return (None, host + port) if is_host(host, reach) else ("host", None)
 
 
 def one_address(host, reach, resolved):
@@ -291,6 +306,58 @@ ENDPOINTS = [
 ]
 
 
+GATEWAYS = [
+    # (host URI, reach, refusal, host:port), written by hand like the dials.
+    ("https://provider.example", PUBLIC, None, "provider.example:443"),
+    ("https://provider.example:443", PUBLIC, None, "provider.example:443"),
+    ("https://provider.example:1", PUBLIC, None, "provider.example:1"),
+    ("https://gw-1.provider.example:65535", PUBLIC, None, "gw-1.provider.example:65535"),
+    ("https://localhost:8443", LOCALNET, None, "localhost:8443"),
+    ("https://provider.localhost", LOCALNET, None, "provider.localhost:443"),
+    ("", PUBLIC, "shape", None),
+    ("provider.example:8443", PUBLIC, "shape", None),
+    ("http://provider.example:8443", PUBLIC, "shape", None),
+    ("https:/provider.example", PUBLIC, "shape", None),
+    (" https://provider.example", PUBLIC, "shape", None),
+    ("HTTPS://provider.example", PUBLIC, "shape", None),
+    ("https://user@provider.example", PUBLIC, "shape", None),
+    ("https://provider.example/", PUBLIC, "shape", None),
+    ("https://provider.example:8443/", PUBLIC, "shape", None),
+    ("https://provider.example:8443/status", PUBLIC, "shape", None),
+    ("https://provider.example?q=1", PUBLIC, "shape", None),
+    ("https://provider.example?", PUBLIC, "shape", None),
+    ("https://provider.example#f", PUBLIC, "shape", None),
+    ("https://provider.example#", PUBLIC, "shape", None),
+    # Three faults: the shape comes first.
+    ("https://user@Provider.example:0", PUBLIC, "shape", None),
+    ("https://provider.example:", PUBLIC, "port", None),
+    ("https://provider.example:0", PUBLIC, "port", None),
+    ("https://provider.example:08443", PUBLIC, "port", None),
+    ("https://provider.example:65536", PUBLIC, "port", None),
+    ("https://provider.example:99999", PUBLIC, "port", None),
+    ("https://provider.example:+80", PUBLIC, "port", None),
+    ("https://provider.example:80:80", PUBLIC, "port", None),
+    ("https://provider.example:https", PUBLIC, "port", None),
+    # Two faults: the port comes before the host.
+    ("https://Provider.example:0", PUBLIC, "port", None),
+    ("https://", PUBLIC, "host", None),
+    ("https://:8443", PUBLIC, "host", None),
+    ("https://Provider.example", PUBLIC, "host", None),
+    ("https://provider.example.", PUBLIC, "host", None),
+    ("https://provider:8443", PUBLIC, "host", None),
+    ("https://under score:8443", PUBLIC, "host", None),
+    ("https://provid%65r.example", PUBLIC, "host", None),
+    ("https://provider.example\n", PUBLIC, "host", None),
+    ("https://1.2.3.4", PUBLIC, "host", None),
+    ("https://127.0.0.1:8443", PUBLIC, "host", None),
+    ("https://[::1]", PUBLIC, "host", None),
+    ("https://[::1]:8443", PUBLIC, "host", None),
+    ("https://localhost:8443", PUBLIC, "host", None),
+    ("https://provider.example:8443", LOCALNET, "host", None),
+    ("https://127.0.0.1:8443", LOCALNET, "host", None),
+]
+
+
 def cases():
     addresses = []
     for text, expected in ADDRESSES:
@@ -326,11 +393,18 @@ def cases():
     if len({text for text, _ in ENDPOINTS}) != len(ENDPOINTS):
         sys.exit("an endpoint is twice")
     endpoints = [{"endpoint": text, "accepted": accepted} for text, accepted in ENDPOINTS]
-    return addresses, hosts, dials, endpoints
+    gateways = []
+    for uri, reach, refused, authority in GATEWAYS:
+        if gateway(uri, reach) != (refused, authority):
+            sys.exit(f"{uri!r} on {reach}: the rule says {gateway(uri, reach)}, the line says {(refused, authority)}")
+        gateways.append({"uri": uri, "reach": reach, "refused": refused, "authority": authority})
+    if len({(uri, reach) for uri, reach, _, _ in GATEWAYS}) != len(GATEWAYS):
+        sys.exit("a gateway is twice")
+    return addresses, hosts, dials, endpoints, gateways
 
 
 def vectors():
-    addresses, hosts, dials, endpoints = cases()
+    addresses, hosts, dials, endpoints, gateways = cases()
     parts = __doc__.split("\n\n")
     return {
         "description": " ".join((parts[1] + " " + parts[3]).split()),
@@ -338,6 +412,7 @@ def vectors():
         "hosts": hosts,
         "dials": dials,
         "endpoints": endpoints,
+        "gateways": gateways,
     }
 
 

@@ -27,6 +27,8 @@ hyper = { workspace = true, optional = true, features = ["client", "http1"] }
 hyper-util = { workspace = true, optional = true, features = ["tokio"] }
 k256 = { workspace = true }
 mirrorboards-chain-sdk = { workspace = true }
+rustls = { workspace = true, optional = true }
+rustls-webpki = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -35,6 +37,7 @@ tendermint-light-client-verifier = { workspace = true }
 tendermint-proto = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, optional = true, features = ["net", "rt", "sync", "time"] }
+tokio-rustls = { workspace = true, optional = true }
 # Tylko po to, żeby klucz prywatny HPKE czyścił się przy zwolnieniu (cecha `zeroize`, zob. korzeń).
 x25519-dalek = { workspace = true, optional = true }
 zeroize = { workspace = true, optional = true }
@@ -60,9 +63,9 @@ secrets = ["dep:getrandom", "dep:hmac", "dep:hpke", "dep:x25519-dalek", "dep:zer
 # Klucze zasobów (`keys`): ziarno epoki, klucz zapisu, zawinięty klucz wersji pliku i koperta
 # sekretu dla usługi kluczy. Też HPKE, więc też poza przeglądarką.
 keys = ["dep:getrandom", "dep:hkdf", "dep:hpke", "dep:x25519-dalek", "dep:zeroize"]
-# Połączenie z bramą providera (`gateway`): jedna odpowiedź DNS o jej hoście (`address::Answer`). Na tokio, więc poza
-# przeglądarką.
-gateway = ["dep:tokio"]
+# Połączenie z bramą providera (`gateway`): jedna odpowiedź DNS o jej hoście (`address::Answer`) i TLS przypięty do jej
+# certyfikatu z łańcucha. Na tokio i rustls, więc poza przeglądarką; bierze ją tylko ten, kto woła bramę.
+gateway = ["dep:rustls", "dep:rustls-webpki", "dep:tokio", "dep:tokio-rustls"]
 
 [dev-dependencies]
 korea-build = { workspace = true }
@@ -72,8 +75,10 @@ connectrpc = { workspace = true, features = ["client", "server"] }
 http = { workspace = true }
 korea = { workspace = true }
 rand_chacha = { workspace = true }
+rustls = { workspace = true }
 tendermint-testgen = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
+tokio-rustls = { workspace = true }
 xboards-echo-api = { workspace = true }
 
 [build-dependencies]
@@ -81,7 +86,7 @@ buffa = { workspace = true }
 buffa-descriptor = { workspace = true }
 korea-build = { workspace = true }
 
-# Bez cech `keys`, `rpc` i `secrets` crate buduje się do przeglądarki; pilnuje tego krok heavy `browser`.
+# Bez cech `gateway`, `keys`, `rpc` i `secrets` crate buduje się do przeglądarki; pilnuje tego krok heavy `browser`.
 [package.metadata.mirrorboards]
 browser = true
 

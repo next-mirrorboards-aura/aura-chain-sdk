@@ -547,6 +547,12 @@ Klucz nadawcy osoba czyta i przepisuje jako `aurasender1…`: Bech32 jego 32 baj
 Koperta strażnika (`AURA_GUARD_SENDER`) ma ten klucz szesnastkowo. Oba języki sprawdza `testdata/cell/sender-key.json`
 z niezależnego generatora `testdata/gen/sender_key.py`.
 
+Połączenie z bramą providera ma Rust (`gateway`, cecha `gateway`): z odpowiedzi DNS bierze jeden adres dla wszystkich
+połączeń (`address::Answer`), czyta certyfikat, który brama pokazuje pod `mtls.<host>`, i łączy się tylko z tym, kto pokaże
+dokładnie certyfikat podany z łańcucha i ma klucz do niego. Dowodu certyfikatu, jego wieku i ponowień pilnuje wołający.
+Jedyną postać adresu bramy (`https://<host>[:<port>]`) sprawdzają Rust i Go na `testdata/address/vectors.json` (`gateways`);
+powód odmowy nazywa tylko Rust. Klucze i certyfikaty testów liczy sam test z etykiet `TEST ONLY`.
+
 Kontenery komórki, ich użytkowników i gniazda ma `testdata/cell/containers.json`; czytają go Go
 (`guard.go`, `connector.go`) i aura-cell.
 
