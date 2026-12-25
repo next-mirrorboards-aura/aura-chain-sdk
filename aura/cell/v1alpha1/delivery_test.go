@@ -141,8 +141,8 @@ func TestTheEventsOfTheStreamOfCellsAreThoseOfTheFile(t *testing.T) {
 		if got, err := json.Marshal(message); err != nil || string(got) != want.String() {
 			t.Errorf("%s: %s %v, want %s", event.Name, got, err, want.String())
 		}
-		if message.Cell.AwaitsKey() != event.AwaitsKey {
-			t.Errorf("%s: asks for a report: %v", event.Name, message.Cell.AwaitsKey())
+		if awaits := message.Cell != nil && message.Cell.AwaitsKey(); awaits != event.AwaitsKey {
+			t.Errorf("%s: asks for a report: %v", event.Name, awaits)
 		}
 	}
 }

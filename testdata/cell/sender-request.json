@@ -1,5 +1,5 @@
 {
-  "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) and Rust (sender::Request) check them and refuse the requests of refused, Go checks the events of the stream of cells, and Rust (secrets::PACKAGE_TAG) checks the tags.",
+  "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) and Rust (sender::Request) check them and refuse the requests of refused, both check the events of the stream of cells, Rust (sender::cells::CellsMessage) refuses each text of refused_events, and Rust (secrets::PACKAGE_TAG) checks the tags.",
   "tags": [
     "aura-cell/v1/secrets-package",
     "aura-cell/v1/sender-request"
@@ -129,7 +129,7 @@
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -145,7 +145,7 @@
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -161,7 +161,7 @@
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -175,12 +175,31 @@
       "awaits_key": false
     },
     {
+      "name": "the guard is not read yet and the connector awaits",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "unknown",
+          "connector": {
+            "state": "awaiting"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
       "name": "both await",
       "message": {
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -199,7 +218,7 @@
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -218,7 +237,7 @@
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -237,7 +256,7 @@
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -256,7 +275,7 @@
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -275,7 +294,7 @@
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -295,7 +314,7 @@
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -316,7 +335,7 @@
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -330,12 +349,69 @@
       "awaits_key": true
     },
     {
+      "name": "the keys of the connector expired and the guard starts",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "starting",
+          "connector": {
+            "state": "expired"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": true
+    },
+    {
+      "name": "the keys of the connector expired and the binding names another lease",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "unbound",
+          "connector": {
+            "state": "expired"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
+      "name": "the keys of the connector expired and the guard refuses",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "refusing",
+          "connector": {
+            "state": "expired"
+          },
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
       "name": "the cell has not started",
       "message": {
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": false,
           "ready": false,
@@ -349,12 +425,44 @@
       "awaits_key": false
     },
     {
+      "name": "the cell has not started and its guard awaits its key",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": false,
+          "ready": false,
+          "guard": "awaiting_secrets",
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
+      "name": "the container of the cell has no run yet",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
+          "run": "",
+          "started": false,
+          "ready": false,
+          "guard": "unknown",
+          "gone": false
+        }
+      },
+      "awaits_key": false
+    },
+    {
       "name": "the pod is gone",
       "message": {
         "cell": {
           "service": "cell",
           "pod": "cell-0",
-          "uid": "uid-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
           "run": "00112233445566778899aabbccddeeff",
           "started": true,
           "ready": false,
@@ -366,6 +474,397 @@
         }
       },
       "awaits_key": false
+    },
+    {
+      "name": "the pod is gone and its guard awaited its key",
+      "message": {
+        "cell": {
+          "service": "cell",
+          "pod": "cell-0",
+          "uid": "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734",
+          "run": "00112233445566778899aabbccddeeff",
+          "started": true,
+          "ready": false,
+          "guard": "awaiting_secrets",
+          "gone": true
+        }
+      },
+      "awaits_key": false
+    },
+    {
+      "name": "every pod of the opening is told",
+      "message": {
+        "synced": true
+      },
+      "awaits_key": false
+    }
+  ],
+  "refused_events": [
+    {
+      "name": "an unknown field of the message",
+      "reason": "field",
+      "named": "version",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false},\"version\":2}"
+    },
+    {
+      "name": "an unknown field of the cell",
+      "reason": "field",
+      "named": "phase",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"phase\":\"x\"}}"
+    },
+    {
+      "name": "an unknown field of the connector",
+      "reason": "field",
+      "named": "since",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"connector\":{\"state\":\"held\",\"since\":1}}}"
+    },
+    {
+      "name": "a field under another name",
+      "reason": "field",
+      "named": "is_gone",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"is_gone\":false}}"
+    },
+    {
+      "name": "two unknown fields",
+      "reason": "field",
+      "named": "aa",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"aa\":1},\"ab\":1}"
+    },
+    {
+      "name": "an unknown field and an unknown state",
+      "reason": "field",
+      "named": "phase",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"paused\",\"gone\":false,\"phase\":\"x\"}}"
+    },
+    {
+      "name": "an unknown field whose value is an object",
+      "reason": "field",
+      "named": "phase",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"phase\":{\"secret\":\"x\"}}}"
+    },
+    {
+      "name": "an unknown field of 32 bytes",
+      "reason": "field",
+      "named": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":1}}"
+    },
+    {
+      "name": "an unknown field of 33 bytes",
+      "reason": "field",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":1}}"
+    },
+    {
+      "name": "an unknown field with a line",
+      "reason": "field",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"a\\nb\":1}}"
+    },
+    {
+      "name": "an unknown field with a capital",
+      "reason": "field",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"Phase\":1}}"
+    },
+    {
+      "name": "an unknown field with no name",
+      "reason": "field",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"\":1}}"
+    },
+    {
+      "name": "a name of ours beside one that is not",
+      "reason": "field",
+      "named": "phase",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"Phase\":1,\"phase\":1}}"
+    },
+    {
+      "name": "an unknown state of the guard",
+      "reason": "state",
+      "named": "paused",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"paused\",\"gone\":false}}"
+    },
+    {
+      "name": "an unknown state of the connector",
+      "reason": "state",
+      "named": "renewing",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"connector\":{\"state\":\"renewing\"}}}"
+    },
+    {
+      "name": "two unknown states",
+      "reason": "state",
+      "named": "paused",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"paused\",\"gone\":false,\"connector\":{\"state\":\"renewing\"}}}"
+    },
+    {
+      "name": "an unknown state and a missing field",
+      "reason": "state",
+      "named": "paused",
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"paused\"}}"
+    },
+    {
+      "name": "an unknown state with a space",
+      "reason": "state",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"on hold\",\"gone\":false}}"
+    },
+    {
+      "name": "a state of no text",
+      "reason": "state",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"\",\"gone\":false}}"
+    },
+    {
+      "name": "no text",
+      "reason": "shape",
+      "named": null,
+      "text": ""
+    },
+    {
+      "name": "no JSON",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}"
+    },
+    {
+      "name": "a text after the message",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}{}"
+    },
+    {
+      "name": "a list",
+      "reason": "shape",
+      "named": null,
+      "text": "[{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}]"
+    },
+    {
+      "name": "no field",
+      "reason": "shape",
+      "named": null,
+      "text": "{}"
+    },
+    {
+      "name": "both fields",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false},\"synced\":true}"
+    },
+    {
+      "name": "synced that is false",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"synced\":false}"
+    },
+    {
+      "name": "synced that is a number",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"synced\":1}"
+    },
+    {
+      "name": "synced twice",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"synced\":true,\"synced\":true}"
+    },
+    {
+      "name": "two cells",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false},\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "no cell",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":null}"
+    },
+    {
+      "name": "a cell with a field twice",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"gone\":true}}"
+    },
+    {
+      "name": "no service",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "no pod",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "no UID",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "no run",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "no started",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "no ready",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "no guard",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"gone\":false}}"
+    },
+    {
+      "name": "no gone",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\"}}"
+    },
+    {
+      "name": "a guard that is a number",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":1,\"gone\":false}}"
+    },
+    {
+      "name": "started that is a text",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":\"true\",\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a run that is null",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":null,\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a cell that started without a run",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a run of 31",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeef\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a run with capitals",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899AABBCCDDEEFF\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a service of 64",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a service with a dot",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"ce.ll\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a pod of 254 bytes",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a pod up a path",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"../p\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a UID that is not one",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"uid-0\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a UID with capitals",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6F1D3C52-0B7E-4A86-9C1F-2E5D8A90B734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a UID without its dashes",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c520b7e4a869c1f2e5d8a90b7340000\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}"
+    },
+    {
+      "name": "a connector that is null",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"connector\":null,\"gone\":false}}"
+    },
+    {
+      "name": "a connector without its state",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"connector\":{\"expires_at\":1767020800}}}"
+    },
+    {
+      "name": "a connector twice",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"connector\":{\"state\":\"held\"},\"connector\":{\"state\":\"held\"},\"gone\":false}}"
+    },
+    {
+      "name": "a time of 0",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"connector\":{\"state\":\"held\",\"issued_at\":0}}}"
+    },
+    {
+      "name": "a time below 0",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"connector\":{\"state\":\"held\",\"expires_at\":-1}}}"
+    },
+    {
+      "name": "a time with a fraction",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"connector\":{\"state\":\"held\",\"expires_at\":1.5}}}"
+    },
+    {
+      "name": "a time that is a text",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false,\"connector\":{\"state\":\"held\",\"issued_at\":\"1766416000\"}}}"
+    },
+    {
+      "name": "a time twice",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"connector\":{\"state\":\"held\",\"issued_at\":1,\"issued_at\":1},\"gone\":false}}"
+    },
+    {
+      "name": "a message of 4097 bytes",
+      "reason": "shape",
+      "named": null,
+      "text": "{\"cell\":{\"service\":\"cell\",\"pod\":\"cell-0\",\"uid\":\"6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734\",\"run\":\"00112233445566778899aabbccddeeff\",\"started\":true,\"ready\":false,\"guard\":\"serving\",\"gone\":false}}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     "
     }
   ],
   "refused": [

@@ -1,6 +1,7 @@
 //! Żądanie nadawcy sekretów do bramy providera (FW-316), strona nadawcy: kształt żądania, cel
 //! i podpis. Te same reguły ma Go (`aura/cell/v1alpha1`, `SenderRequest`), a strona bramy jest tylko
-//! tam. Obie implementacje czytają `testdata/cell/sender-request.json`.
+//! tam. Obie implementacje czytają `testdata/cell/sender-request.json`. Wiadomości strumienia komórek
+//! ma [`cells`].
 //!
 //! Klucz nadawcy z koperty strażnika usługi podpisuje znacznik [`SENDER_REQUEST_TAG`] ‖
 //! deterministyczny CBOR tablicy [łańcuch, najem, usługa, trasa, pod, przebieg, SHA-256 ciała,
@@ -11,6 +12,8 @@
 //!
 //! Brama przyjmuje powtórkę żądania do jego terminu. Podpisu nie wolno używać jako znacznika
 //! przeciw powtórkom: ZIP-215 dopuszcza inne kodowania tego samego podpisu.
+
+pub mod cells;
 
 use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -259,11 +262,11 @@ impl<'a> Request<'a> {
         if !is_lease(lease) {
             return Err(RequestError::NotALease);
         }
-        if service.len() > MOST_SERVICE_BYTES || !is_label(service) {
+        if !is_service(service) {
             return Err(RequestError::NotAService);
         }
         if let Some(aimed) = call.aimed() {
-            if aimed.pod.len() > MOST_POD_BYTES || !aimed.pod.split('.').all(is_label) {
+            if !is_pod(aimed.pod) {
                 return Err(RequestError::NotAPod);
             }
             if !is_run(aimed.run) {
@@ -417,6 +420,16 @@ fn is_lease(lease: &str) -> bool {
     };
     matches!(parts.as_slice(), [owner, dseq, gseq, oseq, provider]
         if account(owner) && number(dseq, 20) && number(gseq, 10) && number(oseq, 10) && account(provider))
+}
+
+/// Usługa manifestu: etykieta DNS-1123.
+fn is_service(service: &str) -> bool {
+    service.len() <= MOST_SERVICE_BYTES && is_label(service)
+}
+
+/// Nazwa poda: poddomena DNS-1123.
+fn is_pod(pod: &str) -> bool {
+    pod.len() <= MOST_POD_BYTES && pod.split('.').all(is_label)
 }
 
 /// Etykieta DNS-1123 bez granicy długości: małe litery, cyfry i `-`, bez `-` na brzegach.

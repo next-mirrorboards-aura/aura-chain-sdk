@@ -11,8 +11,10 @@ repository root:
 The signed bytes are TAG and the CBOR array [chain id, lease, service, route, pod, run, SHA-256 of
 the body, Unix seconds the request expires at]: six text strings, a byte string and an unsigned
 integer, each with the shortest head. The file also has the method and the target of each request,
-every tag the key of the sender signs, the names and limits both sides of the gateway share, and
-messages of the stream of cells with whether the sender then asks for a report.
+every tag the key of the sender signs, the names and limits both sides of the gateway share,
+messages of the stream of cells with whether the sender then asks for a report, and texts of the
+stream that are no message to the sender. The gateway writes none of those texts, so only Rust, the
+sender, reads them.
 """
 
 import hashlib
@@ -69,9 +71,12 @@ CASES = [
 ]
 
 
-def event(guard, connector=None, started=True, gone=False):
-    out = {"service": "cell", "pod": "cell-0", "uid": "uid-0", "run": RUN, "started": started, "ready": False, "guard": guard}
-    return out | ({"connector": connector} if connector else {}) | {"gone": gone}
+UID = "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734"
+
+
+def event(guard, connector=None, started=True, gone=False, run=RUN):
+    out = {"service": "cell", "pod": "cell-0", "uid": UID, "run": run, "started": started, "ready": False, "guard": guard}
+    return {"cell": out | ({"connector": connector} if connector else {}) | {"gone": gone}}
 
 
 ISSUED, EXPIRES = 1766416000, 1766416000 + 7 * 24 * 3600
@@ -82,6 +87,7 @@ EVENTS = [
     ("without a connector, the guard serves", event("serving"), False),
     ("without a connector, the guard awaits its key", event("awaiting_secrets"), True),
     ("the connector is not read yet", event("unknown", {"state": "unknown"}), False),
+    ("the guard is not read yet and the connector awaits", event("unknown", {"state": "awaiting"}), False),
     ("both await", event("awaiting_secrets", {"state": "awaiting"}), True),
     ("the connector alone awaits", event("serving", {"state": "awaiting"}), True),
     ("the connector awaits and the guard starts", event("starting", {"state": "awaiting"}), True),
@@ -90,8 +96,99 @@ EVENTS = [
     ("the cell has the keys and the connector does not yet", event("serving", {"state": "held", "expires_at": EXPIRES}), False),
     ("the connector has the keys", event("serving", {"state": "held", "issued_at": ISSUED, "expires_at": EXPIRES}), False),
     ("the keys of the connector expired", event("serving", {"state": "expired"}), True),
+    ("the keys of the connector expired and the guard starts", event("starting", {"state": "expired"}), True),
+    ("the keys of the connector expired and the binding names another lease", event("unbound", {"state": "expired"}), False),
+    ("the keys of the connector expired and the guard refuses", event("refusing", {"state": "expired"}), False),
     ("the cell has not started", event("serving", {"state": "expired"}, started=False), False),
+    ("the cell has not started and its guard awaits its key", event("awaiting_secrets", started=False), False),
+    ("the container of the cell has no run yet", event("unknown", started=False, run=""), False),
     ("the pod is gone", event("serving", {"state": "expired"}, gone=True), False),
+    ("the pod is gone and its guard awaited its key", event("awaiting_secrets", gone=True), False),
+    ("every pod of the opening is told", {"synced": True}, False),
+]
+
+
+def changed(message=None, **fields):
+    """The text of a message whose cell has fields in place of its own; None drops one."""
+    cell = {name: value for name, value in (event("serving")["cell"] | fields).items() if value is not None}
+    return json.dumps({"cell": cell} | (message or {}), separators=(",", ":"))
+
+
+def connector(**fields):
+    return changed(connector=fields)
+
+
+def replaced(old, new):
+    plain = changed()
+    assert plain.count(old) == 1
+    return plain.replace(old, new)
+
+
+# Texts that are no message to the sender, each with the reason: a field or a state the sender does
+# not know, with its name when the name has the shape of ours (1 to 32 of a-z, 0-9 and _), or the
+# shape. An unknown field comes before an unknown state, and both before the shape.
+REFUSED_EVENTS = [
+    ("an unknown field of the message", "field", "version", changed({"version": 2})),
+    ("an unknown field of the cell", "field", "phase", changed(phase="x")),
+    ("an unknown field of the connector", "field", "since", connector(state="held", since=1)),
+    ("a field under another name", "field", "is_gone", replaced('"gone"', '"is_gone"')),
+    ("two unknown fields", "field", "aa", changed({"ab": 1}, aa=1)),
+    ("an unknown field and an unknown state", "field", "phase", changed(phase="x", guard="paused")),
+    ("an unknown field whose value is an object", "field", "phase", changed(phase={"secret": "x"})),
+    ("an unknown field of 32 bytes", "field", "a" * 32, changed(**{"a" * 32: 1})),
+    ("an unknown field of 33 bytes", "field", None, changed(**{"a" * 33: 1})),
+    ("an unknown field with a line", "field", None, changed(**{"a\nb": 1})),
+    ("an unknown field with a capital", "field", None, changed(**{"Phase": 1})),
+    ("an unknown field with no name", "field", None, changed(**{"": 1})),
+    ("a name of ours beside one that is not", "field", "phase", changed(**{"Phase": 1, "phase": 1})),
+    ("an unknown state of the guard", "state", "paused", changed(guard="paused")),
+    ("an unknown state of the connector", "state", "renewing", connector(state="renewing")),
+    ("two unknown states", "state", "paused", changed(guard="paused", connector={"state": "renewing"})),
+    ("an unknown state and a missing field", "state", "paused", changed(guard="paused", gone=None)),
+    ("an unknown state with a space", "state", None, changed(guard="on hold")),
+    ("a state of no text", "state", None, changed(guard="")),
+    ("no text", "shape", None, ""),
+    ("no JSON", "shape", None, changed()[:-1]),
+    ("a text after the message", "shape", None, changed() + "{}"),
+    ("a list", "shape", None, "[" + changed() + "]"),
+    ("no field", "shape", None, "{}"),
+    ("both fields", "shape", None, changed({"synced": True})),
+    ("synced that is false", "shape", None, '{"synced":false}'),
+    ("synced that is a number", "shape", None, '{"synced":1}'),
+    ("synced twice", "shape", None, '{"synced":true,"synced":true}'),
+    ("two cells", "shape", None, changed()[:-1] + "," + changed()[1:]),
+    ("no cell", "shape", None, '{"cell":null}'),
+    ("a cell with a field twice", "shape", None, replaced('"gone":false', '"gone":false,"gone":true')),
+    ("no service", "shape", None, changed(service=None)),
+    ("no pod", "shape", None, changed(pod=None)),
+    ("no UID", "shape", None, changed(uid=None)),
+    ("no run", "shape", None, changed(run=None)),
+    ("no started", "shape", None, changed(started=None)),
+    ("no ready", "shape", None, changed(ready=None)),
+    ("no guard", "shape", None, changed(guard=None)),
+    ("no gone", "shape", None, changed(gone=None)),
+    ("a guard that is a number", "shape", None, changed(guard=1)),
+    ("started that is a text", "shape", None, changed(started="true")),
+    ("a run that is null", "shape", None, replaced(json.dumps(RUN), "null")),
+    ("a cell that started without a run", "shape", None, changed(run="")),
+    ("a run of 31", "shape", None, changed(run=RUN[:31])),
+    ("a run with capitals", "shape", None, changed(run=RUN.upper())),
+    ("a service of 64", "shape", None, changed(service="s" * 64)),
+    ("a service with a dot", "shape", None, changed(service="ce.ll")),
+    ("a pod of 254 bytes", "shape", None, changed(pod="p" * 254)),
+    ("a pod up a path", "shape", None, changed(pod="../p")),
+    ("a UID that is not one", "shape", None, changed(uid="uid-0")),
+    ("a UID with capitals", "shape", None, changed(uid=UID.upper())),
+    ("a UID without its dashes", "shape", None, changed(uid=UID.replace("-", "") + "0000")),
+    ("a connector that is null", "shape", None, replaced('"gone"', '"connector":null,"gone"')),
+    ("a connector without its state", "shape", None, connector(expires_at=EXPIRES)),
+    ("a connector twice", "shape", None, replaced('"gone"', '"connector":{"state":"held"},"connector":{"state":"held"},"gone"')),
+    ("a time of 0", "shape", None, connector(state="held", issued_at=0)),
+    ("a time below 0", "shape", None, connector(state="held", expires_at=-1)),
+    ("a time with a fraction", "shape", None, connector(state="held", expires_at=1.5)),
+    ("a time that is a text", "shape", None, connector(state="held", issued_at=str(ISSUED))),
+    ("a time twice", "shape", None, replaced('"gone"', '"connector":{"state":"held","issued_at":1,"issued_at":1},"gone"')),
+    ("a message of 4097 bytes", "shape", None, changed().ljust(4097)),
 ]
 
 
@@ -139,7 +236,7 @@ def target(request):
 
 def vectors():
     return {
-        "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) and Rust (sender::Request) check them and refuse the requests of refused, Go checks the events of the stream of cells, and Rust (secrets::PACKAGE_TAG) checks the tags.",
+        "about": "The bytes the sender signs for a request to the gateway of a provider (FW-316). Written by testdata/gen/sender_request.py; Go (v1alpha1.SenderRequest) and Rust (sender::Request) check them and refuse the requests of refused, both check the events of the stream of cells, Rust (sender::cells::CellsMessage) refuses each text of refused_events, and Rust (secrets::PACKAGE_TAG) checks the tags.",
         "tags": TAGS,
         "refusals": ["sender", "expired", "rate"],
         "ends": {"code": 1000, "reasons": ["renew", "guard_changed"]},
@@ -154,7 +251,8 @@ def vectors():
             }
             for name, case in CASES
         ],
-        "events": [{"name": name, "message": {"cell": cell}, "awaits_key": awaits} for name, cell, awaits in EVENTS],
+        "events": [{"name": name, "message": message, "awaits_key": awaits} for name, message, awaits in EVENTS],
+        "refused_events": [{"name": name, "reason": reason, "named": named, "text": text} for name, reason, named, text in REFUSED_EVENTS],
         "refused": [{"name": name, "field": field, "request": case} for name, field, case in REFUSED],
     }
 

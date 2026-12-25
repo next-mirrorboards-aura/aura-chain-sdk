@@ -4,6 +4,9 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aura_chain_sdk::secrets::MOST_PACKAGE_BYTES;
+use aura_chain_sdk::sender::cells::{
+    CellEvent, CellsMessage, ConnectorStage, ConnectorState, GuardStage, NotACellsMessage,
+};
 use aura_chain_sdk::sender::{
     self, Aimed, BeforeEpoch, Call, CellsEnd, GatewayRefusal, Method, Request, RequestError, Route,
 };
@@ -22,10 +25,26 @@ struct Vectors {
     ends: Ends,
     limits: Limits,
     cases: Vec<Case>,
-    /// Zdarzenia strumienia komórek: sprawdza je Go.
-    #[serde(rename = "events")]
-    _events: serde::de::IgnoredAny,
+    events: Vec<Event>,
+    refused_events: Vec<RefusedEvent>,
     refused: Vec<Refused>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Event {
+    name: String,
+    message: serde_json::Value,
+    awaits_key: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RefusedEvent {
+    name: String,
+    reason: String,
+    named: Option<String>,
+    text: String,
 }
 
 #[derive(Deserialize)]
@@ -488,4 +507,148 @@ fn a_header_does_not_carry_the_key() {
         assert!(!header.contains(&STANDARD.encode(secret)));
     }
     assert!(!format!("{request:?}").contains(&hex::encode(key.as_bytes())));
+}
+
+/// The JSON of a message, as the gateway writes it.
+fn written(message: &CellsMessage) -> serde_json::Value {
+    let CellsMessage::Cell(cell) = message else {
+        return serde_json::json!({"synced": true});
+    };
+    let mut json = serde_json::json!({
+        "service": cell.service, "pod": cell.pod, "uid": cell.uid,
+        "run": cell.run.as_deref().unwrap_or_default(),
+        "started": cell.started, "ready": cell.ready, "guard": cell.guard.as_str(), "gone": cell.gone,
+    });
+    if let Some(connector) = cell.connector {
+        let mut state = serde_json::json!({"state": connector.stage.as_str()});
+        for (name, time) in [
+            ("issued_at", connector.issued_at),
+            ("expires_at", connector.expires_at),
+        ] {
+            if let Some(time) = time {
+                state[name] = time.into();
+            }
+        }
+        json["connector"] = state;
+    }
+    serde_json::json!({"cell": json})
+}
+
+/// The sender reads every message of the file whole, and asks for a report at the same ones as Go.
+#[test]
+fn the_messages_of_the_stream_of_cells_are_those_of_the_file() {
+    let vectors = vectors();
+    assert_eq!(vectors.events.len(), 21);
+    for event in &vectors.events {
+        let message = CellsMessage::read(&event.message.to_string()).expect(&event.name);
+        assert_eq!(written(&message), event.message, "{}", event.name);
+        let awaits = matches!(&message, CellsMessage::Cell(cell) if cell.awaits_key());
+        assert_eq!(awaits, event.awaits_key, "{}", event.name);
+    }
+}
+
+/// Fields that look alike do not take the place of each other.
+#[test]
+fn every_field_of_a_cell_is_read_from_its_own_name() {
+    let run = "00112233445566778899aabbccddeeff";
+    let uid = "6f1d3c52-0b7e-4a86-9c1f-2e5d8a90b734";
+    let text = |started, ready, gone| {
+        format!(
+            r#"{{"cell":{{"service":"s","pod":"p.q","uid":"{uid}","run":"{run}","started":{started},"ready":{ready},"guard":"unbound","connector":{{"state":"held","issued_at":1,"expires_at":2}},"gone":{gone}}}}}"#
+        )
+    };
+    for (started, ready, gone) in [
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+    ] {
+        assert_eq!(
+            CellsMessage::read(&text(started, ready, gone)),
+            Ok(CellsMessage::Cell(CellEvent {
+                service: "s".to_owned(),
+                pod: "p.q".to_owned(),
+                uid: uid.to_owned(),
+                run: Some(run.to_owned()),
+                started,
+                ready,
+                guard: GuardStage::Unbound,
+                connector: Some(ConnectorState {
+                    stage: ConnectorStage::Held,
+                    issued_at: Some(1),
+                    expires_at: Some(2),
+                }),
+                gone,
+            }))
+        );
+    }
+}
+
+/// A text of the file that is no message is refused for its reason, and the refusal says nothing of
+/// the text but a name of the shape of ours.
+#[test]
+fn a_text_that_is_no_message_of_the_stream_is_refused_for_the_reason_of_the_file() {
+    let vectors = vectors();
+    assert_eq!(vectors.refused_events.len(), 61);
+    for refused in &vectors.refused_events {
+        let error = CellsMessage::read(&refused.text).expect_err(&refused.name);
+        let (reason, named, sentence) = match &error {
+            NotACellsMessage::UnknownField(name) => (
+                "field",
+                name.as_ref(),
+                "a message of the stream of cells has an unknown field",
+            ),
+            NotACellsMessage::UnknownState(name) => (
+                "state",
+                name.as_ref(),
+                "a message of the stream of cells has an unknown state",
+            ),
+            NotACellsMessage::Shape => ("shape", None, "not a message of the stream of cells"),
+        };
+        assert_eq!(reason, refused.reason, "{}", refused.name);
+        assert_eq!(
+            named.map(|name| name.as_str()),
+            refused.named.as_deref(),
+            "{}",
+            refused.name
+        );
+        let want = match &refused.named {
+            Some(name) => format!("{sentence} {name}"),
+            None => sentence.to_owned(),
+        };
+        assert_eq!(error.to_string(), want, "{}", refused.name);
+    }
+}
+
+/// The limit of a message counts bytes, up to it and with it.
+#[test]
+fn a_message_of_the_most_bytes_is_read() {
+    let most = sender::MOST_CELLS_MESSAGE_BYTES;
+    let text = format!("{:<most$}", r#"{"synced":true}"#);
+    assert_eq!(CellsMessage::read(&text), Ok(CellsMessage::Synced));
+    assert_eq!(
+        CellsMessage::read(&format!("{text} ")),
+        Err(NotACellsMessage::Shape)
+    );
+}
+
+/// The stages are those aura-cell names, and the one of a gateway that has not read them.
+#[test]
+fn the_stages_are_those_of_a_delivery_and_unknown() {
+    let file: serde_json::Value =
+        serde_json::from_str(include_str!("../../testdata/cell/delivery.json")).unwrap();
+    let names = |field: &str| -> Vec<String> {
+        let stages = file[field].as_array().unwrap().iter();
+        std::iter::once("unknown")
+            .chain(stages.map(|name| name.as_str().unwrap()))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        GuardStage::ALL.map(GuardStage::as_str).to_vec(),
+        names("guard_stages")
+    );
+    assert_eq!(
+        ConnectorStage::ALL.map(ConnectorStage::as_str).to_vec(),
+        names("connector_stages")
+    );
 }
