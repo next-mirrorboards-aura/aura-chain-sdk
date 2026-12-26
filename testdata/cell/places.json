@@ -264,6 +264,36 @@
       ]
     },
     {
+      "name": "the longer of two runs of zeros shortened",
+      "list": "a=[fd12:0:0:1::1]:443",
+      "places": [
+        {
+          "name": "a",
+          "address": "[fd12:0:0:1::1]:443"
+        }
+      ]
+    },
+    {
+      "name": "the first of two equal runs of zeros shortened",
+      "list": "a=[fd12::1:0:0:1:1]:443",
+      "places": [
+        {
+          "name": "a",
+          "address": "[fd12::1:0:0:1:1]:443"
+        }
+      ]
+    },
+    {
+      "name": "one zero left as it is",
+      "list": "a=[fd12:1:2:3:4:5:0:7]:443",
+      "places": [
+        {
+          "name": "a",
+          "address": "[fd12:1:2:3:4:5:0:7]:443"
+        }
+      ]
+    },
+    {
       "name": "a private address after a public one",
       "list": "a=1.2.3.4:443,b=192.168.64.5:8443",
       "places": [
@@ -573,6 +603,11 @@
       "why": "many"
     },
     {
+      "name": "33 places, the last without a port",
+      "list": "p00=10.0.0.7:7001,p01=10.0.0.7:7002,p02=10.0.0.7:7003,p03=10.0.0.7:7004,p04=10.0.0.7:7005,p05=10.0.0.7:7006,p06=10.0.0.7:7007,p07=10.0.0.7:7008,p08=10.0.0.7:7009,p09=10.0.0.7:7010,p10=10.0.0.7:7011,p11=10.0.0.7:7012,p12=10.0.0.7:7013,p13=10.0.0.7:7014,p14=10.0.0.7:7015,p15=10.0.0.7:7016,p16=10.0.0.7:7017,p17=10.0.0.7:7018,p18=10.0.0.7:7019,p19=10.0.0.7:7020,p20=10.0.0.7:7021,p21=10.0.0.7:7022,p22=10.0.0.7:7023,p23=10.0.0.7:7024,p24=10.0.0.7:7025,p25=10.0.0.7:7026,p26=10.0.0.7:7027,p27=10.0.0.7:7028,p28=10.0.0.7:7029,p29=10.0.0.7:7030,p30=10.0.0.7:7031,p31=10.0.0.7:7032,p32=10.0.0.7",
+      "why": "form"
+    },
+    {
       "name": "a comma alone",
       "list": ",",
       "why": "form"
@@ -621,6 +656,11 @@
       "name": "names out of order",
       "list": "schowek=1.2.3.4:1,echo=1.2.3.4:2",
       "why": "order"
+    },
+    {
+      "name": "a name out of order with a capital letter",
+      "list": "b=1.2.3.4:1,A=1.2.3.4:2",
+      "why": "form"
     },
     {
       "name": "a name twice",
@@ -783,6 +823,31 @@
       "why": "form"
     },
     {
+      "name": "IPv6 with the shorter of two runs of zeros shortened",
+      "list": "a=[fd12::1:0:0:0:1]:443",
+      "why": "form"
+    },
+    {
+      "name": "IPv6 with the second of two equal runs of zeros shortened",
+      "list": "a=[fd12:0:0:1::1:1]:443",
+      "why": "form"
+    },
+    {
+      "name": "IPv6 with one zero shortened",
+      "list": "a=[fd12:1:2:3:4:5::7]:443",
+      "why": "form"
+    },
+    {
+      "name": "IPv6 with its last parts as IPv4",
+      "list": "a=[fd12::1.2.3.4]:443",
+      "why": "form"
+    },
+    {
+      "name": "IPv6 with the zone 0",
+      "list": "a=[fd12::7%0]:443",
+      "why": "form"
+    },
+    {
       "name": "IPv6 with a zone",
       "list": "a=[fd12::7%1]:443",
       "why": "form"
@@ -800,6 +865,11 @@
     {
       "name": "a private IPv4 mapped in IPv6",
       "list": "a=[::ffff:10.0.0.7]:443",
+      "why": "form"
+    },
+    {
+      "name": "a private IPv4 mapped in IPv6 in hex",
+      "list": "a=[::ffff:a00:7]:443",
       "why": "form"
     },
     {

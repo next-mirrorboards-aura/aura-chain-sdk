@@ -287,6 +287,9 @@ func TestThePlacesOfAnEnvelopeAreThoseOfItsAura(t *testing.T) {
 		"places over their length":      {with(connected, places.Variable, strings.Repeat("a", places.MostBytes+1)), v1alpha1.ErrGuardValue},
 		"another variable of the kind":  {with(connected, "AURA_CONNECTOR_OTHER", public), v1alpha1.ErrGuardName},
 		"places before calls too large": {with(with(fullGuard(), places.Variable, public), "AURA_GUARD_CALLS_PER_IDENTITY", "8191"), v1alpha1.ErrGuardPlaces},
+
+		// The form of a value comes before the rules between variables, as in Rust.
+		"places in another form without connections": {with(fullGuard(), places.Variable, public+","), v1alpha1.ErrGuardForm},
 	} {
 		if err := v1alpha1.CheckGuard(c.envelope); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
@@ -294,8 +297,9 @@ func TestThePlacesOfAnEnvelopeAreThoseOfItsAura(t *testing.T) {
 	}
 }
 
-// longestEnvelope is the envelope with the longest JSON CheckGuard takes: the lists full, and in each
-// text the characters JSON writes as six.
+// longestEnvelope is an envelope CheckGuard takes with every variable as long as it may be: the lists
+// full, and in each text the characters JSON writes as six. Its places are public, since the name of
+// its aura is such a text too.
 func longestEnvelope(t *testing.T) []v1alpha1.GuardVar {
 	t.Helper()
 
@@ -324,11 +328,11 @@ func longestEnvelope(t *testing.T) []v1alpha1.GuardVar {
 
 	stands := make([]string, places.MostPlaces)
 	for i := range stands {
-		stands[i] = fmt.Sprintf("n%048d%02d=[fd12:3456:789a:bcde:f123:4567:89ab:cdef]:65535", 0, i)
+		stands[i] = fmt.Sprintf("n%048d%02d=[2606:4700:789a:bcde:f123:4567:89ab:cdef]:65535", 0, i)
 	}
 
 	envelope := with(with(fullGuard(), connections.Variable, text()), places.Variable, strings.Join(stands, ","))
-	for _, name := range []string{"AURA_GUARD_CHAIN_ID", "AURA_GUARD_SERVICE_IDENTITY", "AURA_GUARD_SERVICE_TYPE"} {
+	for _, name := range []string{"AURA_GUARD_CHAIN_ID", "AURA_GUARD_INSTALLATION", "AURA_GUARD_SERVICE_IDENTITY", "AURA_GUARD_SERVICE_TYPE"} {
 		envelope = with(envelope, name, strings.Repeat("<", v1alpha1.GuardValueLength))
 	}
 	for name, value := range map[string]string{

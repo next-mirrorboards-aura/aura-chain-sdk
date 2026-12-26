@@ -76,11 +76,14 @@ func TestTheListsOfTheVectors(t *testing.T) {
 		"form": places.ErrForm, "address": places.ErrAddress,
 		"empty": places.ErrRules, "long": places.ErrRules, "many": places.ErrRules, "order": places.ErrRules,
 	}
+	// ErrRules is four rules: the text says which.
+	rule := map[string]string{"empty": "it is empty", "long": "bytes, more than", "many": "places, more than", "order": "stands after"}
 	for _, v := range vectors.Refused {
 		require.Contains(t, why, v.Why, v.Name)
 		for _, aura := range append([]string{vectors.Localnet}, vectors.Elsewhere...) {
 			_, err := places.Decode(v.List, aura)
 			require.ErrorIs(t, err, why[v.Why], "%s on %q", v.Name, aura)
+			require.ErrorContains(t, err, rule[v.Why], "%s on %q", v.Name, aura)
 		}
 	}
 }

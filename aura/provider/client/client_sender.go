@@ -84,10 +84,9 @@ type SenderGateway struct {
 
 // NewSenderGateway is the gateway at gateway (the host URI of provider on the chain) of provider,
 // for the sender with key on the aura chain chainID, which it signs into each request. reach comes
-// from the configuration of the sender, as chainID does, and the two agree: address.Localnet only
-// with LocalnetChainID, address.Public with every other chain. The host passes the rules of an
-// address (address.CheckHost) at reach; the certificate of the gateway passes only as the
-// provider's on the chain, never through WebPKI; no proxy of the environment stands between them.
+// from the configuration of the sender, as chainID does, and the two agree (address.Of). The host passes
+// the rules of an address (address.CheckHost) at reach; the certificate of the gateway passes only as
+// the provider's on the chain, never through WebPKI; no proxy of the environment stands between them.
 //
 // certs is the querier of the own trusted node of the sender, which gives a certificate only in its
 // valid state: a certificate it gives is the one the gateway must show.
@@ -101,13 +100,8 @@ func NewSenderGateway(provider sdk.AccAddress, gateway string, certs atls.Certif
 	if uri.Scheme != schemeHTTPS || gateway != schemeHTTPS+"://"+uri.Host || !onePort(uri) {
 		return nil, fmt.Errorf("the gateway %q: want https://<host>[:<port>]", gateway)
 	}
-	switch {
-	case reach == address.Localnet && chainID != LocalnetChainID:
-		return nil, fmt.Errorf("the reach of the localnet with the chain %q", chainID)
-	case reach == address.Public && chainID == LocalnetChainID:
-		return nil, fmt.Errorf("a public reach with the chain %q", chainID)
-	case reach != address.Localnet && reach != address.Public:
-		return nil, fmt.Errorf("the reach %d", reach)
+	if reach != address.Of(chainID) {
+		return nil, fmt.Errorf("the reach %d with the chain %q", reach, chainID)
 	}
 	if err := address.CheckHost(uri.Hostname(), reach); err != nil {
 		return nil, fmt.Errorf("the gateway %q: %w", gateway, err)
