@@ -3,7 +3,7 @@
 
 use aura_chain_sdk::cell::connections::MOST_CONNECTIONS;
 use aura_chain_sdk::cell::places::{
-    MOST_PLACES, MOST_PLACES_BYTES, PlaceAddress, Places, PlacesError,
+    MOST_PLACES, MOST_PLACES_BYTES, PlaceAddress, Places, PlacesError, REFUSAL_HEADER, Refusal,
 };
 use serde::Deserialize;
 
@@ -16,6 +16,8 @@ struct Vectors {
     elsewhere: Vec<String>,
     accepted: Vec<Accepted>,
     localnet_only: Vec<Accepted>,
+    refusal_header: String,
+    refusals: Vec<String>,
     refused: Vec<Refused>,
 }
 
@@ -102,6 +104,21 @@ fn a_list_has_one_form_and_the_addresses_of_its_aura() {
         for aura in vectors.elsewhere.iter().chain([&vectors.localnet]) {
             refused(&case.name, &case.list, aura, &case.why);
         }
+    }
+}
+
+/// The refusals of a manifest for its places are those of the file, and only they are read back.
+#[test]
+fn the_refusals_of_a_provider_are_those_of_the_file() {
+    let vectors = vectors();
+    assert!(REFUSAL_HEADER.eq_ignore_ascii_case(&vectors.refusal_header));
+    let refusals = [Refusal::None, Refusal::Unlisted];
+    assert_eq!(vectors.refusals, refusals.map(Refusal::as_str));
+    for refusal in refusals {
+        assert_eq!(Refusal::of(refusal.as_str()), Some(refusal));
+    }
+    for other in ["", "places", "Places_none", "places-none", "no_cell"] {
+        assert_eq!(Refusal::of(other), None, "{other:?}");
     }
 }
 

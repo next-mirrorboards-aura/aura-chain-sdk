@@ -65,6 +65,35 @@ pub enum PlacesError {
     Address(String),
 }
 
+/// Nagłówek odpowiedzi bramy providera z nazwą jej odmowy (`HeaderGateway` w Go).
+pub const REFUSAL_HEADER: &str = "aura-gateway";
+
+/// Odmowa manifestu, którego listy miejsc provider nie przyjmuje, z [`REFUSAL_HEADER`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// Provider nie ma na tej aurze żadnego miejsca, do którego otwiera sieć.
+    None,
+    /// Wpisu manifestu nie ma wśród miejsc, które provider ogłasza.
+    Unlisted,
+}
+
+impl Refusal {
+    /// Nazwa odmowy w nagłówku.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "places_none",
+            Self::Unlisted => "places_unlisted",
+        }
+    }
+
+    /// Odmowa o nazwie `name`.
+    pub fn of(name: &str) -> Option<Self> {
+        [Self::None, Self::Unlisted]
+            .into_iter()
+            .find(|refusal| refusal.as_str() == name)
+    }
+}
+
 impl Places {
     /// Lista z `places` w dowolnej kolejności, co najmniej jednego, na aurze `aura_chain_id`; układa sama.
     ///

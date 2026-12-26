@@ -22,6 +22,9 @@ PATH = pathlib.Path("testdata/cell/places.json")
 MOST_PLACES = 32
 MOST_BYTES = 4096
 LOCALNET = "aura-localnet"
+# How a provider refuses a manifest for its list of places: the header of its answer and its values.
+REFUSAL_HEADER = "Aura-Gateway"
+REFUSALS = ["places_none", "places_unlisted"]
 ELSEWHERE = ["akashnet-2", "aura-localnet-2", "aura-localne", "Aura-localnet", " aura-localnet", ""]
 
 NAME = re.compile(r"[a-z](?:[a-z0-9-]{0,49}[a-z0-9])?")
@@ -220,6 +223,8 @@ def vectors():
         "elsewhere": ELSEWHERE,
         "accepted": listed(ACCEPTED),
         "localnet_only": listed(LOCALNET_ONLY),
+        "refusal_header": REFUSAL_HEADER,
+        "refusals": REFUSALS,
         "refused": [{"name": name, "list": text, "why": reason} for name, (text, reason) in REFUSED.items()],
     }
 

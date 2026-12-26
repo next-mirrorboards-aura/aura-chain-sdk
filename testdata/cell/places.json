@@ -546,6 +546,11 @@
       ]
     }
   ],
+  "refusal_header": "Aura-Gateway",
+  "refusals": [
+    "places_none",
+    "places_unlisted"
+  ],
   "refused": [
     {
       "name": "nothing",
