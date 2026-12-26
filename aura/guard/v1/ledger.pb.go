@@ -597,8 +597,10 @@ type LedgerClient interface {
 	// pytanie to InvalidArgument.
 	Resources(ctx context.Context, in *ResourcesRequest, opts ...grpc.CallOption) (*ResourcesResponse, error)
 	// Locate zwraca miejsce, w którym teraz działa usługa, z tym, co trzeba do podpisu wywołania
-	// i połączenia. NotFound, gdy takiej usługi nie ma, FailedPrecondition, gdy nic jej nie obsługuje
-	// albo gdy działa na najmie: wywołania do usług na najmie strażnik jeszcze nie prowadzi.
+	// i połączenia. NotFound, gdy takiej usługi nie ma, FailedPrecondition, gdy nic jej nie obsługuje,
+	// gdy jej wpis jest zapieczętowany albo gdy działa na najmie: wywołania do usług na najmie strażnik
+	// jeszcze nie prowadzi. Te dwa kody mówią tylko o usłudze z pytania. Gdy własna usługa strażnika nie
+	// ma teraz wiązania, nie ma w czyim imieniu wołać, i odpowiedź to Unavailable.
 	Locate(ctx context.Context, in *LocateRequest, opts ...grpc.CallOption) (*LocateResponse, error)
 }
 
@@ -634,8 +636,10 @@ type LedgerServer interface {
 	// pytanie to InvalidArgument.
 	Resources(context.Context, *ResourcesRequest) (*ResourcesResponse, error)
 	// Locate zwraca miejsce, w którym teraz działa usługa, z tym, co trzeba do podpisu wywołania
-	// i połączenia. NotFound, gdy takiej usługi nie ma, FailedPrecondition, gdy nic jej nie obsługuje
-	// albo gdy działa na najmie: wywołania do usług na najmie strażnik jeszcze nie prowadzi.
+	// i połączenia. NotFound, gdy takiej usługi nie ma, FailedPrecondition, gdy nic jej nie obsługuje,
+	// gdy jej wpis jest zapieczętowany albo gdy działa na najmie: wywołania do usług na najmie strażnik
+	// jeszcze nie prowadzi. Te dwa kody mówią tylko o usłudze z pytania. Gdy własna usługa strażnika nie
+	// ma teraz wiązania, nie ma w czyim imieniu wołać, i odpowiedź to Unavailable.
 	Locate(context.Context, *LocateRequest) (*LocateResponse, error)
 }
 

@@ -9,15 +9,18 @@ option go_package = "github.com/next-mirrorboards-aura/aura-chain-sdk/aura/guard
 
 // Ledger oddaje to, co strażnik dowiódł na bieżącej migawce aury, więc pytający nie potrzebuje
 // własnego lekkiego klienta. Strażnik podaje tę usługę tylko na lokalnym gnieździe uniksowym, nigdy
-// pod swoim adresem ani na porcie: dostęp do gniazda daje katalog. Bez żywej migawki odpowiada
-// Unavailable, nigdy starym stanem.
+// pod swoim adresem ani na porcie, i tylko jednemu użytkownikowi, którego podaje mu jądro: serwerowi
+// wspólnej usługi albo łącznikowi komórki. Bez żywej migawki odpowiada Unavailable, nigdy starym
+// stanem.
 service Ledger {
   // Resources zwraca wpisy zasobów z jednej migawki. Najwyżej 100 numerów, różnych i od 1; inne
   // pytanie to InvalidArgument.
   rpc Resources(ResourcesRequest) returns (ResourcesResponse);
   // Locate zwraca miejsce, w którym teraz działa usługa, z tym, co trzeba do podpisu wywołania
-  // i połączenia. NotFound, gdy takiej usługi nie ma, FailedPrecondition, gdy nic jej nie obsługuje
-  // albo gdy działa na najmie: wywołania do usług na najmie strażnik jeszcze nie prowadzi.
+  // i połączenia. NotFound, gdy takiej usługi nie ma, FailedPrecondition, gdy nic jej nie obsługuje,
+  // gdy jej wpis jest zapieczętowany albo gdy działa na najmie: wywołania do usług na najmie strażnik
+  // jeszcze nie prowadzi. Te dwa kody mówią tylko o usłudze z pytania. Gdy własna usługa strażnika nie
+  // ma teraz wiązania, nie ma w czyim imieniu wołać, i odpowiedź to Unavailable.
   rpc Locate(LocateRequest) returns (LocateResponse);
 }
 
