@@ -4,7 +4,7 @@
 
 use aura_chain_sdk::cell::connections::{Connection, Connections, MOST_CONNECTIONS};
 use aura_chain_sdk::cell::connector::{
-    CONNECTOR_SECRET, ConnectorError, ConnectorKeys, KEYS_FOR, MOST_DELEGATION_BYTES, MOST_EPOCHS,
+    CONNECTOR_SECRET, ConnectorError, ConnectorKeys, MOST_DELEGATION_BYTES, MOST_EPOCHS,
     WITHHELD_REASONS, expires_at,
 };
 use aura_chain_sdk::proto::aura::cell::v1::ConnectorSecrets;
@@ -12,6 +12,10 @@ use aura_chain_sdk::proto::aura::keys::v1::{Keyless, OpenKey, ResourceKey, Withh
 use buffa::Message as _;
 
 const SENT: u64 = 1_798_000_000;
+
+/// Seven days in seconds, the longest a delivery lives (FW-333). A number of its own: a change of the constant
+/// in the code must fail here.
+const WEEK: u64 = 604_800;
 
 fn open(epoch: u64) -> OpenKey {
     OpenKey {
@@ -65,7 +69,7 @@ fn secrets() -> ConnectorSecrets {
         resource_keys: vec![reader, writer],
         withheld: vec![withheld(12, "role")],
         keyless: vec![keyless(15)],
-        expires_at: SENT + KEYS_FOR,
+        expires_at: SENT + WEEK,
         ..Default::default()
     }
 }
@@ -97,7 +101,7 @@ fn the_keys_come_back_from_their_one_form() {
     assert_eq!((keys.withheld(15), keys.keyless(15)), (None, true));
     assert!(keys.resource(15).is_none());
     assert!(![11, 12, 13, 14].iter().any(|one| keys.keyless(*one)));
-    assert_eq!(keys.expires_at(), SENT + KEYS_FOR);
+    assert_eq!(keys.expires_at(), SENT + WEEK);
 
     // Pole, którego wiadomość nie zna, na każdym poziomie, i zapis bez ostatniego bajtu.
     type Place = fn(&mut ConnectorSecrets) -> &mut buffa::UnknownFields;
@@ -134,16 +138,17 @@ fn a_part_with_every_key_withheld_is_a_part() {
 
 #[test]
 fn the_keys_live_seven_days_from_the_earlier_of_the_proof_and_the_delivery() {
-    assert_eq!(expires_at(SENT - 100, SENT), SENT - 100 + KEYS_FOR);
-    assert_eq!(expires_at(SENT + 100, SENT), SENT + KEYS_FOR);
+    assert_eq!(expires_at(SENT, SENT), SENT + WEEK);
+    assert_eq!(expires_at(SENT - 100, SENT), SENT - 100 + WEEK);
+    assert_eq!(expires_at(SENT + 100, SENT), SENT + WEEK);
     assert_eq!(expires_at(u64::MAX, u64::MAX), u64::MAX);
 
     for (at, passes) in [
         (0, false),
         (SENT, false),
         (SENT + 1, true),
-        (SENT + KEYS_FOR, true),
-        (SENT + KEYS_FOR + 1, false),
+        (SENT + WEEK, true),
+        (SENT + WEEK + 1, false),
         (u64::MAX, false),
     ] {
         let mut secrets = secrets();
@@ -366,7 +371,7 @@ fn what_is_printed_has_no_key() {
         printed,
         format!(
             "ConnectorKeys {{ resources: [11, 13, 12, 15], expires_at: {}, .. }}",
-            SENT + KEYS_FOR
+            SENT + WEEK
         )
     );
 }
