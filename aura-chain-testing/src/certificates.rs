@@ -1,5 +1,6 @@
-//! Certificates of a gateway for these tests alone, in the form the tool of a provider writes. The key of
-//! each is computed here from a label that says so, no file holds one, and no server uses one.
+//! Certyfikaty bramy providera tylko dla testów, w tej postaci, w jakiej pisze je narzędzie providera. Klucz
+//! każdego liczy się tutaj z podpisu, który mówi, że jest testowy: nie ma go w żadnym pliku i nie używa go
+//! żaden serwer.
 
 use std::sync::Arc;
 
@@ -9,7 +10,7 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivateSec1KeyDer};
 use rustls::sign::{CertifiedKey, SigningKey};
 use sha2::{Digest as _, Sha256};
 
-/// The first and the last second of the life of a certificate [`Template::for_a_day`].
+/// Pierwsza i ostatnia sekunda życia certyfikatu [`Template::for_a_day`].
 pub const DAY: (u64, u64) = (1_900_000_000, 1_900_086_400);
 const DAY_IN_DER: (&str, &str) = ("300317174640Z", "300318174640Z");
 
@@ -25,24 +26,25 @@ const UTC_TIME: u8 = 0x17;
 const SEQUENCE: u8 = 0x30;
 const SET: u8 = 0x31;
 
-/// What a certificate says.
+/// Co mówi certyfikat.
+#[derive(Debug, Clone)]
 pub struct Template {
-    /// Who holds the key.
+    /// Kto ma klucz.
     pub holder: &'static str,
-    /// Who signs; the holder for a certificate of its own.
+    /// Kto podpisuje; przy własnym certyfikacie ten, kto ma klucz.
     pub signer: &'static str,
-    /// The integer of the serial number in DER.
+    /// Liczba numeru seryjnego w DER.
     pub serial: Vec<u8>,
-    /// Whether it is one of a client and not of a server.
+    /// Czy to certyfikat klienta, a nie serwera.
     pub client: bool,
-    /// The first and the last second of its life, in DER.
+    /// Pierwsza sekunda życia, w DER.
     pub from: &'static str,
+    /// Ostatnia sekunda życia, w DER.
     pub until: &'static str,
 }
 
 impl Template {
-    /// A certificate of a server that signed it itself, with the serial number 7, for the years 2020 to
-    /// 2049.
+    /// Certyfikat serwera, który podpisał go sam, z numerem seryjnym 7, na lata 2020–2049.
     pub fn of(holder: &'static str) -> Self {
         Self {
             holder,
@@ -54,12 +56,13 @@ impl Template {
         }
     }
 
-    /// Alive only on [`DAY`], both its seconds with it.
+    /// Ważny tylko w [`DAY`], razem z obiema sekundami.
     pub fn for_a_day(mut self) -> Self {
         (self.from, self.until) = DAY_IN_DER;
         self
     }
 
+    /// Podpisany certyfikat w DER.
     pub fn certificate(&self) -> Vec<u8> {
         let algorithm = der(
             SEQUENCE,
@@ -116,13 +119,13 @@ impl Template {
     }
 }
 
-/// The certificates `shown` with the key of `holder`, whether or not it is the key of the first.
+/// Certyfikaty `shown` z kluczem `holder`, także gdy nie jest to klucz pierwszego z nich.
 pub fn shown(shown: Vec<Vec<u8>>, holder: &str) -> Arc<CertifiedKey> {
     let shown = shown.into_iter().map(CertificateDer::from).collect();
     Arc::new(CertifiedKey::new(shown, key(holder)))
 }
 
-/// The P-256 key of `holder`: the digest of its label is the secret number.
+/// Klucz P-256 dla `holder`: sekretną liczbą jest skrót jego podpisu.
 fn key(holder: &str) -> Arc<dyn SigningKey> {
     let secret = Sha256::digest(format!(
         "TEST ONLY: the key of {holder} in the tests of a gateway"
@@ -142,7 +145,7 @@ fn key(holder: &str) -> Arc<dyn SigningKey> {
     any_ecdsa_type(&PrivateKeyDer::Sec1(PrivateSec1KeyDer::from(key))).unwrap()
 }
 
-/// The name of `holder`, of the organization TEST ONLY.
+/// Nazwa `holder` w organizacji TEST ONLY.
 fn subject(holder: &str) -> Vec<u8> {
     let part = |kind: u8, text: &str| {
         let part = [oid(&[0x55, 0x04, kind]), der(UTF8, &[text.as_bytes()])].concat();
@@ -161,7 +164,7 @@ fn oid(bytes: &[u8]) -> Vec<u8> {
     der(OID, &[bytes])
 }
 
-/// One value of DER with `parts` in it.
+/// Jedna wartość DER z `parts` w środku.
 fn der(tag: u8, parts: &[&[u8]]) -> Vec<u8> {
     let inside = parts.concat();
     let length = u16::try_from(inside.len()).unwrap();

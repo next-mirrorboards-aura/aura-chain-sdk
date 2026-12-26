@@ -2,8 +2,6 @@
 //! refusal comes. The gateways listen on this computer, so each test has the reach of the localnet; a
 //! test with a public reach connects to nobody, since its DNS gives no public address.
 
-mod certificates;
-
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -12,6 +10,7 @@ use std::time::Duration;
 
 use aura_chain_sdk::address::{Dns, NoAddress, Reach, Refused};
 use aura_chain_sdk::gateway::{Certificate, Gateway, Limits, NotAGateway, Pinned, Refusal, Unfit};
+use aura_chain_testing::certificates::{self, DAY, Template};
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::server::{ClientHello, ResolvesServerCert, WebPkiClientVerifier};
 use rustls::sign::CertifiedKey;
@@ -26,8 +25,6 @@ use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, timeout};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
-
-use certificates::{DAY, Template};
 
 const PROVIDER: &str = "a provider";
 const ANOTHER: &str = "another provider";
@@ -701,7 +698,7 @@ struct Case {
 /// they name.
 #[test]
 fn the_gateways_of_the_vectors() {
-    let text = include_str!("../../../testdata/address/vectors.json");
+    let text = include_str!("../../testdata/address/vectors.json");
     let vectors: Vectors = serde_json::from_str(text).unwrap();
     assert_eq!(vectors.gateways.len(), 45);
     for case in vectors.gateways {
