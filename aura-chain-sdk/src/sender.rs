@@ -40,7 +40,7 @@ pub const REQUEST_AHEAD: Duration = Duration::from_secs(60);
 pub const CLOCK_SKEW: Duration = Duration::from_secs(30);
 
 /// Największa odpowiedź trasy [`Route::Guard`].
-pub const MOST_GUARD_ANSWER_BYTES: usize = 32 << 10;
+pub const MOST_GUARD_ANSWER_BYTES: usize = 64 << 10;
 
 /// Największa wiadomość strumienia [`Route::Cells`].
 pub const MOST_CELLS_MESSAGE_BYTES: usize = 4 << 10;

@@ -19,7 +19,7 @@
   "limits": {
     "ahead_seconds": 60,
     "skew_seconds": 30,
-    "guard_answer_bytes": 32768,
+    "guard_answer_bytes": 65536,
     "cells_message_bytes": 4096,
     "cell_answer_bytes": 65536,
     "cells_seconds": 300
