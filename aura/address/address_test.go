@@ -151,6 +151,10 @@ func TestTheFirstAddressRefusedAndTheMostAddresses(t *testing.T) {
 func TestTheReachAndTheAddressesNoVectorCarries(t *testing.T) {
 	require.True(t, address.Public.Resolves())
 	require.False(t, address.Localnet.Resolves())
+	require.Equal(t, address.Localnet, address.Of("aura-localnet"))
+	for _, chain := range []string{"", "akashnet-2", "aura-localnet-2", "Aura-localnet"} {
+		require.Equal(t, address.Public, address.Of(chain), "%q", chain)
+	}
 	for _, addr := range []netip.Addr{{}, netip.MustParseAddr("2606:4700:4700::1111%eth0"), netip.MustParseAddr("fe80::1%eth0"), netip.MustParseAddr("::ffff:8.8.8.8%eth0"), netip.MustParseAddr("64:ff9b::808:808%eth0")} {
 		_, ok := address.PublicAddr(addr)
 		require.False(t, ok, "%v", addr)

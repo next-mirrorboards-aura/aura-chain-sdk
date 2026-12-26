@@ -3,6 +3,7 @@ package v1alpha1_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"regexp"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/connections"
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/places"
 	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/v1alpha1"
 )
 
@@ -254,6 +257,108 @@ func TestAGuardEnvelopeTakesOnlyItsVariables(t *testing.T) {
 	longest := with(fullGuard(), "AURA_GUARD_CHAIN_ID", strings.Repeat("a", v1alpha1.GuardValueLength))
 	if err := v1alpha1.CheckGuard(longest); err != nil {
 		t.Error(err)
+	}
+}
+
+// oneConnection is a list of one connection.
+const oneConnection = `[{"methods":["/aura.xs3.v1.Bucket/GetObject"],"name":"files","service":12,"target":"aura/xs3"}]`
+
+// The list of places stands only beside the list of connections, and its addresses are those of the
+// aura the envelope names: a private one passes on aura-localnet alone. The variable by itself takes
+// the widest rule, that of aura-localnet.
+func TestThePlacesOfAnEnvelopeAreThoseOfItsAura(t *testing.T) {
+	const private, public = "schowek=10.0.2.2:7441", "schowek=1.2.3.4:443"
+
+	connected := with(fullGuard(), connections.Variable, oneConnection)
+	elsewhere := with(connected, "AURA_GUARD_INSTALLATION", "aura-localnet-2")
+	for name, c := range map[string]struct {
+		envelope []v1alpha1.GuardVar
+		want     error
+	}{
+		"no places":                     {connected, nil},
+		"a private place":               {with(connected, places.Variable, private), nil},
+		"a public place":                {with(connected, places.Variable, public), nil},
+		"a public place elsewhere":      {with(elsewhere, places.Variable, public), nil},
+		"a private place elsewhere":     {with(elsewhere, places.Variable, private), v1alpha1.ErrGuardForm},
+		"a private place of no aura":    {without(with(connected, places.Variable, private), "AURA_GUARD_INSTALLATION"), v1alpha1.ErrGuardForm},
+		"places without connections":    {with(fullGuard(), places.Variable, public), v1alpha1.ErrGuardPlaces},
+		"places in another form":        {with(connected, places.Variable, private+","), v1alpha1.ErrGuardForm},
+		"places of nothing":             {with(connected, places.Variable, ""), v1alpha1.ErrGuardValue},
+		"places over their length":      {with(connected, places.Variable, strings.Repeat("a", places.MostBytes+1)), v1alpha1.ErrGuardValue},
+		"another variable of the kind":  {with(connected, "AURA_CONNECTOR_OTHER", public), v1alpha1.ErrGuardName},
+		"places before calls too large": {with(with(fullGuard(), places.Variable, public), "AURA_GUARD_CALLS_PER_IDENTITY", "8191"), v1alpha1.ErrGuardPlaces},
+	} {
+		if err := v1alpha1.CheckGuard(c.envelope); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+}
+
+// longestEnvelope is the envelope with the longest JSON CheckGuard takes: the lists full, and in each
+// text the characters JSON writes as six.
+func longestEnvelope(t *testing.T) []v1alpha1.GuardVar {
+	t.Helper()
+
+	// The shortest methods give the most quotes, which JSON writes as two characters.
+	list := make([]connections.Connection, connections.MostConnections)
+	for i := range list {
+		list[i] = connections.Connection{Name: fmt.Sprintf("c%02d", i), Service: 1, Target: "abc", Methods: []string{"/a.b/A"}}
+	}
+	text := func() string {
+		value, err := json.Marshal(list)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return string(value)
+	}
+	for n := 0; ; n++ {
+		connection := &list[n%len(list)]
+		methods := connection.Methods
+		connection.Methods = append(slices.Clone(methods), fmt.Sprintf("/a.b/B%02d", len(methods)))
+		if len(text()) > connections.MostBytes {
+			connection.Methods = methods
+			break
+		}
+	}
+
+	stands := make([]string, places.MostPlaces)
+	for i := range stands {
+		stands[i] = fmt.Sprintf("n%048d%02d=[fd12:3456:789a:bcde:f123:4567:89ab:cdef]:65535", 0, i)
+	}
+
+	envelope := with(with(fullGuard(), connections.Variable, text()), places.Variable, strings.Join(stands, ","))
+	for _, name := range []string{"AURA_GUARD_CHAIN_ID", "AURA_GUARD_SERVICE_IDENTITY", "AURA_GUARD_SERVICE_TYPE"} {
+		envelope = with(envelope, name, strings.Repeat("<", v1alpha1.GuardValueLength))
+	}
+	for name, value := range map[string]string{
+		"AURA_GUARD_OPERATOR": strings.Repeat("cd", 32), "AURA_GUARD_MAX_CALLS": "8191", "AURA_GUARD_CALLS_PER_IDENTITY": "8191",
+		"AURA_GUARD_BODY_TIMEOUT": "86399999ms", "AURA_GUARD_CHAIN_TIMEOUT": "86399999ms", "AURA_GUARD_LIGHT_TIMEOUT": "86399999ms",
+		"AURA_GUARD_ROOT_REFRESH": "86399999ms", "AURA_GUARD_STREAM_TIMEOUT": "86399999ms", "AURA_GUARD_UNARY_TIMEOUT": "86399999ms",
+	} {
+		envelope = with(envelope, name, value)
+	}
+
+	return envelope
+}
+
+// The answer of the gateway holds the longest envelope, with every variable: a service the provider
+// takes is never one whose sender cannot read its envelope.
+func TestTheAnswerOfTheGatewayHoldsTheLongestEnvelope(t *testing.T) {
+	envelope := longestEnvelope(t)
+	if len(envelope) != len(v1alpha1.GuardEnvelopeNames) {
+		t.Fatalf("%d variables of %d", len(envelope), len(v1alpha1.GuardEnvelopeNames))
+	}
+	if err := v1alpha1.CheckGuard(envelope); err != nil {
+		t.Fatal(err)
+	}
+
+	answer, err := json.Marshal(v1alpha1.GuardAnswer{Guard: envelope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(answer) <= 32<<10 || len(answer) > v1alpha1.MostGuardAnswerBytes {
+		t.Errorf("the longest envelope is an answer of %d bytes, the most is %d", len(answer), v1alpha1.MostGuardAnswerBytes)
 	}
 }
 

@@ -16,7 +16,9 @@ import (
 
 	"filippo.io/edwards25519"
 
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/address"
 	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/connections"
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/cell/places"
 )
 
 // Strażnik komórki (K17, FW-306, FW-307): osobny kontener z obrazu aura-cell, który przyjmuje
@@ -64,8 +66,8 @@ const (
 	// `korea_caller`); w komórce ze strażnikiem (Guarded) ustawia ją operator, najemca nie.
 	GuardTokenEnv = "KOREA_CALLER_GUARD_TOKEN_FILE"
 
-	// GuardValueLength to najdłuższa wartość zmiennej koperty strażnika poza listą połączeń, która ma
-	// własny limit (connections.MostBytes).
+	// GuardValueLength to najdłuższa wartość zmiennej koperty strażnika poza listą połączeń i listą
+	// miejsc, które mają własne limity (connections.MostBytes, places.MostBytes).
 	GuardValueLength = 512
 )
 
@@ -94,6 +96,7 @@ func InGuardEnvelope(entry string) bool {
 // ustawia aura-cell.
 var GuardEnvelopeNames = []string{
 	connections.Variable,
+	places.Variable,
 	"AURA_GUARD_AURA",
 	"AURA_GUARD_AURA_RPC",
 	"AURA_GUARD_BODY_TIMEOUT",
@@ -176,8 +179,9 @@ func GuardConstants() []GuardVar {
 // wchodzi do skrótu konfiguracji strażnika.
 var GuardListen = GuardVar{Name: "KOREA_SERVER_LISTEN", Value: fmt.Sprintf("[::]:%d", GuardPort)}
 
-// GuardVar to jedna zmienna koperty strażnika i łącznika. Lista połączeń bywa długa, inne wartości nie.
-// +kubebuilder:validation:XValidation:rule="self.name == 'AURA_CONNECTOR_LIST' || size(self.value) <= 512",message="only the list of connections is longer than 512 characters"
+// GuardVar to jedna zmienna koperty strażnika i łącznika. Lista połączeń i lista miejsc bywają długie, inne
+// wartości nie.
+// +kubebuilder:validation:XValidation:rule="size(self.value) <= (self.name == 'AURA_CONNECTOR_LIST' ? 16384 : self.name == 'AURA_CONNECTOR_PLACES' ? 4096 : 512)",message="a value is longer than its variable takes: 16384 characters of the list of connections, 4096 of the list of places, 512 of any other"
 type GuardVar struct {
 	// Name to nazwa zmiennej z GuardEnvelopeNames.
 	// +kubebuilder:validation:Pattern=`^AURA_(GUARD|CONNECTOR)_[A-Z0-9_]+$`
@@ -212,6 +216,8 @@ var (
 	// ErrGuardUpstream to adres programu za strażnikiem inny niż pętla zwrotna poda na porcie,
 	// który wystawia usługa (GuardUpstreamOf).
 	ErrGuardUpstream = errors.New("the guard calls the service at 127.0.0.1 on the port the cell exposes")
+	// ErrGuardPlaces to lista miejsc bez listy połączeń: miejsca należą do celów połączeń.
+	ErrGuardPlaces = errors.New("the list of places stands only beside the list of connections")
 	// ErrGuardCalls to przydział wywołań jednej tożsamości większy niż limit strażnika.
 	ErrGuardCalls = errors.New("AURA_GUARD_CALLS_PER_IDENTITY is greater than AURA_GUARD_MAX_CALLS")
 	// ErrGuardEntry to wpis env usługi z przedrostkiem koperty, ale bez `=`.
@@ -220,8 +226,10 @@ var (
 
 // CheckGuard sprawdza kopertę strażnika: tylko zmienne z GuardEnvelopeNames, każda raz, wartości
 // niepuste, bez NUL i `$`, nie dłuższe niż GuardValueLength, każda w swoim jedynym zapisie
-// (GuardForm), przydział tożsamości nie większy niż limit strażnika i każda zmienna
-// z GuardRequired. Te same reguły ma `guard_envelope::check_values` SDK Rust, którym `x`
+// (GuardForm), lista miejsc tylko obok listy połączeń i z adresami, które przyjmuje aura z koperty,
+// przydział tożsamości nie większy niż limit strażnika i każda zmienna z GuardRequired. Nazwa aury
+// pochodzi tu od najemcy, więc sprawdza tylko zgodność koperty samej ze sobą: provider czyta listę
+// miejsc drugi raz, z nazwą ze swojego węzła. Te same reguły ma `guard_envelope::check_values` SDK Rust, którym `x`
 // sprawdza kopertę przed transakcją, a strażnik przy starcie; oba sprawdzają wektory
 // testdata/cell/guard-values.json.
 func CheckGuard(envelope []GuardVar) error {
@@ -250,16 +258,18 @@ func CheckGuard(envelope []GuardVar) error {
 		}
 	}
 
+	if err := checkPlaces(envelope); err != nil {
+		return err
+	}
+
 	calls := func(name string, otherwise uint64) uint64 {
-		for _, variable := range envelope {
-			if variable.Name == name {
-				number, _ := strconv.ParseUint(variable.Value, 10, 64)
-
-				return number
-			}
+		value, set := guardValue(envelope, name)
+		if !set {
+			return otherwise
 		}
+		number, _ := strconv.ParseUint(value, 10, 64)
 
-		return otherwise
+		return number
 	}
 	if calls(guardCallsPerIdentity, GuardDefaultCallsPerIdentity) > calls(guardMaxCalls, GuardDefaultMaxCalls) {
 		return ErrGuardCalls
@@ -274,13 +284,47 @@ func CheckGuard(envelope []GuardVar) error {
 	return nil
 }
 
-// guardValueLength to najdłuższa wartość zmiennej koperty name.
-func guardValueLength(name string) int {
-	if name == connections.Variable {
-		return connections.MostBytes
+// checkPlaces sprawdza listę miejsc wobec reszty koperty: stoi tylko obok listy połączeń, a jej adresy
+// przyjmuje aura z guardInstallation (bez tej zmiennej: jak poza aura-localnet).
+func checkPlaces(envelope []GuardVar) error {
+	list, listed := guardValue(envelope, places.Variable)
+	if !listed {
+		return nil
 	}
 
-	return GuardValueLength
+	if !HasConnector(envelope) {
+		return fmt.Errorf("%w: %s", ErrGuardPlaces, places.Variable)
+	}
+
+	aura, _ := guardValue(envelope, guardInstallation)
+	if _, err := places.Decode(list, aura); err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrGuardForm, places.Variable, err)
+	}
+
+	return nil
+}
+
+// guardValue to wartość zmiennej name koperty.
+func guardValue(envelope []GuardVar, name string) (string, bool) {
+	for _, variable := range envelope {
+		if variable.Name == name {
+			return variable.Value, true
+		}
+	}
+
+	return "", false
+}
+
+// guardValueLength to najdłuższa wartość zmiennej koperty name.
+func guardValueLength(name string) int {
+	switch name {
+	case connections.Variable:
+		return connections.MostBytes
+	case places.Variable:
+		return places.MostBytes
+	default:
+		return GuardValueLength
+	}
 }
 
 // HasConnector mówi, czy usługa z kopertą envelope ma łącznik: zmienna z listą połączeń jest dokładnie
@@ -355,13 +399,12 @@ func CheckTenantGuard(envelope []GuardVar, port uint32) error {
 // pisze tak samo (Rust `SocketAddr`), z portem od 1, bez strefy i bez IPv4 w IPv6. Inna postać
 // tego samego adresu dałaby inny skrót konfiguracji przy tym samym strażniku.
 func GuardAddress(value string) (netip.AddrPort, error) {
-	address, err := netip.ParseAddrPort(value)
-	if err != nil || address.String() != value || address.Port() == 0 || address.Addr().Zone() != "" ||
-		address.Addr().Is4In6() {
+	socket, ok := address.Socket(value)
+	if !ok {
 		return netip.AddrPort{}, fmt.Errorf("%w: %q", ErrGuardAddress, value)
 	}
 
-	return address, nil
+	return socket, nil
 }
 
 // SplitGuard dzieli env usługi komórki poufnej z manifestu: wpisy, które
@@ -428,6 +471,7 @@ const GuardCallsPerConnection uint32 = 16
 const GuardServiceName = "aura.guard.v1.Guard"
 
 const (
+	guardInstallation     = "AURA_GUARD_INSTALLATION"
 	guardMaxCalls         = "AURA_GUARD_MAX_CALLS"
 	guardCallsPerIdentity = "AURA_GUARD_CALLS_PER_IDENTITY"
 )
@@ -465,6 +509,8 @@ func (f Form) refusal(value string) string {
 //   - czasy (`*_TIMEOUT`, `ROOT_REFRESH`): liczba od 1 bez zer wiodących i jednostka `ms`, `s`
 //     albo `m`, najwyżej doba (GuardMostDuration), w największej jednostce, która ją dzieli;
 //   - lista połączeń: jedyny zapis pakietu connections;
+//   - lista miejsc: jedyny zapis pakietu places, z adresami, które przyjmuje aura-localnet, bo sama
+//     zmienna nie mówi, na której jest aurze (CheckGuard);
 //   - tekst: UTF-8 bez białych znaków Unicode na brzegach; typ usługi inny niż GuardServiceName.
 //
 // Wartość przycięta albo przepisana przez czytającego miałaby drugi zapis i drugi skrót.
@@ -473,6 +519,12 @@ func GuardForm(name string) Form {
 	case connections.Variable:
 		return Form{what: "the one form of a list of at least one connection", takes: func(value string) bool {
 			_, err := connections.Decode(value)
+
+			return err == nil
+		}}
+	case places.Variable:
+		return Form{what: "the one form of a list of at least one place", takes: func(value string) bool {
+			_, err := places.Decode(value, address.LocalnetChainID)
 
 			return err == nil
 		}}

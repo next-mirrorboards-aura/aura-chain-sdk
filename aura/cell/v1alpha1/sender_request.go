@@ -41,7 +41,7 @@ const (
 	// SenderClockSkew to różnica zegarów, którą brama dopuszcza w obie strony.
 	SenderClockSkew = 30 * time.Second
 	// MostGuardAnswerBytes to największa odpowiedź trasy [SenderGuard].
-	MostGuardAnswerBytes = 32 << 10
+	MostGuardAnswerBytes = 64 << 10
 	// MostCellsMessageBytes to największa wiadomość strumienia [SenderCells].
 	MostCellsMessageBytes = 4 << 10
 	// MostCellAnswerBytes to największa odpowiedź komórki na trasach [SenderQuote]

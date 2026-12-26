@@ -25,11 +25,13 @@ import (
 
 	mtypes "pkg.akt.dev/go/node/market/v1"
 	leasev1 "pkg.akt.dev/go/provider/lease/v1"
+
+	"github.com/next-mirrorboards-aura/aura-chain-sdk/aura/address"
 )
 
 // LocalnetChainID is the chain id of the aura chain of the localnet (axmx): the only chain on
 // which a dev quote is taken.
-const LocalnetChainID = "aura-localnet"
+const LocalnetChainID = address.LocalnetChainID
 
 // PlatformDev is the dev TEE platform of the localnet (--tee-dev-platform of the provider).
 const PlatformDev = "dev"

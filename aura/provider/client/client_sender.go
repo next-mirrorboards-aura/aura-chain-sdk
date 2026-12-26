@@ -36,7 +36,7 @@ import (
 // (address.Localnet): the localnet runs every provider on loopback. A sender names the reach of its
 // chain itself, from its configuration, and NewSenderGateway refuses a reach that does not agree
 // with the chain.
-const LocalnetChainID = "aura-localnet"
+const LocalnetChainID = address.LocalnetChainID
 
 // senderCallTimeout bounds one call of a sender to the gateway, the handshake of the stream
 // included.

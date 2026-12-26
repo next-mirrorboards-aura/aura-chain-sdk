@@ -52,6 +52,19 @@ const (
 	Localnet
 )
 
+// LocalnetChainID is the chain id of the aura that runs on one computer.
+const LocalnetChainID = "aura-localnet"
+
+// Of is where the hosts of the aura chain auraChainID are: it follows from the chain alone, never from
+// a host.
+func Of(auraChainID string) Reach {
+	if auraChainID == LocalnetChainID {
+		return Localnet
+	}
+
+	return Public
+}
+
 // Resolves says whether the caller asks DNS for the addresses of a host: never on aura-localnet.
 func (reach Reach) Resolves() bool { return reach == Public }
 
@@ -236,6 +249,20 @@ func Dial(host string, reach Reach, resolved []netip.Addr) (netip.Addr, error) {
 	return least, nil
 }
 
+// Socket gives the address IP:port of text in its one form, the one netip and SocketAddr of Rust write:
+// a port from 1, no name, no zone and no IPv4 address mapped into IPv6.
+func Socket(text string) (netip.AddrPort, bool) {
+	socket, err := netip.ParseAddrPort(text)
+	if err != nil || socket.String() != text || socket.Port() == 0 || socket.Addr().Zone() != "" || socket.Addr().Is4In6() {
+		return netip.AddrPort{}, false
+	}
+
+	return socket, true
+}
+
+// NAT64 says whether addr carries an IPv4 address under the NAT64 prefix 64:ff9b::/96.
+func NAT64(addr netip.Addr) bool { return nat64.Contains(addr) }
+
 // PublicAddr gives addr in the form to dial when it is public: an IPv4 address outside notPublic4, an
 // IPv6 address in 2000::/3 outside notPublic6, or an IPv4 address written in IPv6, mapped (dialled
 // as IPv4) or under the NAT64 prefix 64:ff9b::/96 (dialled as it is), whose IPv4 address is public.
@@ -256,7 +283,7 @@ func PublicAddr(addr netip.Addr) (netip.Addr, bool) {
 
 		return addr, true
 	}
-	if nat64.Contains(addr) {
+	if NAT64(addr) {
 		inside := addr.As16()
 		if _, ok := PublicAddr(netip.AddrFrom4([4]byte(inside[12:]))); !ok {
 			return netip.Addr{}, false

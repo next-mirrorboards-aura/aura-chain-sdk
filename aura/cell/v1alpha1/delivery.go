@@ -25,12 +25,12 @@ const (
 	HeaderCellPod = "Aura-Cell-Pod"
 	// HeaderCellRun to przebieg aura-cell, która odpowiedziała ([RunOf]).
 	HeaderCellRun = "Aura-Cell-Run"
-	// HeaderGateway niesie własną odmowę bramy ([GatewayRefusal]); bez niego status i ciało są
-	// komórki, bez zmian.
+	// HeaderGateway niesie własną odmowę bramy ([GatewayRefusal]). Przy domenie sekretów bez niego
+	// status i ciało są komórki, bez zmian; przy manifeście odmowę mówi samo ciało.
 	HeaderGateway = "Aura-Gateway"
 )
 
-// GatewayRefusal to własna odmowa bramy przy domenie sekretów, w nagłówku [HeaderGateway].
+// GatewayRefusal to własna odmowa bramy, w nagłówku [HeaderGateway].
 type GatewayRefusal string
 
 const (
@@ -38,6 +38,15 @@ const (
 	GatewayNoCell GatewayRefusal = "no_cell"
 	// GatewayCellRestarted: aura-cell tego poda to już inny przebieg niż ten, o który pytano (503).
 	GatewayCellRestarted GatewayRefusal = "cell_restarted"
+)
+
+// Odmowy bramy, która nie przyjmuje manifestu z listą miejsc (places.Variable), obie ze statusem 422.
+const (
+	// GatewayPlacesUnlisted: wpisu listy nie ma co do znaku w atrybucie providera (places.Attribute).
+	GatewayPlacesUnlisted GatewayRefusal = "places_unlisted"
+	// GatewayPlacesNone: provider nie ma żadnego miejsca dla komórki, bo go nie ogłasza, jego atrybut
+	// jest zły albo to nie aura-localnet.
+	GatewayPlacesNone GatewayRefusal = "places_none"
 )
 
 // RunOf to przebieg aura-cell z ID jego kontenera: pierwsze 16 bajtów SHA-256 w hex. Restart
