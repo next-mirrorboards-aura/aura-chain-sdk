@@ -853,6 +853,15 @@ mod tests {
         let place = "a=10.0.0.7:1";
         let beside = refused(&[(CONNECTOR_PLACES, place), (INSTALLATION, "aura-localnet")]);
         assert_eq!(beside.form, "beside AURA_CONNECTOR_LIST");
+        // The form of the list comes before the list of connections it stands beside.
+        let broken = refused(&[(CONNECTOR_PLACES, "b=10.0.0.7:1,a=10.0.0.7:2")]);
+        assert_eq!(
+            (broken.name.as_str(), broken.form.as_str()),
+            (
+                CONNECTOR_PLACES,
+                "the one form of a list of at least one place"
+            )
+        );
         let elsewhere = refused(&[
             (CONNECTOR_PLACES, place),
             (INSTALLATION, "akashnet-2"),
