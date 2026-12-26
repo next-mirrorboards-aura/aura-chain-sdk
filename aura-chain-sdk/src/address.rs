@@ -24,7 +24,7 @@
 //! provider, mówi dopiero jego certyfikat.
 
 use std::collections::BTreeSet;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 #[cfg(feature = "gateway")]
 mod answer;
@@ -140,6 +140,16 @@ pub(crate) fn port(text: &str) -> Option<u16> {
     // Pierwsza cyfra od 1 odrzuca znak i zero wiodące; `parse` każdy inny znak.
     text.starts_with(|first| matches!(first, '1'..='9'))
         .then(|| text.parse().ok())?
+}
+
+/// Adres `IP:port` w jedynym zapisie: bez nazwy, strefy, portu 0 i IPv4 zapisanego jako IPv6.
+pub(crate) fn socket(text: &str) -> Option<SocketAddr> {
+    let address: SocketAddr = text.parse().ok()?;
+    let plain = match address {
+        SocketAddr::V4(_) => true,
+        SocketAddr::V6(six) => six.scope_id() == 0 && six.ip().to_ipv4_mapped().is_none(),
+    };
+    (plain && address.port() != 0 && address.to_string() == text).then_some(address)
 }
 
 /// Najwięcej różnych adresów hosta, każdy w zapisie do połączenia: odpowiedź DNS z większą liczbą
@@ -280,6 +290,11 @@ pub fn dial(host: &str, reach: Reach, resolved: &[IpAddr]) -> Result<IpAddr, Ref
         .ok_or_else(|| Refused::NoAddress(host.to_owned()))
 }
 
+/// Czy `address` niesie IPv4 pod przedrostkiem NAT64 64:ff9b::/96.
+pub(crate) fn is_nat64(address: Ipv6Addr) -> bool {
+    in_v6(address, NAT64)
+}
+
 /// `address` w zapisie do połączenia, gdy jest publiczny: IPv4 spoza [`NOT_PUBLIC_V4`], IPv6
 /// w 2000::/3 spoza [`NOT_PUBLIC_V6`] albo IPv4 zapisany w IPv6, mapowany (łączy się jako IPv4)
 /// lub pod przedrostkiem NAT64 64:ff9b::/96 (łączy się tak, jak jest), którego IPv4 jest publiczny.
@@ -292,7 +307,7 @@ pub fn public_address(address: IpAddr) -> Option<IpAddr> {
             if let Some(v4) = v6.to_ipv4_mapped() {
                 return public_address(IpAddr::V4(v4));
             }
-            if in_v6(v6, NAT64) {
+            if is_nat64(v6) {
                 let inside = Ipv4Addr::from(u128::from(v6) as u32);
                 return public_address(IpAddr::V4(inside)).map(|_| address);
             }
@@ -392,6 +407,39 @@ mod tests {
                     case.endpoint
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_socket_address_has_one_writing() {
+        for good in [
+            "127.0.0.1:8080",
+            "203.0.113.9:65535",
+            "[2001:db8::1]:9090",
+            "[::1]:1",
+        ] {
+            assert!(socket(good).is_some(), "{good}");
+        }
+        for bad in [
+            "127.0.0.1:08080",
+            "127.0.0.1",
+            "localhost:8080",
+            "127.0.0.1:0",
+            "127.0.0.1:65536",
+            "127.000.0.1:1",
+            " 127.0.0.1:1",
+            "127.0.0.1:1 ",
+            "[::ffff:10.0.0.1]:9090",
+            "[fe80::1%eth0]:1",
+            "[fe80::1%1]:1",
+            "[2001:DB8::1]:9090",
+            "[2001:db8:0::1]:9090",
+            "2001:db8::1:9090",
+            "[2001:db8::1]",
+            "",
+            ":1",
+        ] {
+            assert!(socket(bad).is_none(), "{bad:?}");
         }
     }
 

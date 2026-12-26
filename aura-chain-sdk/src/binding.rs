@@ -77,6 +77,11 @@ fn is_label(text: &str, most: usize) -> bool {
             .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'))
 }
 
+/// Czy `text` to nazwa miejsca u providera ([`Place::name`]).
+pub(crate) fn is_place_name(text: &str) -> bool {
+    is_label(text, MAX_PLACE_NAME_BYTES)
+}
+
 /// Miejsce, w którym provider prowadzi wspólną usługę poza najmem: jego konto i nazwa, którą sam
 /// nadał (`catalogv1.Place`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,9 +100,7 @@ impl Place {
     /// adres konta aury i etykieta DNS, która zaczyna się od litery.
     pub fn parse(text: &str) -> Result<Self, NotAPlace> {
         text.split_once('/')
-            .filter(|(provider, name)| {
-                check_address(provider).is_ok() && is_label(name, MAX_PLACE_NAME_BYTES)
-            })
+            .filter(|(provider, name)| check_address(provider).is_ok() && is_place_name(name))
             .map(|(provider, name)| Self {
                 provider: provider.to_owned(),
                 name: name.to_owned(),

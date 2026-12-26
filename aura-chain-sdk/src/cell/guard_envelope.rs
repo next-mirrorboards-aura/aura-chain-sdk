@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use super::connections::{CONNECTOR_LIST, Connections, MOST_LIST_BYTES};
 use super::guard_config::{GuardConfig, GuardConfigError, GuardOf};
+use crate::address;
 use crate::sender_key::SenderKey;
 
 /// Atrybut providera z adresem gRPC węzła aury.
@@ -168,7 +169,7 @@ fn form(name: &str) -> (String, fn(&str) -> bool) {
         ),
         "AURA_GUARD_AURA" | "AURA_GUARD_AURA_RPC" | "AURA_GUARD_CHAIN" | UPSTREAM => (
             "an address IP:port in its canonical form".to_owned(),
-            |value| address(value).is_some(),
+            |value| address::socket(value).is_some(),
         ),
         "AURA_GUARD_CHECKPOINT_HASH" | WORKLOAD_DIGEST => {
             ("64 lowercase hex digits".to_owned(), is_digest)
@@ -463,7 +464,7 @@ impl Endpoints {
         let read = |name| {
             attributes
                 .get(name)
-                .and_then(|text| address(text))
+                .and_then(|text| address::socket(text))
                 .filter(|address| is_a_node(&address.ip()))
                 .ok_or(NotAnEndpoint(name))
         };
@@ -510,16 +511,6 @@ impl Endpoints {
         GuardConfig::from_pairs(GuardOf::Cell, envelope.chain(endpoints).chain(constants))
             .map(|config| config.hash())
     }
-}
-
-/// Adres `IP:port` w jedynym zapisie: bez nazwy, strefy, portu 0 i IPv4 zapisanego jako IPv6.
-fn address(text: &str) -> Option<SocketAddr> {
-    let address: SocketAddr = text.parse().ok()?;
-    let plain = match address {
-        SocketAddr::V4(_) => true,
-        SocketAddr::V6(six) => six.scope_id() == 0 && six.ip().to_ipv4_mapped().is_none(),
-    };
-    (plain && address.port() != 0 && address.to_string() == text).then_some(address)
 }
 
 /// Czy pod adresem `ip` może stać węzeł, do którego sięga pod: te same wykluczenia ma provider
@@ -637,39 +628,6 @@ mod tests {
                 Err(GuardConfigError::Repeated(name.into())),
                 "{name}={value}"
             );
-        }
-    }
-
-    #[test]
-    fn an_endpoint_has_one_writing() {
-        for good in [
-            "127.0.0.1:8080",
-            "203.0.113.9:65535",
-            "[2001:db8::1]:9090",
-            "[::1]:1",
-        ] {
-            assert!(address(good).is_some(), "{good}");
-        }
-        for bad in [
-            "127.0.0.1:08080",
-            "127.0.0.1",
-            "localhost:8080",
-            "127.0.0.1:0",
-            "127.0.0.1:65536",
-            "127.000.0.1:1",
-            " 127.0.0.1:1",
-            "127.0.0.1:1 ",
-            "[::ffff:10.0.0.1]:9090",
-            "[fe80::1%eth0]:1",
-            "[fe80::1%1]:1",
-            "[2001:DB8::1]:9090",
-            "[2001:db8:0::1]:9090",
-            "2001:db8::1:9090",
-            "[2001:db8::1]",
-            "",
-            ":1",
-        ] {
-            assert!(address(bad).is_none(), "{bad:?}");
         }
     }
 
@@ -956,7 +914,7 @@ mod tests {
             "[::]:9090",
             "[ff02::1]:9090",
         ] {
-            assert!(address(bad).is_some(), "{bad}");
+            assert!(address::socket(bad).is_some(), "{bad}");
             for name in [AURA_ATTRIBUTE, AURA_RPC_ATTRIBUTE, CHAIN_ATTRIBUTE] {
                 assert_eq!(at(name, bad), Err(NotAnEndpoint(name)), "{bad}");
             }

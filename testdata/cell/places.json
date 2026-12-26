@@ -1,0 +1,906 @@
+{
+  "most_places": 32,
+  "most_bytes": 4096,
+  "localnet": "aura-localnet",
+  "elsewhere": [
+    "akashnet-2",
+    "aura-localnet-2",
+    "aura-localne",
+    "Aura-localnet",
+    " aura-localnet",
+    ""
+  ],
+  "accepted": [
+    {
+      "name": "a public address",
+      "list": "schowek=1.2.3.4:443",
+      "places": [
+        {
+          "name": "schowek",
+          "address": "1.2.3.4:443"
+        }
+      ]
+    },
+    {
+      "name": "a public address of IPv6",
+      "list": "schowek=[2606:4700:4700::1111]:443",
+      "places": [
+        {
+          "name": "schowek",
+          "address": "[2606:4700:4700::1111]:443"
+        }
+      ]
+    },
+    {
+      "name": "two places",
+      "list": "echo=1.2.3.4:7001,schowek=[2606:4700:4700::1111]:7002",
+      "places": [
+        {
+          "name": "echo",
+          "address": "1.2.3.4:7001"
+        },
+        {
+          "name": "schowek",
+          "address": "[2606:4700:4700::1111]:7002"
+        }
+      ]
+    },
+    {
+      "name": "two places at one address",
+      "list": "a=1.2.3.4:7001,b=1.2.3.4:7001",
+      "places": [
+        {
+          "name": "a",
+          "address": "1.2.3.4:7001"
+        },
+        {
+          "name": "b",
+          "address": "1.2.3.4:7001"
+        }
+      ]
+    },
+    {
+      "name": "the least port and the most",
+      "list": "a=1.2.3.4:1,b=1.2.3.4:65535",
+      "places": [
+        {
+          "name": "a",
+          "address": "1.2.3.4:1"
+        },
+        {
+          "name": "b",
+          "address": "1.2.3.4:65535"
+        }
+      ]
+    },
+    {
+      "name": "a name of one letter",
+      "list": "a=1.2.3.4:443",
+      "places": [
+        {
+          "name": "a",
+          "address": "1.2.3.4:443"
+        }
+      ]
+    },
+    {
+      "name": "a name of 51 bytes",
+      "list": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=1.2.3.4:443",
+      "places": [
+        {
+          "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "address": "1.2.3.4:443"
+        }
+      ]
+    },
+    {
+      "name": "a name with digits and hyphens",
+      "list": "a-1--b2=1.2.3.4:443",
+      "places": [
+        {
+          "name": "a-1--b2",
+          "address": "1.2.3.4:443"
+        }
+      ]
+    },
+    {
+      "name": "names in the order of their bytes",
+      "list": "a=1.2.3.4:1,a-b=1.2.3.4:2,a1=1.2.3.4:3,aa=1.2.3.4:4,b=1.2.3.4:5",
+      "places": [
+        {
+          "name": "a",
+          "address": "1.2.3.4:1"
+        },
+        {
+          "name": "a-b",
+          "address": "1.2.3.4:2"
+        },
+        {
+          "name": "a1",
+          "address": "1.2.3.4:3"
+        },
+        {
+          "name": "aa",
+          "address": "1.2.3.4:4"
+        },
+        {
+          "name": "b",
+          "address": "1.2.3.4:5"
+        }
+      ]
+    }
+  ],
+  "localnet_only": [
+    {
+      "name": "one place",
+      "list": "schowek=10.0.0.7:7001",
+      "places": [
+        {
+          "name": "schowek",
+          "address": "10.0.0.7:7001"
+        }
+      ]
+    },
+    {
+      "name": "the start of 10.0.0.0/8",
+      "list": "a=10.0.0.0:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "10.0.0.0:1"
+        }
+      ]
+    },
+    {
+      "name": "the end of 10.0.0.0/8",
+      "list": "a=10.255.255.255:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "10.255.255.255:1"
+        }
+      ]
+    },
+    {
+      "name": "the start of 172.16.0.0/12",
+      "list": "a=172.16.0.0:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "172.16.0.0:1"
+        }
+      ]
+    },
+    {
+      "name": "the end of 172.16.0.0/12",
+      "list": "a=172.31.255.255:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "172.31.255.255:1"
+        }
+      ]
+    },
+    {
+      "name": "the start of 192.168.0.0/16",
+      "list": "a=192.168.0.0:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "192.168.0.0:1"
+        }
+      ]
+    },
+    {
+      "name": "the end of 192.168.0.0/16",
+      "list": "a=192.168.255.255:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "192.168.255.255:1"
+        }
+      ]
+    },
+    {
+      "name": "the start of 100.64.0.0/10",
+      "list": "a=100.64.0.0:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "100.64.0.0:1"
+        }
+      ]
+    },
+    {
+      "name": "the end of 100.64.0.0/10",
+      "list": "a=100.127.255.255:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "100.127.255.255:1"
+        }
+      ]
+    },
+    {
+      "name": "the addresses beside the metadata",
+      "list": "a=100.100.100.199:1,b=100.100.100.201:1,c=[fd00:ec2::253]:1,d=[fd20:ce::255]:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "100.100.100.199:1"
+        },
+        {
+          "name": "b",
+          "address": "100.100.100.201:1"
+        },
+        {
+          "name": "c",
+          "address": "[fd00:ec2::253]:1"
+        },
+        {
+          "name": "d",
+          "address": "[fd20:ce::255]:1"
+        }
+      ]
+    },
+    {
+      "name": "the start of fc00::/7",
+      "list": "a=[fc00::]:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "[fc00::]:1"
+        }
+      ]
+    },
+    {
+      "name": "the end of fc00::/7",
+      "list": "a=[fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]:1",
+      "places": [
+        {
+          "name": "a",
+          "address": "[fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]:1"
+        }
+      ]
+    },
+    {
+      "name": "a private address after a public one",
+      "list": "a=1.2.3.4:443,b=192.168.64.5:8443",
+      "places": [
+        {
+          "name": "a",
+          "address": "1.2.3.4:443"
+        },
+        {
+          "name": "b",
+          "address": "192.168.64.5:8443"
+        }
+      ]
+    },
+    {
+      "name": "32 places",
+      "list": "p00=10.0.0.7:7001,p01=10.0.0.7:7002,p02=10.0.0.7:7003,p03=10.0.0.7:7004,p04=10.0.0.7:7005,p05=10.0.0.7:7006,p06=10.0.0.7:7007,p07=10.0.0.7:7008,p08=10.0.0.7:7009,p09=10.0.0.7:7010,p10=10.0.0.7:7011,p11=10.0.0.7:7012,p12=10.0.0.7:7013,p13=10.0.0.7:7014,p14=10.0.0.7:7015,p15=10.0.0.7:7016,p16=10.0.0.7:7017,p17=10.0.0.7:7018,p18=10.0.0.7:7019,p19=10.0.0.7:7020,p20=10.0.0.7:7021,p21=10.0.0.7:7022,p22=10.0.0.7:7023,p23=10.0.0.7:7024,p24=10.0.0.7:7025,p25=10.0.0.7:7026,p26=10.0.0.7:7027,p27=10.0.0.7:7028,p28=10.0.0.7:7029,p29=10.0.0.7:7030,p30=10.0.0.7:7031,p31=10.0.0.7:7032",
+      "places": [
+        {
+          "name": "p00",
+          "address": "10.0.0.7:7001"
+        },
+        {
+          "name": "p01",
+          "address": "10.0.0.7:7002"
+        },
+        {
+          "name": "p02",
+          "address": "10.0.0.7:7003"
+        },
+        {
+          "name": "p03",
+          "address": "10.0.0.7:7004"
+        },
+        {
+          "name": "p04",
+          "address": "10.0.0.7:7005"
+        },
+        {
+          "name": "p05",
+          "address": "10.0.0.7:7006"
+        },
+        {
+          "name": "p06",
+          "address": "10.0.0.7:7007"
+        },
+        {
+          "name": "p07",
+          "address": "10.0.0.7:7008"
+        },
+        {
+          "name": "p08",
+          "address": "10.0.0.7:7009"
+        },
+        {
+          "name": "p09",
+          "address": "10.0.0.7:7010"
+        },
+        {
+          "name": "p10",
+          "address": "10.0.0.7:7011"
+        },
+        {
+          "name": "p11",
+          "address": "10.0.0.7:7012"
+        },
+        {
+          "name": "p12",
+          "address": "10.0.0.7:7013"
+        },
+        {
+          "name": "p13",
+          "address": "10.0.0.7:7014"
+        },
+        {
+          "name": "p14",
+          "address": "10.0.0.7:7015"
+        },
+        {
+          "name": "p15",
+          "address": "10.0.0.7:7016"
+        },
+        {
+          "name": "p16",
+          "address": "10.0.0.7:7017"
+        },
+        {
+          "name": "p17",
+          "address": "10.0.0.7:7018"
+        },
+        {
+          "name": "p18",
+          "address": "10.0.0.7:7019"
+        },
+        {
+          "name": "p19",
+          "address": "10.0.0.7:7020"
+        },
+        {
+          "name": "p20",
+          "address": "10.0.0.7:7021"
+        },
+        {
+          "name": "p21",
+          "address": "10.0.0.7:7022"
+        },
+        {
+          "name": "p22",
+          "address": "10.0.0.7:7023"
+        },
+        {
+          "name": "p23",
+          "address": "10.0.0.7:7024"
+        },
+        {
+          "name": "p24",
+          "address": "10.0.0.7:7025"
+        },
+        {
+          "name": "p25",
+          "address": "10.0.0.7:7026"
+        },
+        {
+          "name": "p26",
+          "address": "10.0.0.7:7027"
+        },
+        {
+          "name": "p27",
+          "address": "10.0.0.7:7028"
+        },
+        {
+          "name": "p28",
+          "address": "10.0.0.7:7029"
+        },
+        {
+          "name": "p29",
+          "address": "10.0.0.7:7030"
+        },
+        {
+          "name": "p30",
+          "address": "10.0.0.7:7031"
+        },
+        {
+          "name": "p31",
+          "address": "10.0.0.7:7032"
+        }
+      ]
+    },
+    {
+      "name": "the longest 32 places",
+      "list": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx00=[fd12:3456:789a:bcde:f012:3456:789a:b000]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx01=[fd12:3456:789a:bcde:f012:3456:789a:b001]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx02=[fd12:3456:789a:bcde:f012:3456:789a:b002]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx03=[fd12:3456:789a:bcde:f012:3456:789a:b003]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx04=[fd12:3456:789a:bcde:f012:3456:789a:b004]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx05=[fd12:3456:789a:bcde:f012:3456:789a:b005]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx06=[fd12:3456:789a:bcde:f012:3456:789a:b006]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx07=[fd12:3456:789a:bcde:f012:3456:789a:b007]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx08=[fd12:3456:789a:bcde:f012:3456:789a:b008]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx09=[fd12:3456:789a:bcde:f012:3456:789a:b009]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx10=[fd12:3456:789a:bcde:f012:3456:789a:b00a]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx11=[fd12:3456:789a:bcde:f012:3456:789a:b00b]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx12=[fd12:3456:789a:bcde:f012:3456:789a:b00c]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx13=[fd12:3456:789a:bcde:f012:3456:789a:b00d]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx14=[fd12:3456:789a:bcde:f012:3456:789a:b00e]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx15=[fd12:3456:789a:bcde:f012:3456:789a:b00f]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx16=[fd12:3456:789a:bcde:f012:3456:789a:b010]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx17=[fd12:3456:789a:bcde:f012:3456:789a:b011]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx18=[fd12:3456:789a:bcde:f012:3456:789a:b012]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx19=[fd12:3456:789a:bcde:f012:3456:789a:b013]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx20=[fd12:3456:789a:bcde:f012:3456:789a:b014]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx21=[fd12:3456:789a:bcde:f012:3456:789a:b015]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx22=[fd12:3456:789a:bcde:f012:3456:789a:b016]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx23=[fd12:3456:789a:bcde:f012:3456:789a:b017]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx24=[fd12:3456:789a:bcde:f012:3456:789a:b018]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx25=[fd12:3456:789a:bcde:f012:3456:789a:b019]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx26=[fd12:3456:789a:bcde:f012:3456:789a:b01a]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx27=[fd12:3456:789a:bcde:f012:3456:789a:b01b]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx28=[fd12:3456:789a:bcde:f012:3456:789a:b01c]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx29=[fd12:3456:789a:bcde:f012:3456:789a:b01d]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx30=[fd12:3456:789a:bcde:f012:3456:789a:b01e]:65535,nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx31=[fd12:3456:789a:bcde:f012:3456:789a:b01f]:65535",
+      "places": [
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx00",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b000]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx01",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b001]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx02",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b002]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx03",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b003]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx04",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b004]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx05",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b005]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx06",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b006]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx07",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b007]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx08",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b008]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx09",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b009]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx10",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b00a]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx11",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b00b]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx12",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b00c]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx13",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b00d]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx14",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b00e]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx15",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b00f]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx16",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b010]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx17",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b011]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx18",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b012]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx19",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b013]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx20",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b014]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx21",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b015]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx22",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b016]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx23",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b017]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx24",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b018]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx25",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b019]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx26",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b01a]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx27",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b01b]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx28",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b01c]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx29",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b01d]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx30",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b01e]:65535"
+        },
+        {
+          "name": "nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx31",
+          "address": "[fd12:3456:789a:bcde:f012:3456:789a:b01f]:65535"
+        }
+      ]
+    }
+  ],
+  "refused": [
+    {
+      "name": "nothing",
+      "list": "",
+      "why": "empty"
+    },
+    {
+      "name": "4096 bytes",
+      "list": "p00=10.0.0.7:7001,p01=10.0.0.7:7002,p02=10.0.0.7:7003,p03=10.0.0.7:7004,p04=10.0.0.7:7005,p05=10.0.0.7:7006,p06=10.0.0.7:7007,p07=10.0.0.7:7008,p08=10.0.0.7:7009,p09=10.0.0.7:7010,p10=10.0.0.7:7011,p11=10.0.0.7:7012,p12=10.0.0.7:7013,p13=10.0.0.7:7014,p14=10.0.0.7:7015,p15=10.0.0.7:7016,p16=10.0.0.7:7017,p17=10.0.0.7:7018,p18=10.0.0.7:7019,p19=10.0.0.7:7020,p20=10.0.0.7:7021,p21=10.0.0.7:7022,p22=10.0.0.7:7023,p23=10.0.0.7:7024,p24=10.0.0.7:7025,p25=10.0.0.7:7026,p26=10.0.0.7:7027,p27=10.0.0.7:7028,p28=10.0.0.7:7029,p29=10.0.0.7:7030,p30=10.0.0.7:7031,p31=10.0.0.7:7032,p32=10.0.0.7:7033,zxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=10.0.0.7:7001",
+      "why": "many"
+    },
+    {
+      "name": "4097 bytes",
+      "list": "p00=10.0.0.7:7001,p01=10.0.0.7:7002,p02=10.0.0.7:7003,p03=10.0.0.7:7004,p04=10.0.0.7:7005,p05=10.0.0.7:7006,p06=10.0.0.7:7007,p07=10.0.0.7:7008,p08=10.0.0.7:7009,p09=10.0.0.7:7010,p10=10.0.0.7:7011,p11=10.0.0.7:7012,p12=10.0.0.7:7013,p13=10.0.0.7:7014,p14=10.0.0.7:7015,p15=10.0.0.7:7016,p16=10.0.0.7:7017,p17=10.0.0.7:7018,p18=10.0.0.7:7019,p19=10.0.0.7:7020,p20=10.0.0.7:7021,p21=10.0.0.7:7022,p22=10.0.0.7:7023,p23=10.0.0.7:7024,p24=10.0.0.7:7025,p25=10.0.0.7:7026,p26=10.0.0.7:7027,p27=10.0.0.7:7028,p28=10.0.0.7:7029,p29=10.0.0.7:7030,p30=10.0.0.7:7031,p31=10.0.0.7:7032,p32=10.0.0.7:7033,zxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=10.0.0.7:7001",
+      "why": "long"
+    },
+    {
+      "name": "33 places",
+      "list": "p00=10.0.0.7:7001,p01=10.0.0.7:7002,p02=10.0.0.7:7003,p03=10.0.0.7:7004,p04=10.0.0.7:7005,p05=10.0.0.7:7006,p06=10.0.0.7:7007,p07=10.0.0.7:7008,p08=10.0.0.7:7009,p09=10.0.0.7:7010,p10=10.0.0.7:7011,p11=10.0.0.7:7012,p12=10.0.0.7:7013,p13=10.0.0.7:7014,p14=10.0.0.7:7015,p15=10.0.0.7:7016,p16=10.0.0.7:7017,p17=10.0.0.7:7018,p18=10.0.0.7:7019,p19=10.0.0.7:7020,p20=10.0.0.7:7021,p21=10.0.0.7:7022,p22=10.0.0.7:7023,p23=10.0.0.7:7024,p24=10.0.0.7:7025,p25=10.0.0.7:7026,p26=10.0.0.7:7027,p27=10.0.0.7:7028,p28=10.0.0.7:7029,p29=10.0.0.7:7030,p30=10.0.0.7:7031,p31=10.0.0.7:7032,p32=10.0.0.7:7033",
+      "why": "many"
+    },
+    {
+      "name": "a comma alone",
+      "list": ",",
+      "why": "form"
+    },
+    {
+      "name": "a comma at the end",
+      "list": "schowek=10.0.0.7:7001,",
+      "why": "form"
+    },
+    {
+      "name": "a comma at the start",
+      "list": ",schowek=10.0.0.7:7001",
+      "why": "form"
+    },
+    {
+      "name": "two commas",
+      "list": "a=1.2.3.4:1,,b=1.2.3.4:2",
+      "why": "form"
+    },
+    {
+      "name": "a space after a comma",
+      "list": "a=1.2.3.4:1, b=1.2.3.4:2",
+      "why": "form"
+    },
+    {
+      "name": "a space at the start",
+      "list": " schowek=10.0.0.7:7001",
+      "why": "form"
+    },
+    {
+      "name": "a space at the end",
+      "list": "schowek=10.0.0.7:7001 ",
+      "why": "form"
+    },
+    {
+      "name": "a new line at the end",
+      "list": "schowek=10.0.0.7:7001\n",
+      "why": "form"
+    },
+    {
+      "name": "another separator",
+      "list": "a=1.2.3.4:1;b=1.2.3.4:2",
+      "why": "form"
+    },
+    {
+      "name": "names out of order",
+      "list": "schowek=1.2.3.4:1,echo=1.2.3.4:2",
+      "why": "order"
+    },
+    {
+      "name": "a name twice",
+      "list": "a=1.2.3.4:1,a=1.2.3.4:2",
+      "why": "order"
+    },
+    {
+      "name": "an entry twice",
+      "list": "a=1.2.3.4:1,a=1.2.3.4:1",
+      "why": "order"
+    },
+    {
+      "name": "no name",
+      "list": "1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "an empty name",
+      "list": "=1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a name with a capital letter",
+      "list": "Schowek=1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a name that starts with a digit",
+      "list": "1a=1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a name that starts with a hyphen",
+      "list": "-a=1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a name that ends with a hyphen",
+      "list": "a-=1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a name with a dot",
+      "list": "a.b=1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a name with an underscore",
+      "list": "a_b=1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a name beyond ASCII",
+      "list": "schówek=1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a place with its provider",
+      "list": "aura1x/a=1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a name of 52 bytes",
+      "list": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a second equals sign",
+      "list": "a==1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "no address",
+      "list": "a=",
+      "why": "form"
+    },
+    {
+      "name": "no port",
+      "list": "a=1.2.3.4",
+      "why": "form"
+    },
+    {
+      "name": "an empty port",
+      "list": "a=1.2.3.4:",
+      "why": "form"
+    },
+    {
+      "name": "port 0",
+      "list": "a=1.2.3.4:0",
+      "why": "form"
+    },
+    {
+      "name": "a port with a leading zero",
+      "list": "a=1.2.3.4:080",
+      "why": "form"
+    },
+    {
+      "name": "a port with a sign",
+      "list": "a=1.2.3.4:+80",
+      "why": "form"
+    },
+    {
+      "name": "port 65536",
+      "list": "a=1.2.3.4:65536",
+      "why": "form"
+    },
+    {
+      "name": "a name of DNS",
+      "list": "a=xs3.example:443",
+      "why": "form"
+    },
+    {
+      "name": "a part with a leading zero",
+      "list": "a=1.2.3.04:443",
+      "why": "form"
+    },
+    {
+      "name": "three parts",
+      "list": "a=1.2.3:443",
+      "why": "form"
+    },
+    {
+      "name": "an address in hex",
+      "list": "a=0x01020304:443",
+      "why": "form"
+    },
+    {
+      "name": "a scheme",
+      "list": "a=http://1.2.3.4:443",
+      "why": "form"
+    },
+    {
+      "name": "a path",
+      "list": "a=1.2.3.4:443/x",
+      "why": "form"
+    },
+    {
+      "name": "IPv6 without brackets",
+      "list": "a=2606:4700:4700::1111:443",
+      "why": "form"
+    },
+    {
+      "name": "IPv4 in brackets",
+      "list": "a=[1.2.3.4]:443",
+      "why": "form"
+    },
+    {
+      "name": "IPv6 in capitals",
+      "list": "a=[FD12::7]:443",
+      "why": "form"
+    },
+    {
+      "name": "IPv6 with a zero it leaves out",
+      "list": "a=[fd12:0::7]:443",
+      "why": "form"
+    },
+    {
+      "name": "IPv6 with a part of four digits it shortens",
+      "list": "a=[fd12::0007]:443",
+      "why": "form"
+    },
+    {
+      "name": "IPv6 with a zone",
+      "list": "a=[fd12::7%1]:443",
+      "why": "form"
+    },
+    {
+      "name": "IPv6 with a zone by name",
+      "list": "a=[fd12::7%eth0]:443",
+      "why": "form"
+    },
+    {
+      "name": "a public IPv4 mapped in IPv6",
+      "list": "a=[::ffff:1.2.3.4]:443",
+      "why": "form"
+    },
+    {
+      "name": "a private IPv4 mapped in IPv6",
+      "list": "a=[::ffff:10.0.0.7]:443",
+      "why": "form"
+    },
+    {
+      "name": "a public IPv4 under NAT64",
+      "list": "a=[64:ff9b::102:304]:443",
+      "why": "address"
+    },
+    {
+      "name": "a private IPv4 under NAT64",
+      "list": "a=[64:ff9b::a00:7]:443",
+      "why": "address"
+    },
+    {
+      "name": "an IPv4 under the local prefix of NAT64",
+      "list": "a=[64:ff9b:1::102:304]:443",
+      "why": "address"
+    },
+    {
+      "name": "an IPv4 under 6to4",
+      "list": "a=[2002:102:304::1]:443",
+      "why": "address"
+    },
+    {
+      "name": "an address below 10.0.0.0/8",
+      "list": "a=0.255.255.255:1",
+      "why": "address"
+    },
+    {
+      "name": "the metadata of Alibaba",
+      "list": "a=100.100.100.200:80",
+      "why": "address"
+    },
+    {
+      "name": "the metadata of Amazon over IPv6",
+      "list": "a=[fd00:ec2::254]:80",
+      "why": "address"
+    },
+    {
+      "name": "the metadata of Google over IPv6",
+      "list": "a=[fd20:ce::254]:80",
+      "why": "address"
+    },
+    {
+      "name": "the metadata of a link",
+      "list": "a=169.254.169.254:80",
+      "why": "address"
+    },
+    {
+      "name": "a loopback address",
+      "list": "a=127.0.0.1:443",
+      "why": "address"
+    },
+    {
+      "name": "a loopback address of IPv6",
+      "list": "a=[::1]:443",
+      "why": "address"
+    },
+    {
+      "name": "the unspecified address",
+      "list": "a=0.0.0.0:443",
+      "why": "address"
+    },
+    {
+      "name": "the unspecified address of IPv6",
+      "list": "a=[::]:443",
+      "why": "address"
+    },
+    {
+      "name": "a link-local address of IPv6",
+      "list": "a=[fe80::1]:443",
+      "why": "address"
+    },
+    {
+      "name": "a site-local address of IPv6",
+      "list": "a=[fec0::1]:443",
+      "why": "address"
+    },
+    {
+      "name": "a multicast address",
+      "list": "a=224.0.0.1:443",
+      "why": "address"
+    },
+    {
+      "name": "a multicast address of IPv6",
+      "list": "a=[ff02::1]:443",
+      "why": "address"
+    },
+    {
+      "name": "the broadcast address",
+      "list": "a=255.255.255.255:443",
+      "why": "address"
+    },
+    {
+      "name": "an address of documentation",
+      "list": "a=192.0.2.7:443",
+      "why": "address"
+    },
+    {
+      "name": "an address of documentation of IPv6",
+      "list": "a=[2001:db8::7]:443",
+      "why": "address"
+    },
+    {
+      "name": "a wrong address after a right one",
+      "list": "a=1.2.3.4:1,b=127.0.0.1:2",
+      "why": "address"
+    }
+  ]
+}

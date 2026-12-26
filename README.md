@@ -521,6 +521,11 @@ z niezależnego generatora `testdata/gen/connections.py`. Usługa bez połącze�
 (AF-Q335), więc pusta lista to odmowa. Zamówienie usługi z łącznikiem ma atrybut `aura/connector` = `true`
 (`manifest::Order::connector`, `v1alpha1.OrdersConnector`): provider poznaje z niego narzut i cenę, zanim zobaczy manifest.
 
+`cell::places` i pakiet Go `aura/cell/places` to lista miejsc łącznika: `nazwa=IP:port` po przecinku, rosnąco po nazwie,
+w zmiennej `AURA_CONNECTOR_PLACES` koperty i w atrybucie `aura/places` providera, oba w jednym zapisie. Parser bierze
+chain-id aury, bo adresy prywatne przechodzą tylko na `aura-localnet`. Oba czytają `testdata/cell/places.json`
+z niezależnego generatora `testdata/gen/places.py`.
+
 `cell::connector` (cecha `secrets`) to część łącznika z pakietu sekretów komórki: sekret `connector` z bajtami
 `aura.cell.v1.ConnectorSecrets`, czyli delegacja, klucz podpisu, klucze zasobów z listy połączeń, powody przy zasobach bez
 kluczy i termin (FW-333). Usługa kluczy składa ją i sprawdza tymi samymi regułami, którymi czyta ją komórka: jeden zapis,
