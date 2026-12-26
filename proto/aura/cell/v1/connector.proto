@@ -46,4 +46,6 @@ message ConnectorFrame {
   string service = 6;
   // Najem komórki (`owner/dseq/gseq/oseq/provider`).
   string lease = 7;
+  // Lista miejsc, wartość AURA_CONNECTOR_PLACES. Pusta, gdy koperta jej nie ma.
+  bytes places = 8;
 }
