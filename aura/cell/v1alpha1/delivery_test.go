@@ -3,6 +3,7 @@ package v1alpha1_test
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"slices"
 	"testing"
@@ -20,6 +21,8 @@ func TestTheRefusalsAndThePackageLimitAreThoseOfTheSharedFile(t *testing.T) {
 		MostPackageBytes int                       `json:"most_package_bytes"`
 		GuardStages      []v1alpha1.GuardStage     `json:"guard_stages"`
 		ConnectorStages  []v1alpha1.ConnectorStage `json:"connector_stages"`
+		GatewayHeaders   map[string]string         `json:"gateway_headers"`
+		GatewayRefusals  []v1alpha1.GatewayRefusal `json:"gateway_refusals"`
 		Refusals         map[string]string         `json:"refusals"`
 	}
 	if err := json.Unmarshal(data, &file); err != nil {
@@ -37,6 +40,13 @@ func TestTheRefusalsAndThePackageLimitAreThoseOfTheSharedFile(t *testing.T) {
 	}
 	if !slices.Equal(file.ConnectorStages, v1alpha1.ConnectorStages) {
 		t.Fatalf("the file has the stages of the connector %v, Go %v", file.ConnectorStages, v1alpha1.ConnectorStages)
+	}
+	headers := map[string]string{"pod": v1alpha1.HeaderCellPod, "run": v1alpha1.HeaderCellRun, "refusal": v1alpha1.HeaderGateway}
+	if !maps.Equal(file.GatewayHeaders, headers) {
+		t.Fatalf("the file has the headers %v, Go %v", file.GatewayHeaders, headers)
+	}
+	if refusals := []v1alpha1.GatewayRefusal{v1alpha1.GatewayNoCell, v1alpha1.GatewayCellRestarted}; !slices.Equal(file.GatewayRefusals, refusals) {
+		t.Fatalf("the file has the refusals of the gateway %v, Go %v", file.GatewayRefusals, refusals)
 	}
 	if len(file.Refusals) != len(v1alpha1.Refusals) {
 		t.Fatalf("the file has %d refusals, Go %d", len(file.Refusals), len(v1alpha1.Refusals))

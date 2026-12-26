@@ -65,6 +65,21 @@ struct Limits {
     cells_seconds: u64,
 }
 
+/// What the gateway says for itself, from the file of a delivery.
+#[derive(Deserialize)]
+struct Delivery {
+    gateway_headers: Headers,
+    gateway_refusals: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Headers {
+    pod: String,
+    run: String,
+    refusal: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Case {
@@ -247,14 +262,18 @@ fn the_vectors_come_from_the_generator() {
 #[test]
 fn the_names_and_limits_of_the_gateway_are_those_of_the_file() {
     let vectors = vectors();
-    let refusals: Vec<_> = [
-        GatewayRefusal::Sender,
-        GatewayRefusal::Expired,
-        GatewayRefusal::Rate,
-    ]
-    .map(GatewayRefusal::as_str)
-    .into();
-    assert_eq!(vectors.refusals, refusals);
+    let delivery: Delivery =
+        serde_json::from_str(include_str!("../../testdata/cell/delivery.json")).unwrap();
+    let refusals = [delivery.gateway_refusals, vectors.refusals].concat();
+    assert_eq!(refusals, GatewayRefusal::ALL.map(GatewayRefusal::as_str));
+    let headers = delivery.gateway_headers;
+    for (ours, theirs) in [
+        (sender::CELL_POD_HEADER, headers.pod),
+        (sender::CELL_RUN_HEADER, headers.run),
+        (sender::GATEWAY_HEADER, headers.refusal),
+    ] {
+        assert_eq!(ours, theirs.to_ascii_lowercase());
+    }
     let ends: Vec<_> = [CellsEnd::Renew, CellsEnd::GuardChanged]
         .map(CellsEnd::as_str)
         .into();

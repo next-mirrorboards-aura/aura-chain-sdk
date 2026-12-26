@@ -512,8 +512,8 @@ Skrót jawnej konfiguracji strażnika, który wiąże pakiet, liczą Rust (`cell
 i adresem nasłuchu aura-cell) na wektorach `testdata/cell/guard-config.json` z niezależnego
 generatora `testdata/gen/guard_config.py`. Dostawę klucza stanu przez bramę providera opisuje
 `aura/cell/v1alpha1/delivery.go` (nagłówki, zdarzenie komórki, zamknięty zbiór odmów z rodzajem dla
-nadawcy) i klient bramy (`SecretsQuote`, `DeliverSecrets`, `LeaseCells`); odmowy i największy pakiet
-trzyma też `testdata/cell/delivery.json`, który czyta aura-cell.
+nadawcy) i klient bramy (`SecretsQuote`, `DeliverSecrets`, `LeaseCells`); odmowy, nagłówki bramy
+i największy pakiet trzyma też `testdata/cell/delivery.json`, który czytają Rust (`sender`) i aura-cell.
 
 `cell::connections` i pakiet Go `aura/cell/connections` to lista połączeń usługi (FW-182): jeden zapis JSON w zmiennej
 `AURA_CONNECTOR_LIST`, limity i pytanie, czy połączenie pozwala na metodę. Oba czytają `testdata/cell/connections.json`

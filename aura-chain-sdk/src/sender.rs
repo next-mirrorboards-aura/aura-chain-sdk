@@ -61,6 +61,15 @@ pub const POD_QUERY: &str = "pod";
 /// Parametr zapytania z przebiegiem tras z celem.
 pub const RUN_QUERY: &str = "run";
 
+/// Nagłówek odpowiedzi bramy z nazwą poda, którego aura-cell odpowiedziała.
+pub const CELL_POD_HEADER: &str = "aura-cell-pod";
+
+/// Nagłówek odpowiedzi bramy z przebiegiem aura-cell, która odpowiedziała.
+pub const CELL_RUN_HEADER: &str = "aura-cell-run";
+
+/// Nagłówek z własną odmową bramy ([`GatewayRefusal`]); bez niego status i ciało są komórki, bez zmian.
+pub const GATEWAY_HEADER: &str = "aura-gateway";
+
 /// Najdłuższa usługa: etykieta DNS-1123.
 const MOST_SERVICE_BYTES: usize = 63;
 
@@ -122,10 +131,14 @@ impl Method {
     }
 }
 
-/// Odmowa bramy na trasach nadawcy. Każda jest przejściowa: nadawca ponawia z odstępem, a żadna nie
+/// Odmowa bramy na trasach nadawcy, w nagłówku [`GATEWAY_HEADER`]. Każda jest przejściowa: nadawca ponawia z odstępem, a żadna nie
 /// kończy pracy nad usługą.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GatewayRefusal {
+    /// Najem nie ma poda z tym przebiegiem aura-cell, który wystartował (404).
+    NoCell,
+    /// aura-cell tego poda to już inny przebieg niż ten, o który pytano (503).
+    CellRestarted,
     /// Nie ma takiego najmu, usługi albo strażnika, albo podpis nie jest od klucza z jego koperty
     /// (401). Jedna odpowiedź na wszystkie przypadki.
     Sender,
@@ -136,9 +149,20 @@ pub enum GatewayRefusal {
 }
 
 impl GatewayRefusal {
+    /// Każda odmowa: najpierw te o przebiegu, potem te o nadawcy.
+    pub const ALL: [Self; 5] = [
+        Self::NoCell,
+        Self::CellRestarted,
+        Self::Sender,
+        Self::Expired,
+        Self::Rate,
+    ];
+
     /// Nazwa odmowy w odpowiedzi bramy.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::NoCell => "no_cell",
+            Self::CellRestarted => "cell_restarted",
             Self::Sender => "sender",
             Self::Expired => "expired",
             Self::Rate => "rate",
