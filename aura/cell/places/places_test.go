@@ -93,7 +93,7 @@ func TestTheListsOfTheVectors(t *testing.T) {
 func TestANameIsTheNameOfAPlaceOfTheCatalog(t *testing.T) {
 	require.Equal(t, connections.MostConnections, places.MostPlaces)
 
-	const provider = "akash1qyqszqgpqyqszqgpqyqszqgpqyqszqgpjnp7du"
+	const provider = "akash1qyqszqgpqyqszqgpqyqszqgpqyqszqgplgve5x"
 	_, err := catalogv1.ParsePlace(provider + "/a")
 	require.NoError(t, err)
 	for _, name := range []string{
