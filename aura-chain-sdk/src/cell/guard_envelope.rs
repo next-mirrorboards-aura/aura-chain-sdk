@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use super::connections::{CONNECTOR_LIST, Connections, MOST_LIST_BYTES};
 use super::guard_config::{GuardConfig, GuardConfigError, GuardOf};
+use super::places::{CONNECTOR_PLACES, MOST_PLACES_BYTES, Places};
 use crate::address;
 use crate::sender_key::SenderKey;
 
@@ -42,8 +43,9 @@ pub fn is_envelope_name(name: &str) -> bool {
 
 /// Zmienne koperty strażnika i łącznika, rosnąco: tylko te przyjmuje strażnik, operator i provider. Trzy
 /// punkty łańcuchów ([`ENDPOINTS`]) wpisuje provider, pozostałe najemca.
-pub const NAMES: [&str; 24] = [
+pub const NAMES: [&str; 25] = [
     CONNECTOR_LIST,
+    CONNECTOR_PLACES,
     "AURA_GUARD_AURA",
     "AURA_GUARD_AURA_RPC",
     "AURA_GUARD_BODY_TIMEOUT",
@@ -91,15 +93,16 @@ pub const TENANT_REQUIRED: [&str; 11] = [
     "AURA_GUARD_WORKLOAD_DIGEST",
 ];
 
-/// Najdłuższa wartość zmiennej koperty (`GuardValueLength`) poza listą połączeń.
+/// Najdłuższa wartość zmiennej koperty (`GuardValueLength`) poza listami łącznika.
 pub const MOST_VALUE_BYTES: usize = 512;
 
-/// Najdłuższa wartość zmiennej koperty `name`: lista połączeń ma własny limit, [`MOST_LIST_BYTES`].
+/// Najdłuższa wartość zmiennej koperty `name`: listy łącznika mają własne limity, [`MOST_LIST_BYTES`]
+/// i [`MOST_PLACES_BYTES`].
 fn most_value_bytes(name: &str) -> usize {
-    if name == CONNECTOR_LIST {
-        MOST_LIST_BYTES
-    } else {
-        MOST_VALUE_BYTES
+    match name {
+        CONNECTOR_LIST => MOST_LIST_BYTES,
+        CONNECTOR_PLACES => MOST_PLACES_BYTES,
+        _ => MOST_VALUE_BYTES,
     }
 }
 
@@ -127,6 +130,9 @@ pub const CALLS_PER_CONNECTION: u32 = 16;
 /// Usługa samego strażnika: usługa za strażnikiem nie może nią być, bo jej metody strażnik
 /// obsługuje sam.
 pub const GUARD_SERVICE: &str = "aura.guard.v1.Guard";
+
+/// Zmienna koperty z chain-id aury instalacji.
+const INSTALLATION: &str = "AURA_GUARD_INSTALLATION";
 
 const MAX_CALLS: &str = "AURA_GUARD_MAX_CALLS";
 const CALLS_PER_IDENTITY: &str = "AURA_GUARD_CALLS_PER_IDENTITY";
@@ -166,6 +172,11 @@ fn form(name: &str) -> (String, fn(&str) -> bool) {
         CONNECTOR_LIST => (
             "the one form of a list of at least one connection".to_owned(),
             |value| Connections::decode(value).is_ok(),
+        ),
+        // Aury z koperty tu nie widać, więc reguła adresów jest najszersza; zawęża ją [`check_values`].
+        CONNECTOR_PLACES => (
+            "the one form of a list of at least one place".to_owned(),
+            |value| Places::decode(value, address::LOCALNET).is_ok(),
         ),
         "AURA_GUARD_AURA" | "AURA_GUARD_AURA_RPC" | "AURA_GUARD_CHAIN" | UPSTREAM => (
             "an address IP:port in its canonical form".to_owned(),
@@ -266,10 +277,12 @@ fn is_digest(value: &str) -> bool {
 }
 
 /// Wartości koperty strażnika `pairs` (nazwa, wartość surowa, bez przycinania) mają swój jedyny
-/// zapis, a przydział wywołań tożsamości nie przekracza limitu strażnika: te same reguły co
+/// zapis, lista miejsc stoi obok listy połączeń i pasuje do aury z `AURA_GUARD_INSTALLATION` (bez niej: jak
+/// poza `aura-localnet`), a przydział wywołań tożsamości nie przekracza limitu strażnika: te same reguły co
 /// `CheckGuard` w Go (provider, operator), wspólne wektory testdata/cell/guard-values.json. Każda
-/// wartość niepusta, nie dłuższa niż [`MOST_VALUE_BYTES`] (lista połączeń: [`MOST_LIST_BYTES`]), bez NUL
-/// i `$`. Zmiennych spoza koperty ([`is_envelope_name`]) nie czyta; nazwy, powtórzenia i komplet sprawdza wołający.
+/// wartość niepusta, nie dłuższa niż [`MOST_VALUE_BYTES`] (listy łącznika: [`MOST_LIST_BYTES`]
+/// i [`MOST_PLACES_BYTES`]), bez NUL i `$`. Zmiennych spoza koperty ([`is_envelope_name`]) nie czyta;
+/// nazwy, powtórzenia i komplet sprawdza wołający.
 ///
 /// Woła ją `x` przed transakcją (przez [`check_tenant`]) i strażnik przy starcie, zanim odczyta
 /// kopertę: jedna wartość ma jeden zapis, więc jeden skrót konfiguracji.
@@ -280,6 +293,9 @@ fn is_digest(value: &str) -> bool {
 pub fn check_values<'a>(
     pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> Result<(), NotItsForm> {
+    let mut connections = false;
+    let mut places = None;
+    let mut installation = "";
     let mut max_calls = DEFAULT_MAX_CALLS;
     let mut calls_per_identity = DEFAULT_CALLS_PER_IDENTITY;
     for (name, value) in pairs {
@@ -309,9 +325,28 @@ pub fn check_values<'a>(
             });
         }
         match name {
+            CONNECTOR_LIST => connections = true,
+            CONNECTOR_PLACES => places = Some(value),
+            INSTALLATION => installation = value,
             MAX_CALLS => max_calls = decimal(value).unwrap_or_default(),
             CALLS_PER_IDENTITY => calls_per_identity = decimal(value).unwrap_or_default(),
             _ => {}
+        }
+    }
+    if let Some(value) = places {
+        let form = if !connections {
+            Some(format!("beside {CONNECTOR_LIST}"))
+        } else {
+            Places::decode(value, installation)
+                .err()
+                .map(|why| format!("a list of places of the aura {installation:?}: {why}"))
+        };
+        if let Some(form) = form {
+            return Err(NotItsForm {
+                name: CONNECTOR_PLACES.to_owned(),
+                value: value.to_owned(),
+                form,
+            });
         }
     }
     if calls_per_identity > max_calls {
@@ -424,7 +459,7 @@ impl Envelope<'_> {
             ("AURA_GUARD_CHECKPOINT_HASH", hex::encode(hash)),
             ("AURA_GUARD_CHECKPOINT_HEIGHT", height.to_string()),
             ("AURA_GUARD_EPOCH", self.epoch.to_string()),
-            ("AURA_GUARD_INSTALLATION", self.installation.to_owned()),
+            (INSTALLATION, self.installation.to_owned()),
             ("AURA_GUARD_SENDER", hex::encode(self.sender)),
             (
                 "AURA_GUARD_SERVICE_IDENTITY",
@@ -529,6 +564,9 @@ mod tests {
 
     use super::*;
 
+    /// A list of one connection.
+    const LIST: &str = r#"[{"methods":["/aura.xs3.v1.Bucket/GetObject"],"name":"files","service":12,"target":"aura/xs3"}]"#;
+
     fn envelope() -> Envelope<'static> {
         Envelope {
             service_identity: "mania/echo",
@@ -604,6 +642,14 @@ mod tests {
         assert_ne!(connected("[]"), expected);
         assert_ne!(connected("[1]"), connected("[]"));
 
+        let placed = |list: &str| {
+            let mut environment = environment.clone();
+            environment.push((CONNECTOR_PLACES.into(), list.into()));
+            hash(&environment)
+        };
+        assert_ne!(placed("a=10.0.0.7:1"), expected);
+        assert_ne!(placed("a=10.0.0.8:1"), placed("a=10.0.0.7:1"));
+
         environment[3].1 = "8".into();
         assert_ne!(hash(&environment), expected);
     }
@@ -664,13 +710,7 @@ mod tests {
                 "an optional variable of the envelope",
                 pair("AURA_GUARD_MAX_CALLS", "64"),
             ),
-            (
-                "a list of connections",
-                pair(
-                    CONNECTOR_LIST,
-                    r#"[{"methods":["/aura.xs3.v1.Bucket/GetObject"],"name":"files","service":12,"target":"aura/xs3"}]"#,
-                ),
-            ),
+            ("a list of connections", pair(CONNECTOR_LIST, LIST)),
             ("the envelope in lower case", pair("aura_guard_epoch", "2")),
             ("the envelope in mixed case", pair("Aura_Guard_Epoch", "2")),
             (
@@ -690,6 +730,13 @@ mod tests {
             both.0,
             "the workload leaves the envelope out"
         );
+
+        environment.push(pair(CONNECTOR_LIST, LIST));
+        let connected = seen(&environment).unwrap();
+        environment.push(pair(CONNECTOR_PLACES, "a=10.0.0.7:1"));
+        let placed = seen(&environment).unwrap();
+        assert_eq!(placed.0, connected.0);
+        assert_ne!(placed.1, connected.1);
 
         for name in [
             "AURA_GUARD_FOO",
@@ -796,6 +843,30 @@ mod tests {
             } else if let Err(refusal) = &got {
                 assert!(!refusal.form.contains("write"), "{}: {refusal}", case.name);
             }
+        }
+    }
+
+    /// A refusal of the list of places says which of its rules the envelope breaks.
+    #[test]
+    fn a_refusal_of_the_places_says_why() {
+        let refused = |pairs: &[(&str, &str)]| check_values(pairs.iter().copied()).unwrap_err();
+        let place = "a=10.0.0.7:1";
+        let beside = refused(&[(CONNECTOR_PLACES, place), (INSTALLATION, "aura-localnet")]);
+        assert_eq!(beside.form, "beside AURA_CONNECTOR_LIST");
+        let elsewhere = refused(&[
+            (CONNECTOR_PLACES, place),
+            (INSTALLATION, "akashnet-2"),
+            (CONNECTOR_LIST, LIST),
+        ]);
+        assert_eq!(
+            elsewhere.to_string(),
+            "AURA_CONNECTOR_PLACES is \"a=10.0.0.7:1\", not a list of places of the aura \"akashnet-2\": \"a=10.0.0.7:1\" names an address where no place of this aura stands"
+        );
+        for (size, long) in [(MOST_PLACES_BYTES, false), (MOST_PLACES_BYTES + 1, true)] {
+            let form = refused(&[(CONNECTOR_PLACES, &"a".repeat(size))]).form;
+            let limit = "a value of 1 to 4096 bytes without NUL or $, ";
+            assert_eq!(form.starts_with(limit), long, "{size}: {form}");
+            assert!(form.ends_with("the one form of a list of at least one place"));
         }
     }
 

@@ -119,6 +119,14 @@ CASES = [
     ("a variable twice before one outside every list", [["AURA_GUARD_EPOCH", "1"], ["AURA_GUARD_EPOCH", "1"], ["AURA_CELL_OTHER", "1"]]),
     ("a connection to one resource", [["AURA_GUARD_EPOCH", "1"], ["AURA_CONNECTOR_LIST", LIST % ""]]),
     ("the same connections and one more resource", [["AURA_GUARD_EPOCH", "1"], ["AURA_CONNECTOR_LIST", LIST % MORE]]),
+    (
+        "a connection and the address of its place",
+        [["AURA_GUARD_EPOCH", "1"], ["AURA_CONNECTOR_LIST", LIST % ""], ["AURA_CONNECTOR_PLACES", "schowek=10.0.0.7:7001"]],
+    ),
+    (
+        "the same connection at another address of its place",
+        [["AURA_GUARD_EPOCH", "1"], ["AURA_CONNECTOR_LIST", LIST % ""], ["AURA_CONNECTOR_PLACES", "schowek=10.0.0.8:7001"]],
+    ),
     ("the variables outside the hash of a cell", [["AURA_GUARD_EPOCH", "1"]] + [[name, "1"] for name in OUTSIDE["cell"]]),
     ("the variables outside the hash of a shared service", [["AURA_GUARD_EPOCH", "1"]] + [[name, "1"] for name in OUTSIDE["shared"]]),
     ("a variable of the family outside every list", [["AURA_GUARD_EPOCH", "1"], ["AURA_CELL_OTHER", "1"]]),

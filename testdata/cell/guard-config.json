@@ -389,6 +389,52 @@
       }
     },
     {
+      "name": "a connection and the address of its place",
+      "variables": [
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "AURA_CONNECTOR_LIST",
+          "[{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"files\",\"resource\":7,\"service\":12,\"target\":\"aura/xs3\"}]"
+        ],
+        [
+          "AURA_CONNECTOR_PLACES",
+          "schowek=10.0.0.7:7001"
+        ]
+      ],
+      "cell": {
+        "hash": "6ad63c264998856c2c31b66ce9c66ee82a3ad7b66cc9eec0db0bc04a330d9d24"
+      },
+      "shared": {
+        "hash": "6ad63c264998856c2c31b66ce9c66ee82a3ad7b66cc9eec0db0bc04a330d9d24"
+      }
+    },
+    {
+      "name": "the same connection at another address of its place",
+      "variables": [
+        [
+          "AURA_GUARD_EPOCH",
+          "1"
+        ],
+        [
+          "AURA_CONNECTOR_LIST",
+          "[{\"methods\":[\"/aura.xs3.v1.Bucket/GetObject\"],\"name\":\"files\",\"resource\":7,\"service\":12,\"target\":\"aura/xs3\"}]"
+        ],
+        [
+          "AURA_CONNECTOR_PLACES",
+          "schowek=10.0.0.8:7001"
+        ]
+      ],
+      "cell": {
+        "hash": "4c2090c4cdac1c2f1484b186183a0a04770d3987738eb8f955c268da38b562fb"
+      },
+      "shared": {
+        "hash": "4c2090c4cdac1c2f1484b186183a0a04770d3987738eb8f955c268da38b562fb"
+      }
+    },
+    {
       "name": "the variables outside the hash of a cell",
       "variables": [
         [

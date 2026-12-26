@@ -257,6 +257,33 @@ def cases():
     many = "[" + ",".join(longer[1:-1].replace("files", f"files{index}") for index in range(3)) + "]"
     assert len(many) > 512
     one("AURA_CONNECTOR_LIST", many, True, "longer than any other value")
+
+    def places(value, refused, why, **others):
+        names = {f"AURA_GUARD_{name}": other for name, other in others.items()}
+        case(f"AURA_CONNECTOR_PLACES {why}", {"AURA_CONNECTOR_LIST": list_, "AURA_CONNECTOR_PLACES": value, **names},
+             "AURA_CONNECTOR_PLACES" if refused else None)
+
+    # The rules of the list are in places.json; here are the ones of the envelope around it.
+    longest = ",".join("n" + "x" * 48 + f"{index:02}=[fd12:3456:789a:bcde:f012:3456:789a:{0xb000 + index:x}]:65535"
+                       for index in range(32))
+    private, public = "schowek=10.0.0.7:7001", "schowek=1.2.3.4:443"
+    places(private, False, "of one place")
+    places(longest, False, "of 3199 bytes")
+    places(private + ",z=10.0.0.7:" + "1" * 4080, True, "of more than 4096 bytes")
+    places("", True, "of nothing")
+    places(private + ",", True, "with a comma at the end")
+    places("b=10.0.0.7:1,a=10.0.0.7:2", True, "out of order")
+    places("schowek=127.0.0.1:7001", True, "at a loopback address")
+    places(public, False, "at a public address on another aura", INSTALLATION="akashnet-2")
+    places(private, True, "at a private address on another aura", INSTALLATION="akashnet-2")
+    places(private, True, "at a private address on an aura named like localnet", INSTALLATION="aura-localnet-2")
+    places(private, True, "at a private address on an aura without a name", INSTALLATION=None)
+    places(private, True, "at a private address on another aura, before too many calls of an identity",
+           INSTALLATION="akashnet-2", MAX_CALLS="16")
+    one("AURA_CONNECTOR_PLACES", private, False, "without a list of connections")
+    case("AURA_CONNECTOR_PLACES without a list of connections, before too many calls of an identity",
+         {"AURA_CONNECTOR_PLACES": private, "AURA_GUARD_MAX_CALLS": "16"}, "AURA_CONNECTOR_PLACES")
+
     case("no optional variable", {name: None for name in DURATIONS + ["AURA_GUARD_MAX_CALLS", "AURA_GUARD_CALLS_PER_IDENTITY"]}, None)
     return out
 
